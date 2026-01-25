@@ -187,6 +187,10 @@ export default function AnalysisPage() {
   const newsItems = newsPages.flatMap((page) => page.items);
   const newsWarning = newsPages.find((page) => page.warning)?.warning;
   const hasMoreNews = newsQuery.hasNextPage ?? false;
+  const isNewsRefreshing =
+    newsQuery.isFetching &&
+    !newsQuery.isLoading &&
+    !newsQuery.isFetchingNextPage;
 
   const {
     data: marketSummary,
@@ -449,7 +453,10 @@ export default function AnalysisPage() {
 
           {/* Row 3 */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="bg-trading-card border-gray-700 h-full flex flex-col">
+            <Card
+              className="bg-trading-card border-gray-700 h-full flex flex-col"
+              style={{ contain: "layout paint" }}
+            >
               <CardContent className="p-5 flex-1">
                 {isSummaryLoading ? (
                   <MarketSummarySkeleton />
@@ -478,12 +485,13 @@ export default function AnalysisPage() {
               </CardContent>
             </Card>
 
-            <NewsPanel
-              newsItems={newsItems}
-              warning={newsWarning}
-              isLoading={newsQuery.isLoading}
-              isFetchingNextPage={newsQuery.isFetchingNextPage}
-              hasMore={hasMoreNews}
+              <NewsPanel
+                newsItems={newsItems}
+                warning={newsWarning}
+                isLoading={newsQuery.isLoading}
+                isRefreshing={isNewsRefreshing}
+                isFetchingNextPage={newsQuery.isFetchingNextPage}
+                hasMore={hasMoreNews}
               onRefresh={() => {
                 queryClient.invalidateQueries({
                   queryKey: ["news", cleanedSymbol],
