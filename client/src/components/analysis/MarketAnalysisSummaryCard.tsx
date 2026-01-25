@@ -1,5 +1,6 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 
 import {
   Tooltip,
@@ -7,6 +8,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useResizeObserver } from "@/hooks/useResizeObserver";
 
 export type MarketBias = "bullish" | "bearish" | "neutral" | "range";
 
@@ -22,6 +24,24 @@ interface MarketAnalysisSummaryCardProps {
   data: MarketAnalysisSummaryData;
   showFallbackBadge?: boolean;
 }
+
+const HEIGHT_MODE = {
+  compact: 420,
+  medium: 520,
+};
+
+const KEY_LEVEL_KEYWORDS = [
+  "support",
+  "resistance",
+  "vwap",
+  "liquidity",
+  "pivot",
+  "fibonacci",
+  "fib",
+  "s/r",
+  "supply",
+  "demand",
+];
 
 const getBiasTone = (label: string) => {
   const normalized = label.toLowerCase();
@@ -71,6 +91,70 @@ const hasKeyword = (items: string[], keywords: string[]) =>
     keywords.some((keyword) => item.toLowerCase().includes(keyword))
   );
 
+const isKeyLevelItem = (item: string) => {
+  const lower = item.toLowerCase();
+  if (KEY_LEVEL_KEYWORDS.some((keyword) => lower.includes(keyword))) return true;
+  return /\d/.test(item);
+};
+
+const cleanPhrase = (value: string) =>
+  value
+    .replace(/\([^)]*\)/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s•-]+/, "")
+    .trim();
+
+const buildDriverChips = (items: string[], maxCount: number) => {
+  const chips: string[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (isKeyLevelItem(item)) continue;
+    const cleaned = cleanPhrase(item);
+    if (!cleaned) continue;
+    const words = cleaned.split(" ").slice(0, 4).join(" ");
+    const normalized = words.toLowerCase();
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    chips.push(words);
+    if (chips.length >= maxCount) break;
+  }
+  return chips;
+};
+
+const buildWatchItems = (items: string[], maxCount: number) => {
+  const watch: string[] = [];
+  for (const item of items) {
+    if (isKeyLevelItem(item)) continue;
+    const cleaned = cleanPhrase(item);
+    if (!cleaned) continue;
+    const lower = cleaned.toLowerCase();
+    if (
+      lower.includes("watch") ||
+      lower.includes("break") ||
+      lower.includes("reclaim") ||
+      lower.includes("hold") ||
+      lower.includes("momentum") ||
+      lower.includes("trend")
+    ) {
+      watch.push(cleaned);
+    }
+    if (watch.length >= maxCount) break;
+  }
+
+  if (watch.length < maxCount) {
+    const fallback = items
+      .filter((item) => !isKeyLevelItem(item))
+      .map((item) => cleanPhrase(item))
+      .filter(Boolean);
+    for (const item of fallback) {
+      if (watch.length >= maxCount) break;
+      if (!watch.includes(item)) watch.push(item);
+    }
+  }
+
+  return watch.slice(0, maxCount);
+};
+
 const deriveTrend = (bullishItems: string[], riskItems: string[]) => {
   if (hasKeyword(riskItems, ["downtrend", "bearish", "below ema"])) {
     return "Bearish";
@@ -101,6 +185,25 @@ const deriveSentiment = (bullishItems: string[], riskItems: string[]) => {
   return "Mixed";
 };
 
+const deriveRiskLevel = (bullishItems: string[], riskItems: string[]) => {
+  if (
+    hasKeyword(riskItems, [
+      "breakdown",
+      "selloff",
+      "liquidation",
+      "capitulation",
+      "bearish",
+      "downtrend",
+    ])
+  ) {
+    return "High";
+  }
+  if (riskItems.length >= bullishItems.length + 2) return "High";
+  if (riskItems.length >= bullishItems.length) return "Medium";
+  if (riskItems.length === 0) return "Low";
+  return "Medium";
+};
+
 interface FactorListProps {
   title: string;
   items: string[];
@@ -116,6 +219,10 @@ interface FactorListProps {
     hidden: { opacity: number; y: number };
     visible: { opacity: number; y: number };
   };
+  animateLimit: number;
+  listClassName?: string;
+  toggleLabel?: string;
+  onToggle?: () => void;
 }
 
 function FactorList({
@@ -124,19 +231,39 @@ function FactorList({
   iconType,
   listVariants,
   itemVariants,
+  animateLimit,
+  listClassName,
+  toggleLabel,
+  onToggle,
 }: FactorListProps) {
   const Icon = iconType === "bullish" ? CheckCircle2 : AlertTriangle;
   const iconClass =
     iconType === "bullish" ? "text-emerald-400" : "text-rose-400";
+  const animatedItems = items.slice(0, animateLimit);
+  const staticItems = items.slice(animatedItems.length);
 
   return (
     <div className="space-y-2">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-        {title}
-      </h4>
+      <div className="flex items-center justify-between">
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+          {title}
+        </h4>
+        {toggleLabel && onToggle && (
+          <button
+            type="button"
+            onClick={onToggle}
+            className="text-[11px] font-medium text-trading-info hover:text-trading-info/80"
+          >
+            {toggleLabel}
+          </button>
+        )}
+      </div>
       {items.length > 0 ? (
-        <motion.ul className="space-y-2 text-sm text-slate-300" variants={listVariants}>
-          {items.map((item, index) => (
+        <motion.ul
+          className={`space-y-2 text-sm text-slate-300 ${listClassName ?? ""}`}
+          variants={listVariants}
+        >
+          {animatedItems.map((item, index) => (
             <motion.li
               key={`${title}-${index}`}
               className="flex min-w-0 items-start gap-2"
@@ -148,6 +275,18 @@ function FactorList({
               />
               <span className="break-words text-slate-300">{item}</span>
             </motion.li>
+          ))}
+          {staticItems.map((item, index) => (
+            <li
+              key={`${title}-static-${index}`}
+              className="flex min-w-0 items-start gap-2"
+            >
+              <Icon
+                className={`mt-0.5 h-4 w-4 flex-shrink-0 ${iconClass}`}
+                aria-hidden="true"
+              />
+              <span className="break-words text-slate-300">{item}</span>
+            </li>
           ))}
         </motion.ul>
       ) : (
@@ -161,46 +300,130 @@ export function MarketAnalysisSummaryCard({
   data,
   showFallbackBadge = false,
 }: MarketAnalysisSummaryCardProps) {
-  const confidence = clampConfidence(data.confidencePct);
-  const bullishItems = data.bullishFactors ?? [];
-  const riskItems = data.riskFactors ?? [];
-  const summaryText =
-    data.takeaway?.trim() || buildSummarySentence(bullishItems, riskItems);
-  const shortBiasLabel = formatBiasLabelShort(data.biasLabel);
-  const trend = deriveTrend(bullishItems, riskItems);
-  const momentum = deriveMomentum(bullishItems, riskItems);
-  const sentiment = deriveSentiment(bullishItems, riskItems);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { height } = useResizeObserver(containerRef);
+  const [showAllBullish, setShowAllBullish] = useState(false);
+  const [showAllRisk, setShowAllRisk] = useState(false);
+
+  const heightMode = useMemo(() => {
+    if (!height) return "medium";
+    if (height < HEIGHT_MODE.compact) return "compact";
+    if (height <= HEIGHT_MODE.medium) return "medium";
+    return "tall";
+  }, [height]);
+
+  const confidence = useMemo(
+    () => clampConfidence(data.confidencePct),
+    [data.confidencePct]
+  );
+  const bullishItems = useMemo(
+    () => data.bullishFactors ?? [],
+    [data.bullishFactors]
+  );
+  const riskItems = useMemo(() => data.riskFactors ?? [], [data.riskFactors]);
+  const summaryText = useMemo(
+    () => data.takeaway?.trim() || buildSummarySentence(bullishItems, riskItems),
+    [bullishItems, data.takeaway, riskItems]
+  );
+  const shortBiasLabel = useMemo(
+    () => formatBiasLabelShort(data.biasLabel),
+    [data.biasLabel]
+  );
+  const trend = useMemo(
+    () => deriveTrend(bullishItems, riskItems),
+    [bullishItems, riskItems]
+  );
+  const momentum = useMemo(
+    () => deriveMomentum(bullishItems, riskItems),
+    [bullishItems, riskItems]
+  );
+  const sentiment = useMemo(
+    () => deriveSentiment(bullishItems, riskItems),
+    [bullishItems, riskItems]
+  );
+  const riskLevel = useMemo(
+    () => deriveRiskLevel(bullishItems, riskItems),
+    [bullishItems, riskItems]
+  );
+
   const shouldReduceMotion = useReducedMotion();
   const motionProps = shouldReduceMotion
     ? { initial: false, animate: "visible" as const }
     : { initial: "hidden" as const, animate: "visible" as const };
+
   const listItemVariants = {
     hidden: { opacity: 0, y: 4 },
     visible: { opacity: 1, y: 0 },
   };
-  const bullishListVariants = {
+  const buildListVariants = (delay: number) => ({
     hidden: { opacity: 1 },
     visible: {
       opacity: 1,
       transition: {
         staggerChildren: shouldReduceMotion ? 0 : 0.06,
-        delayChildren: shouldReduceMotion ? 0 : 0.2,
+        delayChildren: shouldReduceMotion ? 0 : delay,
       },
     },
-  };
-  const riskListVariants = {
-    hidden: { opacity: 1 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: shouldReduceMotion ? 0 : 0.06,
-        delayChildren: shouldReduceMotion ? 0 : 0.35,
-      },
-    },
-  };
+  });
+
+  const isCompact = heightMode === "compact";
+  const isTall = heightMode === "tall";
+
+  const compactLimit = 3;
+  const bullishVisible = useMemo(() => {
+    if (!isCompact) return bullishItems;
+    return showAllBullish ? bullishItems : bullishItems.slice(0, compactLimit);
+  }, [bullishItems, isCompact, showAllBullish]);
+  const riskVisible = useMemo(() => {
+    if (!isCompact) return riskItems;
+    return showAllRisk ? riskItems : riskItems.slice(0, compactLimit);
+  }, [isCompact, riskItems, showAllRisk]);
+
+  const showBullishToggle =
+    isCompact && bullishItems.length > compactLimit;
+  const showRiskToggle = isCompact && riskItems.length > compactLimit;
+
+  const bullishScroll =
+    !isCompact && bullishItems.length > (isTall ? 7 : 5)
+      ? isTall
+        ? "max-h-[220px] overflow-y-auto pr-2"
+        : "max-h-[180px] overflow-y-auto pr-2"
+      : "";
+  const riskScroll =
+    !isCompact && riskItems.length > (isTall ? 7 : 5)
+      ? isTall
+        ? "max-h-[220px] overflow-y-auto pr-2"
+        : "max-h-[180px] overflow-y-auto pr-2"
+      : "";
+
+  const driverChips = useMemo(
+    () =>
+      buildDriverChips(
+        [...bullishItems, ...riskItems],
+        isTall ? 5 : 3
+      ),
+    [bullishItems, isTall, riskItems]
+  );
+  const watchItems = useMemo(
+    () => buildWatchItems([...riskItems, ...bullishItems], 2),
+    [bullishItems, riskItems]
+  );
+
+  const totalSignals = bullishItems.length + riskItems.length || 1;
+  const bullishPct = Math.round((bullishItems.length / totalSignals) * 100);
+  const riskPct = 100 - bullishPct;
+
+  const riskToneStyles = {
+    Low: "bg-emerald-500/20 text-emerald-200 border-emerald-500/30",
+    Medium: "bg-amber-500/20 text-amber-200 border-amber-500/30",
+    High: "bg-rose-500/20 text-rose-200 border-rose-500/30",
+  } as const;
+
+  const showFillPanel = heightMode !== "compact";
 
   return (
     <motion.div
+      ref={containerRef}
       className="flex h-full min-h-0 flex-col gap-4"
       variants={{
         hidden: { opacity: 0, y: 6 },
@@ -240,14 +463,22 @@ export function MarketAnalysisSummaryCard({
           >
             {data.biasLabel}
           </span>
-          <span className="text-sm font-semibold text-slate-100">
-            {confidence}%
-          </span>
+          <div className="flex flex-col items-end gap-1">
+            <span className="text-sm font-semibold text-slate-100">
+              {confidence}%
+            </span>
+            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-700/60">
+              <div
+                className="h-full rounded-full bg-slate-300/70"
+                style={{ width: `${confidence}%` }}
+              />
+            </div>
+          </div>
         </div>
       </div>
 
       <motion.p
-        className="text-sm leading-5 text-slate-300"
+        className="line-clamp-2 text-sm leading-5 text-slate-300"
         variants={{
           hidden: { opacity: 0, y: 4 },
           visible: {
@@ -266,58 +497,180 @@ export function MarketAnalysisSummaryCard({
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <FactorList
           title="Bullish Factors"
-          items={bullishItems}
+          items={bullishVisible}
           iconType="bullish"
-          listVariants={bullishListVariants}
+          listVariants={buildListVariants(0.18)}
           itemVariants={listItemVariants}
+          animateLimit={Math.min(3, bullishVisible.length)}
+          listClassName={bullishScroll}
+          toggleLabel={
+            showBullishToggle
+              ? showAllBullish
+                ? "Show less"
+                : `+${bullishItems.length - compactLimit} more`
+              : undefined
+          }
+          onToggle={
+            showBullishToggle
+              ? () => setShowAllBullish((prev) => !prev)
+              : undefined
+          }
         />
         <FactorList
           title="Risk Factors"
-          items={riskItems}
+          items={riskVisible}
           iconType="risk"
-          listVariants={riskListVariants}
+          listVariants={buildListVariants(0.3)}
           itemVariants={listItemVariants}
+          animateLimit={Math.min(3, riskVisible.length)}
+          listClassName={riskScroll}
+          toggleLabel={
+            showRiskToggle
+              ? showAllRisk
+                ? "Show less"
+                : `+${riskItems.length - compactLimit} more`
+              : undefined
+          }
+          onToggle={
+            showRiskToggle
+              ? () => setShowAllRisk((prev) => !prev)
+              : undefined
+          }
         />
       </div>
 
-      <motion.div
-        className="border-t border-slate-800/80 pt-3"
-        variants={{
-          hidden: { opacity: 0, scale: 0.98 },
-          visible: {
-            opacity: 1,
-            scale: 1,
-            transition: {
-              duration: shouldReduceMotion ? 0 : 0.25,
-              delay: shouldReduceMotion ? 0 : 0.2,
-            },
-          },
-        }}
-      >
-        <div className="flex flex-wrap gap-3 text-xs text-slate-300">
-          <span className="rounded-full border border-slate-700/80 bg-slate-900/70 px-3 py-1">
-            Trend: <span className="text-slate-100">{trend}</span>
-          </span>
-          <span className="rounded-full border border-slate-700/80 bg-slate-900/70 px-3 py-1">
-            Momentum: <span className="text-slate-100">{momentum}</span>
-          </span>
-          <span className="rounded-full border border-slate-700/80 bg-slate-900/70 px-3 py-1">
-            Sentiment: <span className="text-slate-100">{sentiment}</span>
-          </span>
-          <span className="rounded-full border border-slate-700/80 bg-slate-900/70 px-3 py-1">
-            Bias:{" "}
-            <span className="text-slate-100">
-              {confidence}% {shortBiasLabel}
-            </span>
-          </span>
-        </div>
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800/80">
-          <div
-            className="h-full rounded-full bg-slate-500/40"
-            style={{ width: `${confidence}%` }}
-          />
-        </div>
-      </motion.div>
+      <AnimatePresence mode="wait">
+        {showFillPanel && (
+          <motion.div
+            key="summary-fill-panel"
+            className={`mt-auto rounded-lg border border-slate-800/80 bg-slate-950/40 p-3 ${
+              isTall ? "space-y-4" : "space-y-3"
+            }`}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+            animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, y: 6 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.25 }}
+            layout
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <span>Drivers</span>
+                <span className="text-[11px] text-slate-500">
+                  {driverChips.length} signals
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {driverChips.length > 0 ? (
+                  driverChips.map((chip) => (
+                    <span
+                      key={chip}
+                      className="rounded-full border border-slate-700/70 bg-slate-900/70 px-3 py-1 text-xs text-slate-200"
+                    >
+                      {chip}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-xs text-slate-500">
+                    No dominant drivers yet.
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-3 text-xs text-slate-300 md:grid-cols-2">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                    Balance
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {bullishItems.length} bull / {riskItems.length} risk
+                  </span>
+                </div>
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-800/80">
+                  <div
+                    className="h-full rounded-l-full bg-emerald-500/40"
+                    style={{ width: `${bullishPct}%` }}
+                  />
+                  <div
+                    className="h-full rounded-r-full bg-rose-500/40"
+                    style={{ width: `${riskPct}%` }}
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                    Risk Meter
+                  </span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[11px] ${
+                      riskToneStyles[riskLevel as keyof typeof riskToneStyles]
+                    }`}
+                  >
+                    {riskLevel}
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800/80">
+                  <div
+                    className={`h-full rounded-full ${
+                      riskLevel === "High"
+                        ? "bg-rose-500/50"
+                        : riskLevel === "Medium"
+                          ? "bg-amber-500/50"
+                          : "bg-emerald-500/40"
+                    }`}
+                    style={{ width: riskLevel === "High" ? "85%" : riskLevel === "Medium" ? "60%" : "35%" }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                What to watch
+              </div>
+              <ul className="space-y-1 text-xs text-slate-300">
+                {watchItems.length > 0 ? (
+                  watchItems.map((item, index) => (
+                    <li
+                      key={`${item}-${index}`}
+                      className="flex items-start gap-2"
+                    >
+                      <span className="mt-1 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-slate-500" />
+                      <span>{item}</span>
+                    </li>
+                  ))
+                ) : (
+                  <li className="text-xs text-slate-500">
+                    No conditional triggers yet.
+                  </li>
+                )}
+              </ul>
+            </div>
+
+            <div className="border-t border-slate-800/80 pt-3">
+              <div className="flex flex-wrap gap-3 text-xs text-slate-300">
+                <span className="rounded-full border border-slate-700/80 bg-slate-900/70 px-3 py-1">
+                  Trend: <span className="text-slate-100">{trend}</span>
+                </span>
+                <span className="rounded-full border border-slate-700/80 bg-slate-900/70 px-3 py-1">
+                  Momentum: <span className="text-slate-100">{momentum}</span>
+                </span>
+                <span className="rounded-full border border-slate-700/80 bg-slate-900/70 px-3 py-1">
+                  Sentiment: <span className="text-slate-100">{sentiment}</span>
+                </span>
+                <span className="rounded-full border border-slate-700/80 bg-slate-900/70 px-3 py-1">
+                  Bias:{" "}
+                  <span className="text-slate-100">
+                    {confidence}% {shortBiasLabel}
+                  </span>
+                </span>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
