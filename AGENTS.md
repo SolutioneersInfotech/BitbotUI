@@ -45,3 +45,10 @@ Read this file and the relevant Predator `AGENTS.md` before frontend work. Read 
 ## Branding
 
 Use TradeAstra for user-visible product branding. Auth/project identity changes are coordinated with backend and auth-provider configuration, not performed as a frontend-only string replacement. Keep migration compatibility explicit.
+
+## Chart preservation and evolutionary modernization
+
+- Treat the existing Technical Analysis chart as Classic and keep it available and selected by default. Preserve every existing chart implementation, candlesticks, offered timeframes, SMA/EMA/Bollinger overlays, MACD/RSI/ADX/ATR, visibility controls and supported zoom, pan, tooltip and range behavior. Retain required library attribution and review the installed version's license on upgrade.
+- Add renderer alternatives behind a capability/feature flag. Lazy-load the selected renderer. Keep one chart state owner and one entitled upstream subscription per identical stream. Feed Classic and Astra the same immutable D04 frame and pinned D05 feature version in any presentation comparison. Preserve instrument, timeframe, indicator selection and viewport where supported. Dispose listeners, observers and canvases on unmount.
+- Test renderer presentation, indicator algorithms and strategy performance as independent experiments. Require input hashes, functional and interaction parity, accessible alternatives, measured performance/resource cleanup and owner UX review before changing the default. Retiring any existing chart needs separate explicit owner approval after parity verification.
+- Modernize one existing route or workflow per bounded change. Preserve deep links and safe behavior, use the generated client and shared shell, and separate visible rebranding from auth-provider identity. Keep design prototypes and synthetic fixtures outside application paths. Visual tokens, screens and alternate renderers in D06-B are proposals pending owner approval.
