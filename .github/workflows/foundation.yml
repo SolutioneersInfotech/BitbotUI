@@ -1,0 +1,31 @@
+name: Contract foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  offline-checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: SolutioneersInfotech/predator
+          ref: 4ee9557222299156b2f4a095ed918c5216fa0971
+          path: contract-source
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit
+      - run: npm exec -- tsc --noEmit
+      - run: npm run build
+      - run: node --test tests/canonical-client.test.mjs
+      - run: npm ci --ignore-scripts --no-audit
+        working-directory: contract-source
+      - run: |
+          test "$(git rev-parse HEAD)" = "$(node -p 'require("../contract-lock.json").commit')"
+          node scripts/check-generation.mjs ../client/src/api/canonical.generated.ts
+        working-directory: contract-source
+      - run: python3 scripts/scan-secrets.py dist

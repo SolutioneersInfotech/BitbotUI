@@ -3,7 +3,7 @@ import { BASE_API_URL as baseURL } from "../config";
 export type IndicatorSeries =
   | "sma"
   | "ema"
-  | "bb"
+  | "bbands"
   | "macd"
   | "rsi"
   | "adx"

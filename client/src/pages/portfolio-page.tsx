@@ -25,7 +25,8 @@ export default function PortfolioPage() {
 
   const { data: deltaBalance } = useDeltaBalance();
 
-  const walletBalance = Number(deltaBalance?.result?.[0]?.balance || 0);
+  const balance = deltaBalance?.selected?.balance;
+  const walletBalance = balance == null || balance === "" ? undefined : Number(balance);
   const totalPnL = Number(portfolio?.totalPnl) || 0;
   const todayPnL = Number(portfolio?.todayPnl) || 0;
   const totalValue = Number(portfolio?.totalValue) || 0;
@@ -67,7 +68,7 @@ export default function PortfolioPage() {
                 <Wallet className="h-4 w-4 text-trading-success" />
               </div>
               <div className="text-3xl font-bold text-white mb-1" >
-                ${walletBalance.toLocaleString()}
+                {walletBalance !== undefined && Number.isFinite(walletBalance) ? walletBalance.toLocaleString() : "Unavailable"}
 
               </div>
               <div className={`text-sm ${totalPnL >= 0 ? 'text-trading-success' : 'text-trading-danger'}`}>

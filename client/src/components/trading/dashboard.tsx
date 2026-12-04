@@ -30,7 +30,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type { Portfolio, Commodity } from "@shared/schema";
+import type { Portfolio } from "@shared/schema";
 import { useCommodity } from "@/context/Commoditycontext";
 import Chart from "@/components/chart/stratigy-chart";
 import { BrokerAccounts } from "./BrokerAccount";
@@ -38,7 +38,7 @@ import { useDeltaBalance, useEquityChange } from "@/sources/portfolio-source";
 // import { BrokerAccounts } from "./BrokerAccount";
 import { useActiveTrades } from "@/sources/trades-source";
 import DeltaHistory from "./tradehistory";
-import { fetchCommodityIndicators, useCommodities } from "@/sources/commodity-source";
+import { fetchCommodityIndicators } from "@/sources/commodity-source";
 import usePlatformMetrics from "@/hooks/usePlatformMetrics";
 
 export function Dashboard() {
@@ -55,7 +55,7 @@ export function Dashboard() {
     : [];
 
   // ✅ Global state via context
-  const { selectedCommodity, setSelectedCommodity } = useCommodity();
+  const { selectedCommodity } = useCommodity();
   const [indicators, setIndicators] = useState<any>(null);
   const [loadingIndicators, setLoadingIndicators] = useState<boolean>(true);
 
@@ -80,7 +80,7 @@ export function Dashboard() {
     queryKey: ["/api/portfolio"],
   });
 
-  const { data: commodities } = useCommodities();
+
   
   const handleSupportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,6 +96,11 @@ export function Dashboard() {
   useEffect(() => {
     setLoadingIndicators(true);
     async function loadIndicators() {
+      if (!selectedCommodity) {
+        setIndicators(null);
+        setLoadingIndicators(false);
+        return;
+      }
       const data = await fetchCommodityIndicators(selectedCommodity);
       setIndicators(data);
       setLoadingIndicators(false);
@@ -119,11 +124,7 @@ export function Dashboard() {
               </button>
             </div>
             {/* ✅ Sidebar with commodity select */}
-            <TradingSidebar
-              commodities={commodities}
-              onSelectCommodity={(c) => setSelectedCommodity(c)}
-              selectedCommodity={selectedCommodity}
-            />
+            <TradingSidebar />
           </div>
         </div>
       )}
@@ -215,11 +216,7 @@ export function Dashboard() {
       <div className="flex flex-1 min-h-0">
         {/* Desktop Sidebar - Fixed Width */}
         <aside className="hidden lg:block w-64 flex-shrink-0 h-full overflow-y-auto bg-trading-card border-r border-gray-700 sidebar-scroll">
-          <TradingSidebar
-            commodities={commodities}
-            onSelectCommodity={(c) => setSelectedCommodity(c)}
-            selectedCommodity={selectedCommodity}
-          />
+          <TradingSidebar />
         </aside>
 
         {/* Main Content Area - Scrollable */}
@@ -355,7 +352,7 @@ export function Dashboard() {
 
             {/* CHART CARD */}
             <Card className="bg-trading-card border-gray-700 lg:col-span-3 flex flex-col h-full">
-              <Chart symbol={selectedCommodity} />
+              {selectedCommodity && <Chart strategy={null} symbol={selectedCommodity} />}
             </Card>
 
             {/* TECHNICAL INDICATORS CARD */}

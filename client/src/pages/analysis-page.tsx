@@ -153,9 +153,9 @@ export default function AnalysisPage() {
     },
   });
 
-  const newsQuery = useInfiniteQuery<SymbolNewsResponse>({
+  const newsQuery = useInfiniteQuery({
     queryKey: ["news", cleanedSymbol],
-    queryFn: async ({ pageParam = 1 }) => {
+    queryFn: async ({ pageParam }): Promise<SymbolNewsResponse> => {
       try {
         return await fetchSymbolNews(cleanedSymbol, pageParam, 8);
       } catch (error) {

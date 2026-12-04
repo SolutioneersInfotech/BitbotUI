@@ -7,6 +7,7 @@ import {
   HistogramSeries,
   CrosshairMode,
   type UTCTimestamp,
+  type MouseEventParams,
 } from "lightweight-charts";
 
 import { Card, CardContent } from "@/components/ui/card";
@@ -204,9 +205,8 @@ const Chart: React.FC<{
           candleCloseByTimeRef.current.set(toSec(c.time), c.close);
         });
 
-        const enabled = Object.keys(indicatorToggles).filter(
-          (k) => indicatorToggles[k as keyof typeof indicatorToggles]
-        );
+        const enabled = (Object.keys(indicatorToggles) as (keyof typeof indicatorToggles)[])
+          .filter((key) => indicatorToggles[key]);
 
         const cfg = INDICATOR_CONFIG[selectedTimeframe];
         const indicators = await fetchIndicatorSeries(
@@ -239,7 +239,7 @@ const Chart: React.FC<{
               .map((v: number | null, i: number) =>
                 v == null ? null : { time: toSec(timestamps[i]), value: v }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
 
           overlaySeriesRef.current.sma = smaSeries;
@@ -262,7 +262,7 @@ const Chart: React.FC<{
               .map((v: number | null, i: number) =>
                 v == null ? null : { time: toSec(timestamps[i]), value: v }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
 
           emaSlowSeries.setData(
@@ -270,7 +270,7 @@ const Chart: React.FC<{
               .map((v: number | null, i: number) =>
                 v == null ? null : { time: toSec(timestamps[i]), value: v }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
 
           overlaySeriesRef.current.emaFast = emaFastSeries;
@@ -301,7 +301,7 @@ const Chart: React.FC<{
                   ? null
                   : { time: toSec(timestamps[i]), value: b.upper }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
 
           middleBand.setData(
@@ -311,7 +311,7 @@ const Chart: React.FC<{
                   ? null
                   : { time: toSec(timestamps[i]), value: b.middle }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
 
           lowerBand.setData(
@@ -321,7 +321,7 @@ const Chart: React.FC<{
                   ? null
                   : { time: toSec(timestamps[i]), value: b.lower }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
 
           overlaySeriesRef.current.bbUpper = upperBand;
@@ -357,7 +357,7 @@ const Chart: React.FC<{
               .map((v: number | null, i: number) =>
                 v == null ? null : { time: toSec(timestamps[i]), value: v }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
           const rsiPoints = indicators.rsi
             .map((v, i) =>
@@ -369,7 +369,7 @@ const Chart: React.FC<{
                     close: candles[i]?.close,
                   }
             )
-            .filter(Boolean) as {
+            .filter(point => point !== null) as {
             value: number;
             time: number;
             close: number;
@@ -455,23 +455,23 @@ const Chart: React.FC<{
 
           macdLine.setData(
             indicators.macd.macd
-              .map((v: number, i: number) =>
+              .map((v: number | null, i: number) =>
                 v == null ? null : { time: toSec(timestamps[i]), value: v }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
 
           signalLine.setData(
             indicators.macd.signal
-              .map((v: number, i: number) =>
+              .map((v: number | null, i: number) =>
                 v == null ? null : { time: toSec(timestamps[i]), value: v }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
 
           histSeries.setData(
             indicators.macd.hist
-              .map((v: number, i: number) =>
+              .map((v: number | null, i: number) =>
                 v == null
                   ? null
                   : {
@@ -480,13 +480,14 @@ const Chart: React.FC<{
                       color: v >= 0 ? "#16a34a" : "#dc2626",
                     }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
 
           // ---------------- MACD TOOLTIP ----------------
-          macdChart.subscribeCrosshairMove((param) => {
+          macdChart.subscribeCrosshairMove((param: MouseEventParams) => {
             const tooltip = macdTooltipRef.current;
-            if (!tooltip || !param.point || !param.time) {
+            if (!tooltip) return;
+            if (!param.point || !param.time) {
               tooltip.style.display = "none";
               return;
             }
@@ -566,10 +567,10 @@ const Chart: React.FC<{
 
           adxSeries.setData(
             indicators.adx
-              .map((v: number, i: number) =>
+              .map((v: number | null, i: number) =>
                 v == null ? null : { time: toSec(timestamps[i]), value: v }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
         }
 
@@ -594,16 +595,17 @@ const Chart: React.FC<{
 
           atrSeries.setData(
             indicators.atr
-              .map((v: number, i: number) =>
+              .map((v: number | null, i: number) =>
                 v == null ? null : { time: toSec(timestamps[i]), value: v }
               )
-              .filter(Boolean)
+              .filter(point => point !== null)
           );
         }
 
-        priceChart.subscribeCrosshairMove((param) => {
+        priceChart.subscribeCrosshairMove((param: MouseEventParams) => {
           const tooltip = priceTooltipRef.current;
-          if (!tooltip || !param.time) {
+          if (!tooltip) return;
+          if (!param.point || !param.time) {
             tooltip.style.display = "none";
             return;
           }
@@ -653,9 +655,10 @@ const Chart: React.FC<{
         });
 
         if (rsiChart) {
-          rsiChart.subscribeCrosshairMove((param) => {
+          rsiChart.subscribeCrosshairMove((param: MouseEventParams) => {
             const tooltip = rsiTooltipRef.current;
-            if (!tooltip || !param.time || !param.point) {
+            if (!tooltip) return;
+            if (!param.time || !param.point) {
               tooltip.style.display = "none";
               return;
             }
@@ -696,9 +699,10 @@ const Chart: React.FC<{
         }
 
         if (adxChart) {
-          adxChart.subscribeCrosshairMove((param) => {
+          adxChart.subscribeCrosshairMove((param: MouseEventParams) => {
             const tooltip = adxTooltipRef.current;
-            if (!tooltip || !param.point || !param.time) {
+            if (!tooltip) return;
+            if (!param.point || !param.time) {
               tooltip.style.display = "none";
               return;
             }
@@ -731,9 +735,10 @@ const Chart: React.FC<{
         }
 
         if (atrChart) {
-          atrChart.subscribeCrosshairMove((param) => {
+          atrChart.subscribeCrosshairMove((param: MouseEventParams) => {
             const tooltip = atrTooltipRef.current;
-            if (!tooltip || !param.point || !param.time) {
+            if (!tooltip) return;
+            if (!param.point || !param.time) {
               tooltip.style.display = "none";
               return;
             }
