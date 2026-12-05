@@ -1,0 +1,147 @@
+import {QueryClient} from "@tanstack/react-query";
+import {createCanonicalClient, type components} from "../api/canonical.generated.ts";
+import * as validate from "./validated.generated.js";
+
+type Models = components["schemas"];
+export type Scope = Models["Scope"];
+export type Mode = "PAPER" | "BACKTEST";
+type State = {phase:"pending"|"anonymous"|"ready"|"unavailable"; session?: Models["Session"]; scope?: Scope};
+type Check<T> = (value:unknown)=>value is T;
+type Result = {response:Response;data?:unknown};
+const sameScope = (a:Scope,b:Scope)=>a.tenantId===b.tenantId && a.accountId===b.accountId && a.mode===b.mode;
+
+export class Workspace {
+    private generation=0;
+    private broadcast?:()=>void;
+    notifySessionChanges(fn?:()=>void){this.broadcast=fn;}
+    private controller=new AbortController();
+    private expiry?:ReturnType<typeof setTimeout>;
+    private state:State={phase:"pending"};
+    private listeners=new Set<()=>void>();
+    private resets=new Set<()=>void>();
+    readonly queries=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:0},mutations:{retry:false}}});
+    private readonly client;
+    private readonly baseUrl;
+    constructor(origin:string, transport:typeof fetch=fetch) {
+        const base=new URL(origin);
+        if(base.protocol!=="https:" && !(base.protocol==="http:" && ["localhost","127.0.0.1","[::1]"].includes(base.hostname))) throw Error("Secure origin required");
+        this.baseUrl=base.origin+"/api/v1";
+        this.client=createCanonicalClient(request=>{
+            const url=new URL(request.url);
+            if(url.origin!==base.origin || !url.pathname.startsWith("/api/v1/") || request.headers.has("authorization")) throw Error("Invalid API destination");
+            return transport(new Request(request,{credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer"}));
+        });
+    }
+    snapshot=()=>this.state;
+    subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};
+    onReset(fn:()=>void){this.resets.add(fn);return ()=>{this.resets.delete(fn);};}
+    private publish(state:State){this.state=state;this.listeners.forEach(fn=>fn());}
+    private reset(state:State){
+        ++this.generation;this.controller.abort();this.controller=new AbortController();
+        clearTimeout(this.expiry);
+        this.resets.forEach(fn=>fn());
+        void this.queries.cancelQueries();this.queries.clear();
+        this.publish(state);
+    }
+    dispose(){this.reset({phase:"anonymous"});}
+    private install(session:Models["Session"],scope?:Scope){
+        const ttl=Date.parse(session.expiresAt)-Date.now();
+        if(ttl<=0){this.dispose();throw Error("Session expired");}
+        this.publish({phase:"ready",session,scope});
+        this.expiry=setTimeout(()=>this.dispose(),Math.min(ttl,2147483647));
+    }
+    private options(){return {baseUrl:this.baseUrl,signal:this.controller.signal};}
+    private headers(){if(!this.state.session)throw Error("Session required");return {"X-CSRF-Token":this.state.session.csrfToken};}
+    private async checked<T>(call:Promise<Result>,check:Check<T>):Promise<T>{
+        const generation=this.generation;
+        let result:Result;
+        try{result=await call;}catch{throw Error("Workspace request unavailable");}
+        if(generation!==this.generation)throw Error("Scope changed");
+        if(result.response.status===401 || result.response.status===403){this.dispose();throw Error("Session or grant unavailable");}
+        if(!result.response.ok || !check(result.data))throw Error("Invalid workspace response");
+        return result.data;
+    }
+    async refresh(){
+        this.reset({phase:"pending"});
+        const generation=this.generation;
+        try{const session=await this.checked(this.client.GET("/session",this.options()),validate.Session);if(generation===this.generation)this.install(session);}
+        catch{if(generation===this.generation)this.reset({phase:"unavailable"});}
+    }
+    async switchTenant(tenantId:string){
+        const header=this.headers();
+        this.reset({phase:"pending"});
+        const generation=this.generation;
+        try{
+            const session=await this.checked(this.client.POST("/session/tenant",{...this.options(),params:{header},body:{tenantId}}),validate.Session);
+            if(generation!==this.generation)throw Error("Scope changed");
+            if(session.tenantId!==tenantId)throw Error("Tenant mismatch");
+            this.install(session);this.broadcast?.();
+        } catch{if(generation===this.generation)this.reset({phase:"unavailable"});throw Error("Tenant switch unavailable");}
+    }
+    async revoke(){
+        const header=this.headers();
+        this.dispose();
+        await this.checked(this.client.POST("/session/revoke",{...this.options(),params:{header},body:{}}),(v):v is undefined=>v===undefined);
+        this.broadcast?.();
+    }
+    private key(resource:string,mode?:Mode){
+        const {session,scope}=this.state;
+        if(!session)throw Error("Session required");
+        return ["workspace",this.generation,session.userId,session.sessionRevision,session.tenantId,mode??scope?.mode,scope?.accountId,resource] as const;
+    }
+    viewKey(resource:string){return this.state.session?this.key(resource):["workspace",this.generation,"inactive",resource] as const;}
+    tenants(){
+        return this.queries.fetchQuery({queryKey:this.key("tenants"),queryFn:()=>this.checked(this.client.GET("/tenants",this.options()),validate.TenantPage)});
+    }
+    accounts(mode:Mode){
+        const tenant=this.state.session?.tenantId;
+        return this.queries.fetchQuery({queryKey:this.key("accounts",mode),queryFn:async()=>{
+            const page=await this.checked(this.client.GET("/modes/{mode}/accounts",{...this.options(),params:{path:{mode}}}),validate.AccountPage);
+            if(page.items.some(a=>a.scope.tenantId!==tenant||a.scope.mode!==mode))throw Error("Account scope mismatch");
+            return page;
+        }});
+    }
+    async select(scope:Scope){
+        if(!validate.Scope(scope)||scope.mode==="SANDBOX"||scope.tenantId!==this.state.session?.tenantId)throw Error("Invalid account scope");
+        const session=this.state.session!;
+        this.reset({phase:"pending"});
+        const generation=this.generation;
+        try {
+            const page=await this.checked(this.client.GET("/modes/{mode}/accounts",{
+                ...this.options(),params:{path:{mode:scope.mode}}
+            }),validate.AccountPage);
+            if(generation!==this.generation||!page.items.some(a=>sameScope(a.scope,scope)))throw Error("Account unavailable");
+            this.install(session,{...scope});
+        }catch{
+            if(generation===this.generation)this.reset({phase:"unavailable"});
+            throw Error("Account unavailable");
+        }
+    }
+    capabilities(){
+        const {scope}=this.state;
+        if(!scope)throw Error("Account required");
+        return this.queries.fetchQuery({queryKey:this.key("capabilities"),queryFn:async()=>{
+            const page=await this.checked(this.client.GET("/modes/{mode}/capabilities",{...this.options(),params:{path:{mode:scope.mode},query:{accountId:scope.accountId}}}),validate.CapabilityPage);
+            if(page.items.some(c=>c.mode!==scope.mode))throw Error("Capability scope mismatch");
+            return page;
+        }});
+    }
+    ticket(){return this.checked(this.client.POST("/ws-tickets",{...this.options(),params:{header:this.headers()},body:{}}),validate.WsTicket);}
+    async bootstrap(sub:Models["Subscription"]){
+        const generation=this.generation;
+        if(!this.state.scope||!sameScope(this.state.scope,sub.scope))throw Error("Account unavailable");
+        const snapshot=await this.checked(this.client.POST("/snapshots",{...this.options(),params:{header:this.headers()},body:{subscription:sub}}),validate.Snapshot);
+        if(generation!==this.generation||snapshot.subscription.topic!==sub.topic||!sameScope(snapshot.subscription.scope,sub.scope))throw Error("Snapshot scope mismatch");
+        const rows:unknown[]=[];
+        let cursor:string|undefined;
+        const seen=new Set<string>();
+        do{
+            const page=await this.checked(this.client.GET("/snapshots/{snapshotId}",{...this.options(),params:{path:{snapshotId:snapshot.snapshotId},query:{cursor}}}),validate.SnapshotPage);
+            if(generation!==this.generation||page.snapshotId!==snapshot.snapshotId||page.topic!==sub.topic)throw Error("Snapshot mismatch");
+            rows.push(...page.items);cursor=page.nextCursor;
+            if(rows.length>10000||seen.size>=200||(cursor&&seen.has(cursor)))throw Error("Snapshot limit exceeded");
+            if(cursor)seen.add(cursor);
+        }while(cursor);
+        return {rows,cursor:snapshot.cursor};
+    }
+}

@@ -11,7 +11,6 @@ export function ProtectedRoute({
 }) {
   const { user, isLoading } = useAuth();
 
-  console.log("user", user, "isLoading", isLoading);
 
 
   if (isLoading) {

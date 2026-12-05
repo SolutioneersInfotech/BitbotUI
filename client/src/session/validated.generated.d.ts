@@ -1,0 +1,11 @@
+import type {components} from "../api/canonical.generated";
+export function Session(value: unknown): value is components["schemas"]["Session"];
+export function Scope(value: unknown): value is components["schemas"]["Scope"];
+export function AccountPage(value: unknown): value is components["schemas"]["AccountPage"];
+export function TenantPage(value: unknown): value is components["schemas"]["TenantPage"];
+export function CapabilityPage(value: unknown): value is components["schemas"]["CapabilityPage"];
+export function WsTicket(value: unknown): value is components["schemas"]["WsTicket"];
+export function Snapshot(value: unknown): value is components["schemas"]["Snapshot"];
+export function SnapshotPage(value: unknown): value is components["schemas"]["SnapshotPage"];
+export function Subscription(value: unknown): value is components["schemas"]["Subscription"];
+export function ServerFrame(value: unknown): value is components["schemas"]["ServerFrame"];

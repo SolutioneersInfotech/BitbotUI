@@ -42,7 +42,6 @@ export const AuthContext = createContext<AuthContextType | null>(null);
 //       }),
 //     });
 //   } catch (err) {
-//     console.log("⚠ User sync failed:", err);
 //   }
 // };
 const syncUserToMainBackend = async (authUser: User) => {
@@ -62,7 +61,6 @@ const syncUserToMainBackend = async (authUser: User) => {
       }),
     });
   } catch (err) {
-    console.log("⚠ User sync failed:", err);
   }
 };
 
@@ -94,7 +92,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       const json = await res.json();
-      console.log("Auth login response:", json);
 
       if (res.ok && json.token) {
         localStorage.setItem("token", json.token);

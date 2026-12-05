@@ -21,11 +21,14 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit
       - run: npm exec -- tsc --noEmit
       - run: npm run build
-      - run: node --test tests/canonical-client.test.mjs
+      - run: node --test tests/*.test.mjs
       - run: npm ci --ignore-scripts --no-audit
         working-directory: contract-source
       - run: |
           test "$(git rev-parse HEAD)" = "$(node -p 'require("../contract-lock.json").commit')"
           node scripts/check-generation.mjs ../client/src/api/canonical.generated.ts
         working-directory: contract-source
+      - run: |
+          node scripts/generate-session-validators.mjs contract-source
+          git diff --exit-code -- client/src/session/validated.generated.js client/src/session/validated.generated.d.ts
       - run: python3 scripts/scan-secrets.py dist

@@ -1,0 +1,21 @@
+// Use the pinned producer's locked dependencies. Browser output has no dynamic schema compiler.
+import {createRequire} from "node:module";
+import {resolve} from "node:path";
+import {readFileSync,writeFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+const root=resolve(process.argv[2]);
+const requireSource=createRequire(root+"/package.json");
+const schemaBytes=readFileSync(root+"/contracts/v1/D03-contracts-v1.schema.json");
+const api=readFileSync(root+"/contracts/v1/D03-openapi.yaml");
+const digest=createHash("sha256").update(api).update("\0").update(schemaBytes).digest("hex");
+if(digest!==JSON.parse(readFileSync("contract-lock.json")).digest) throw Error("Contract digest mismatch");
+const ajv=new (requireSource("ajv/dist/2020"))({strictTypes:false,strictRequired:false,code:{source:true,esm:true}});
+requireSource("ajv-formats")(ajv);
+ajv.addSchema(JSON.parse(schemaBytes),"urn:ta:v1");
+const names=["Session","Scope","AccountPage","TenantPage","CapabilityPage","WsTicket","Snapshot","SnapshotPage","Subscription","ServerFrame"];
+for (const name of names) ajv.addSchema({$ref:"urn:ta:v1#/$defs/"+name},name);
+const source=requireSource("ajv/dist/standalone").default(ajv,Object.fromEntries(names.map(n=>[n,n])));
+const bundled=await requireSource("esbuild").build({stdin:{contents:source,resolveDir:root},bundle:true,format:"esm",minify:true,write:false,logLevel:"silent"});
+const target="client/src/session/validated.generated";
+writeFileSync(target+".js","// Generated D03 runtime checks. See scripts/generate-session-validators.mjs.\n"+bundled.outputFiles[0].text);
+writeFileSync(target+".d.ts",'import type {components} from "../api/canonical.generated";\n'+names.map(n=>'export function '+n+'(value: unknown): value is components["schemas"]["'+n+'"];').join('\n')+'\n');
