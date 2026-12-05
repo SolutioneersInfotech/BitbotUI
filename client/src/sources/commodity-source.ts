@@ -32,12 +32,14 @@ export interface CommodityIndicators {
 }
 
 export async function fetchCommodityIndicators(
-  symbol: string
-): Promise<CommodityIndicators> {
+  symbol: string,
+  signal?: AbortSignal,
+): Promise<CommodityIndicators | null> {
   const token = localStorage.getItem("token");
 
   const res = await fetch(`${baseURL}/commodities/indicators/${symbol}`, {
     method: "GET",
+    signal,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`, // ⬅ added token support
@@ -45,10 +47,9 @@ export async function fetchCommodityIndicators(
   });
 
   if (!res.ok) {
-    console.error("Failed to fetch commodity indicators:", res.status, res.statusText);
-    return {} as CommodityIndicators;
+    throw new Error("Indicators unavailable");
   }
 
   const json = await res.json();
-  return json.indicators as CommodityIndicators;
+  return (json.indicators as CommodityIndicators | undefined) ?? null;
 }

@@ -50,7 +50,7 @@ export function IndicatorToggleBar({
   }
 
   return (
-    <div className="flex items-center space-x-2">
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Indicators">
       {INDICATORS.map((i) => {
         const tooltip = tooltips[i.key];
 
@@ -58,11 +58,10 @@ export function IndicatorToggleBar({
           <div key={i.key} className="relative group">
             <button
               onClick={() => toggle(i.key)}
-              className={
-                toggles[i.key]
-                  ? "px-3 py-1 rounded-md text-xs font-medium border transition-all bg-blue-600 text-white border-blue-600"
-                  : "px-3 py-1 rounded-md text-xs font-medium border transition-all bg-trading-dark text-gray-400 border-gray-700 hover:bg-gray-800"
-              }
+              type="button"
+              aria-pressed={toggles[i.key]}
+              aria-label={i.key === "bbands" ? "BB Bollinger Bands" : i.label}
+              className="terminal-chart-control terminal-button px-2 text-xs"
             >
               {i.label}
             </button>

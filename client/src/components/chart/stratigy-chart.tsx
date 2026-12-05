@@ -6,6 +6,7 @@ import {
   LineSeries,
   HistogramSeries,
   CrosshairMode,
+  type IChartApi,
   type UTCTimestamp,
   type MouseEventParams,
 } from "lightweight-charts";
@@ -13,13 +14,16 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { TimeframeSelector } from "./TimeframeSelector";
 import { IndicatorToggleBar } from "./IndicatorToggleBar";
-import { fetchIndicatorSeries } from "@/hooks/useIndicatorSeries";
+import { fetchIndicatorSeries, type IndicatorSeriesResponse } from "@/hooks/useIndicatorSeries";
 import { INDICATOR_CONFIG } from "@/types/chart-types";
 import {
   detectRsiDivergence,
   getMacdState,
   getRsiState,
 } from "@/lib/chartHelper";
+import { useTerminalTheme } from "@/components/terminal/shell";
+import { DataState } from "@/components/terminal/states";
+import { formatDecimal } from "@/components/terminal/financial";
 import { BASE_API_URL } from "@/config";
 
 interface Candle {
@@ -51,6 +55,17 @@ function getAtrVolatilityLabel(atr: number, close: number) {
 const toSec = (ms: number): UTCTimestamp =>
   Math.floor(ms / 1000) as UTCTimestamp;
 
+function chartAppearance() {
+  const tokens = getComputedStyle(document.documentElement);
+  const background = tokens.getPropertyValue("--astra-bg").trim();
+  const textColor = tokens.getPropertyValue("--astra-ink").trim();
+  const line = tokens.getPropertyValue("--astra-grid").trim();
+  return {
+    layout: { background: { type: ColorType.Solid, color: background }, textColor },
+    grid: { horzLines: { color: line }, vertLines: { color: line } },
+  };
+}
+
 const Chart: React.FC<{
   strategy: string | null;
   symbol: string;
@@ -70,7 +85,16 @@ const Chart: React.FC<{
   const atrTooltipRef = useRef<HTMLDivElement | null>(null);
   const candleCloseByTimeRef = useRef<Map<number, number>>(new Map());
   const [internalTimeframe, setInternalTimeframe] = useState("1d");
-  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "empty" | "error">("loading");
+  const [retryCount, setRetryCount] = useState(0);
+  const [latestBar, setLatestBar] = useState<Candle>();
+  const [indicatorsUnavailable, setIndicatorsUnavailable] = useState(false);
+  const charts = useRef<IChartApi[]>([]);
+  const { theme } = useTerminalTheme();
+
+  useEffect(() => {
+    charts.current.forEach(chart => chart.applyOptions(chartAppearance()));
+  }, [theme]);
 
   const selectedTimeframe = timeframe ?? internalTimeframe;
 
@@ -123,6 +147,7 @@ const Chart: React.FC<{
     atrChartRef.current && (atrChartRef.current.innerHTML = "");
 
     let cancelled = false;
+    const request = new AbortController();
 
     let rsiChart: any = null;
     let macdChart: any = null;
@@ -130,12 +155,9 @@ const Chart: React.FC<{
     let atrChart: any = null;
 
     const priceChart = createChart(priceChartRef.current, {
-      layout: {
-        background: { type: ColorType.Solid, color: "#0f172a" },
-        textColor: "#fff",
-      },
+      ...chartAppearance(),
       width: priceChartRef.current.clientWidth,
-      height: 600,
+      height: priceChartRef.current.clientHeight,
       timeScale: { timeVisible: true },
       // ✅ REQUIRED — otherwise seriesPrices is undefined
       crosshair: {
@@ -148,6 +170,8 @@ const Chart: React.FC<{
       },
     });
 
+    charts.current = [priceChart];
+
     const candleSeries = priceChart.addSeries(CandlestickSeries, {
       upColor: "#16a34a",
       downColor: "#dc2626",
@@ -157,27 +181,29 @@ const Chart: React.FC<{
     });
 
     const resizeObserver = new ResizeObserver(() => {
-      priceChart.applyOptions({
-        width: priceChartRef.current!.clientWidth,
-      });
-      rsiChart?.applyOptions({ width: rsiChartRef.current!.clientWidth });
-      macdChart?.applyOptions({ width: macdChartRef.current!.clientWidth });
-      adxChart?.applyOptions({ width: adxChartRef.current!.clientWidth });
-      atrChart?.applyOptions({ width: atrChartRef.current!.clientWidth });
+      const host = priceChartRef.current;
+      if (cancelled || !host) return;
+      priceChart.applyOptions({ width: host.clientWidth, height: host.clientHeight });
+      if (rsiChartRef.current) rsiChart?.applyOptions({ width: rsiChartRef.current.clientWidth });
+      if (macdChartRef.current) macdChart?.applyOptions({ width: macdChartRef.current.clientWidth });
+      if (adxChartRef.current) adxChart?.applyOptions({ width: adxChartRef.current.clientWidth });
+      if (atrChartRef.current) atrChart?.applyOptions({ width: atrChartRef.current.clientWidth });
     });
 
     resizeObserver.observe(priceChartRef.current);
 
     async function load() {
       try {
-        setLoading(true);
+        setStatus("loading");
+        setLatestBar(undefined);
+        setIndicatorsUnavailable(false);
 
         const interval = intervalMap[selectedTimeframe];
         const token = localStorage.getItem("token");
 
         const res = await fetch(
           `${BASE_API_URL}/strategy/candles/${symbol}?interval=${interval}&limit=500`,
-          { headers: { Authorization: `Bearer ${token}` } }
+          { signal: request.signal, headers: { Authorization: `Bearer ${token}` } }
         );
 
         if (!res.ok) {
@@ -188,6 +214,10 @@ const Chart: React.FC<{
         if (cancelled) return;
 
         const candles: Candle[] = data.candles ?? [];
+        if (candles.length === 0) {
+          setStatus("empty");
+          return;
+        }
 
         candleSeries.setData(
           candles.map((c) => ({
@@ -205,11 +235,14 @@ const Chart: React.FC<{
           candleCloseByTimeRef.current.set(toSec(c.time), c.close);
         });
 
+        setLatestBar(candles.at(-1));
+
         const enabled = (Object.keys(indicatorToggles) as (keyof typeof indicatorToggles)[])
           .filter((key) => indicatorToggles[key]);
 
         const cfg = INDICATOR_CONFIG[selectedTimeframe];
-        const indicators = await fetchIndicatorSeries(
+        const emptySeries: IndicatorSeriesResponse = { timestamps: [], candles: [] };
+        const indicators = enabled.length > 0 ? await fetchIndicatorSeries(
           symbol,
           interval,
           enabled,
@@ -222,8 +255,13 @@ const Chart: React.FC<{
             macdSignal: cfg.macdSignal,
             adxPeriod: cfg.adxPeriod,
             atrPeriod: cfg.atrPeriod,
-          }
-        );
+          },
+          request.signal,
+        ).catch(() => {
+          if (!cancelled) setIndicatorsUnavailable(true);
+          return emptySeries;
+        }) : emptySeries;
+        if (cancelled) return;
 
         const timestamps = indicators.timestamps;
 
@@ -334,10 +372,7 @@ const Chart: React.FC<{
         if (indicatorToggles.rsi && indicators.rsi) {
           rsiChart = createChart(rsiChartRef.current!, {
             height: 160,
-            layout: {
-              background: { color: "#0f172a" },
-              textColor: "#fff",
-            },
+            ...chartAppearance(),
             rightPriceScale: {
               borderColor: "#334155",
             },
@@ -435,7 +470,7 @@ const Chart: React.FC<{
         if (indicatorToggles.macd && indicators.macd) {
           macdChart = createChart(macdChartRef.current!, {
             height: 180,
-            layout: { background: { color: "#0f172a" }, textColor: "#fff" },
+            ...chartAppearance(),
             rightPriceScale: { visible: true },
           });
 
@@ -551,7 +586,7 @@ const Chart: React.FC<{
         if (indicatorToggles.adx && indicators.adx) {
           adxChart = createChart(adxChartRef.current!, {
             height: 140,
-            layout: { background: { color: "#0f172a" }, textColor: "#fff" },
+            ...chartAppearance(),
             rightPriceScale: { visible: true },
             timeScale: { visible: true,rightOffset: 4 },
 
@@ -580,7 +615,7 @@ const Chart: React.FC<{
         if (indicatorToggles.atr && indicators.atr) {
           atrChart = createChart(atrChartRef.current!, {
             height: 140,
-            layout: { background: { color: "#0f172a" }, textColor: "#fff" },
+            ...chartAppearance(),
             rightPriceScale: { visible: true },
             timeScale: { visible: true,rightOffset: 1 },
             crosshair: {
@@ -788,10 +823,13 @@ const Chart: React.FC<{
             tooltip.style.top = `${param.point.y + 10}px`;
           });
         }
-      } catch (err) {
-        console.error("Chart error:", err);
-      } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          charts.current = [priceChart, rsiChart, macdChart, adxChart, atrChart].filter(Boolean);
+          charts.current.forEach(chart => chart.applyOptions(chartAppearance()));
+          setStatus("ready");
+        }
+      } catch {
+        if (!cancelled) setStatus("error");
       }
     }
 
@@ -799,6 +837,8 @@ const Chart: React.FC<{
 
     return () => {
       cancelled = true;
+      request.abort();
+      charts.current = [];
       resizeObserver.disconnect();
       priceChart.remove();
       rsiChart?.remove();
@@ -806,7 +846,7 @@ const Chart: React.FC<{
       adxChart?.remove();
       atrChart?.remove();
     };
-  }, [symbol, selectedTimeframe, indicatorToggles]);
+  }, [symbol, selectedTimeframe, indicatorToggles, retryCount]);
 
   const handleTimeframeChange = (nextTimeframe: string) => {
     if (timeframe) {
@@ -817,13 +857,13 @@ const Chart: React.FC<{
   };
 
   return (
-    <Card className="bg-trading-card border-gray-700">
-      <div className="flex items-center justify-between border-b border-gray-700 px-4 py-3">
+    <Card className="min-w-0 bg-trading-card border-gray-700" aria-label="Classic price chart">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-700 px-4 py-3">
         <h2 className="text-lg font-semibold text-white">
-          Price Chart — {symbol}
+          Classic Chart · {symbol}
         </h2>
 
-        <div className="flex items-center space-x-4">
+        <div className="flex flex-wrap items-center gap-3">
           <TimeframeSelector
             timeframe={selectedTimeframe}
             setTimeframe={handleTimeframeChange}
@@ -838,26 +878,36 @@ const Chart: React.FC<{
         </div>
       </div>
 
-      <CardContent>
+      <CardContent className="p-2 sm:p-4">
         <div className="relative">
-          <div ref={priceChartRef} style={{ width: "100%", height: "600px" }} />
+          <div ref={priceChartRef} className="h-[min(62vh,520px)] min-h-64 w-full" />
           {/* Hover Tooltip */}
           <div
-            ref={priceTooltipRef}
+            ref={priceTooltipRef} data-classic-tooltip
             className="pointer-events-none absolute hidden bg-black/80 text-xs text-gray-200 rounded-md p-3 border border-gray-700 shadow-lg z-50"
           />
-          {loading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-              <div className="animate-spin h-10 w-10 rounded-full border-4 border-gray-600 border-t-emerald-500" />
-            </div>
-          )}
+          {status !== "ready" && <div className="absolute inset-0 grid place-items-center bg-trading-dark/80 p-4">
+            {status === "loading" && <DataState state="loading">Loading candles…</DataState>}
+            {status === "empty" && <DataState state="empty">No candles returned for this timeframe.</DataState>}
+            {status === "error" && <DataState state="error" retry={() => setRetryCount(count => count + 1)}>Candles unavailable.</DataState>}
+          </div>}
         </div>
 
+        {status === "ready" && latestBar && <details className="mt-3 text-sm text-muted-foreground terminal-numeric">
+          <summary>Latest candle returned</summary>
+          <dl className="grid grid-cols-2 gap-2 pt-2 sm:grid-cols-4">
+            <div><dt>Open</dt><dd>{formatDecimal(latestBar.open)}</dd></div>
+            <div><dt>High</dt><dd>{formatDecimal(latestBar.high)}</dd></div>
+            <div><dt>Low</dt><dd>{formatDecimal(latestBar.low)}</dd></div>
+            <div><dt>Close</dt><dd>{formatDecimal(latestBar.close)}</dd></div>
+          </dl>
+        </details>}
+        {indicatorsUnavailable && <DataState state="error" retry={() => setRetryCount(count => count + 1)}>Indicator series unavailable.</DataState>}
         {indicatorToggles.rsi && (
           <div className="relative mt-3">
             <div ref={rsiChartRef} className="h-[160px]" />
             <div
-              ref={rsiTooltipRef}
+              ref={rsiTooltipRef} data-classic-tooltip
               className="pointer-events-none absolute hidden bg-black/80 text-xs text-gray-200 rounded-md px-3 py-2 border border-gray-700 shadow-lg z-50"
             />
           </div>
@@ -868,7 +918,7 @@ const Chart: React.FC<{
             <div ref={macdChartRef} className="h-[180px]" />
 
             <div
-              ref={macdTooltipRef}
+              ref={macdTooltipRef} data-classic-tooltip
               className="pointer-events-none absolute hidden bg-black/80
                        text-xs text-gray-200 rounded-md p-2
                        border border-gray-700 shadow-lg z-50"
@@ -880,7 +930,7 @@ const Chart: React.FC<{
           <div className="relative mt-3">
             <div ref={adxChartRef} className="h-[140px]" />
             <div
-              ref={adxTooltipRef}
+              ref={adxTooltipRef} data-classic-tooltip
               className="pointer-events-none absolute hidden
                  bg-black/80 text-xs text-gray-200
                  rounded-md px-3 py-2
@@ -893,7 +943,7 @@ const Chart: React.FC<{
           <div className="relative mt-3">
             <div ref={atrChartRef} className="h-[140px]" />
             <div
-              ref={atrTooltipRef}
+              ref={atrTooltipRef} data-classic-tooltip
               className="pointer-events-none absolute hidden
                  bg-black/80 text-xs text-gray-200
                  rounded-md px-3 py-2

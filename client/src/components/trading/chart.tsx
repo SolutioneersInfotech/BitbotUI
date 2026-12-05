@@ -52,7 +52,7 @@ export function TradingChart({ commodity }: TradingChartProps) {
                 {
                   label: "Price",
                   data: chartData,
-                  borderColor: "hsl(var(--trading-success))",
+                  borderColor: "var(--trading-success)",
                   backgroundColor: "hsla(var(--trading-success), 0.1)",
                   borderWidth: 2,
                   fill: true,

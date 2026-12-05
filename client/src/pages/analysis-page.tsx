@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { DataState } from "@/components/terminal/states";
 import {
-  ArrowLeft,
-  BarChart3,
   TrendingDown,
   TrendingUp,
   Wind,
@@ -22,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import Chart from "@/components/chart/stratigy-chart";
 import { TechnicalAnalysis } from "@/components/trading/technical-analysis";
+import { useCommodity } from "@/context/Commoditycontext";
 import { useCommodityFromURL } from "@/hooks/useUrlParams";
 import { useMarketSummary } from "@/hooks/useMarketSummary";
 import { fetchCommodityIndicators, useCommodities } from "@/sources/commodity-source";
@@ -49,7 +48,7 @@ import type { MarketSummary } from "@/hooks/useMarketSummary";
 const DEFAULT_TIMEFRAMES = ["15m", "1h", "4h", "1d", "1w"] as const;
 
 const getVolatilityLabel = (atr: number | null, price: number | null) => {
-  if (atr == null || price == null) return "—";
+  if (atr == null || price == null || price <= 0) return "—";
   const pct = (atr / price) * 100;
   if (pct < 0.5) return "Very Low";
   if (pct < 1.25) return "Low";
@@ -81,7 +80,7 @@ const mapMarketSummaryToAnalysisData = (
     confidencePct:
       typeof extendedSummary.confidencePct === "number"
         ? extendedSummary.confidencePct
-        : summary.confidence ?? 0,
+        : summary.confidence ?? null,
     bullishFactors: summary.bullishFactors ?? [],
     riskFactors: summary.riskFactors ?? [],
     statePills: Array.isArray(extendedSummary.statePills)
@@ -98,85 +97,37 @@ export default function AnalysisPage() {
   const { data: commodities } = useCommodities();
   const queryClient = useQueryClient();
 
-  const [indicators, setIndicators] = useState<any>(null);
-  const [loadingIndicators, setLoadingIndicators] = useState<boolean>(true);
-  const [selectedCommodity, setSelectedCommodity] = useState<any>(null);
+  const { selectedCommodity, setSelectedCommodity } = useCommodity();
   const [activeTf, setActiveTf] = useState("1h");
   const commodity = useCommodityFromURL();
 
   useEffect(() => {
-    setSelectedCommodity(commodity);
-  }, [commodity]);
+    if (commodity) setSelectedCommodity(normalizeToUSDT(commodity));
+  }, [commodity, setSelectedCommodity]);
 
-  useEffect(() => {
-    if (!selectedCommodity) {
-      setIndicators(null);
-      setLoadingIndicators(false);
-      return;
-    }
-
-    setLoadingIndicators(true);
-    async function loadIndicators() {
-      const data = await fetchCommodityIndicators(selectedCommodity);
-      setIndicators(data);
-      setLoadingIndicators(false);
-    }
-    loadIndicators();
-  }, [selectedCommodity]);
-
-  const symbol = normalizeToUSDT(selectedCommodity ?? "BTCUSD");
+  const symbol = selectedCommodity ?? "";
+  const indicators = useQuery({
+    queryKey: ["command-center", "indicators", selectedCommodity],
+    queryFn: ({ signal }) => selectedCommodity ? fetchCommodityIndicators(selectedCommodity, signal) : null,
+    enabled: !!selectedCommodity,
+    staleTime: 60_000,
+  });
   const cleanedSymbol = cleanSymbol(symbol);
 
   const signalsQuery = useQuery<MultiTimeframeSignalsResponse>({
     queryKey: ["signals", cleanedSymbol],
     queryFn: async () => {
-      try {
-        return await fetchMultiTimeframeSignals(
-          cleanedSymbol,
-          [...DEFAULT_TIMEFRAMES],
-          500
-        );
-      } catch (error) {
-        console.error("Failed to load signals", error);
-        return {
-          success: false,
-          symbol: cleanedSymbol,
-          asOf: new Date().toISOString(),
-          timeframes: [],
-          overall: {
-            bias: "Neutral",
-            confidence: 0,
-            bestTimeframe: "1h",
-          },
-        };
-      }
+      const response = await fetchMultiTimeframeSignals(cleanedSymbol, [...DEFAULT_TIMEFRAMES], 500);
+      if (!response.success) throw new Error("Signals unavailable");
+      return response;
     },
+    enabled: !!cleanedSymbol,
   });
 
   const newsQuery = useInfiniteQuery({
     queryKey: ["news", cleanedSymbol],
-    queryFn: async ({ pageParam }): Promise<SymbolNewsResponse> => {
-      try {
-        return await fetchSymbolNews(cleanedSymbol, pageParam, 8);
-      } catch (error) {
-        console.error("Failed to load news", error);
-        return {
-          symbol: cleanedSymbol,
-          asOf: new Date().toISOString(),
-          items: [],
-          pagination: {
-            page: 1,
-            pageSize: 8,
-            totalPages: 1,
-            hasMore: false,
-          },
-          overallSentiment: "neutral",
-          keyThemes: [],
-          watchlist: [],
-          warning: "News feed unavailable. Showing cached highlights.",
-        };
-      }
-    },
+    queryFn: ({ pageParam }): Promise<SymbolNewsResponse> => fetchSymbolNews(cleanedSymbol, pageParam, 8),
+    enabled: !!cleanedSymbol,
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.pagination?.hasMore ? lastPage.pagination.page + 1 : undefined,
@@ -185,7 +136,7 @@ export default function AnalysisPage() {
   const signals = signalsQuery.data;
   const newsPages = newsQuery.data?.pages ?? [];
   const newsItems = newsPages.flatMap((page) => page.items);
-  const newsWarning = newsPages.find((page) => page.warning)?.warning;
+  const newsWarning = newsQuery.isError ? "News feed unavailable." : newsPages.find((page) => page.warning)?.warning;
   const hasMoreNews = newsQuery.hasNextPage ?? false;
 
   const {
@@ -193,16 +144,14 @@ export default function AnalysisPage() {
     loading: isSummaryLoading,
     error: summaryError,
     refetch: refetchSummary,
-  } = useMarketSummary(cleanedSymbol);
+  } = useMarketSummary(cleanedSymbol || null);
 
   useEffect(() => {
     if (!signals) return;
     setActiveTf(signals.overall?.bestTimeframe || "1h");
   }, [signals?.overall?.bestTimeframe, symbol]);
 
-  const activeRow =
-    signals?.timeframes?.find((row) => row.tf === activeTf) ??
-    signals?.timeframes?.[0];
+  const activeRow = signals?.timeframes?.find((row) => row.tf === activeTf);
 
   const insights = useMemo(() => {
     if (!activeRow) return [];
@@ -269,7 +218,7 @@ export default function AnalysisPage() {
       ? `Best alignment on ${signals.overall.bestTimeframe.toUpperCase()} timeframe.`
       : "Awaiting signal confirmation.";
 
-  const momentumScore = activeRow?.scores?.momentum ?? 0;
+  const momentumScore = activeRow?.scores?.momentum;
   const volatilityLabel = getVolatilityLabel(
     activeRow?.snapshot.atr ?? null,
     activeRow?.snapshot.price ?? null
@@ -280,41 +229,21 @@ export default function AnalysisPage() {
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-trading-dark text-white">
-      {/* Header */}
-      <div className="bg-trading-card border-b border-gray-700 p-5">
-        <div className="flex items-center justify-between w-full">
-          <div className="flex items-center space-x-4">
-            <Link href="/">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-gray-400 hover:text-white"
-                data-testid="button-back-Dashboard"
-              >
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Dashboard
-              </Button>
-            </Link>
-
-            <h6 className="text-xl font-bold text-white flex items-center">
-              <BarChart3 className="h-8 w-8 text-trading-info mr-3" />
-              Technical Analysis
-            </h6>
-          </div>
-
-          <div className="flex items-center space-x-4">
-            <p className="text-gray-400 whitespace-nowrap hidden md:block">
-              Advanced market analysis and trading signals
-            </p>
-
+      <header className="flex flex-wrap justify-between gap-3 bg-trading-card border-b p-4 sm:p-5">
+        <div>
+          <h1 className="text-2xl font-bold">Technical Analysis</h1>
+          <p className="text-muted-foreground">Classic chart, indicators and market signals</p>
+        </div>
+        <div className="flex items-center gap-2">
             <Select
-              value={normalizeToUSDT(selectedCommodity)}
+              value={symbol}
               onValueChange={(value) => {
                 setSelectedCommodity(value);
               }}
             >
               <SelectTrigger
-                className="w-28 bg-trading-dark border-gray-600 text-white"
+                aria-label="Instrument"
+                className="w-36 bg-trading-dark border-gray-600 text-white"
                 data-testid="select-commodity"
               >
                 <SelectValue placeholder={"Select Commodity"} />
@@ -331,20 +260,21 @@ export default function AnalysisPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
         </div>
-      </div>
+      </header>
 
-      <div className="flex-1 min-h-0 p-6 overflow-y-auto">
+      <div className="flex-1 min-h-0 p-3 sm:p-6 overflow-y-auto">
         <div className="mx-auto w-full max-w-7xl 2xl:max-w-[1600px] space-y-8">
           {/* Row 1 */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <div className="lg:col-span-6 flex flex-col gap-6">
-              <MarketBiasHeroCard
-                bias={activeBias}
-                confidence={activeConfidence}
-                strategyText={strategyText}
-              />
+              {signals ? <MarketBiasHeroCard bias={activeBias} confidence={activeConfidence} strategyText={strategyText} />
+                : <div className="terminal-panel">
+                  <DataState state={signalsQuery.isPending ? "loading" : "error"}
+                    retry={signalsQuery.isError ? () => void signalsQuery.refetch() : undefined}>
+                    {signalsQuery.isPending ? "Loading market signals…" : "Market signals unavailable."}
+                  </DataState>
+                </div>}
               <TradeSuggestionPanel row={activeRow} className="h-full" />
             </div>
             <div className="lg:col-span-3 flex flex-col gap-4">
@@ -363,12 +293,12 @@ export default function AnalysisPage() {
                     <Zap className="h-4 w-4 text-trading-success" />
                   </div>
                   <div className="text-2xl font-bold text-white">
-                    {Math.round(momentumScore)}
+                    {momentumScore == null ? "Unavailable" : Math.round(momentumScore)}
                   </div>
                   <div className="text-xs text-gray-400 space-y-1">
                     <p>
-                      {momentumScore >= 70
-                        ? "Strong push"
+                      {momentumScore == null ? "No momentum score"
+                        : momentumScore >= 70 ? "Strong push"
                         : momentumScore >= 45
                           ? "Building"
                           : "Cooling"}
@@ -417,15 +347,15 @@ export default function AnalysisPage() {
 
           {/* Row 2 */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div className="lg:col-span-9 flex flex-col">
+            <div className="lg:col-span-9 flex min-w-0 flex-col">
               <div className="relative h-full">
-                <Chart
+                {symbol && <Chart
                   strategy=""
                   symbol={symbol}
                   timeframe={activeTf}
                   onTimeframeChange={setActiveTf}
                   showIndicators={true}
-                />
+                /> }
                 <ChartInsightsOverlay insights={insights} />
               </div>
             </div>
@@ -438,10 +368,10 @@ export default function AnalysisPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-6">
-                  <TechnicalAnalysis
-                    data={indicators}
-                    loading={loadingIndicators}
-                  />
+                  {indicators.isError ? <DataState state="error" retry={() => void indicators.refetch()}>Indicators could not be loaded.</DataState>
+                    : indicators.isPending ? <DataState state="loading">Loading indicators…</DataState>
+                    : indicators.data ? <TechnicalAnalysis data={indicators.data} loading={false} />
+                    : <DataState state="empty">No indicators were returned.</DataState>}
                 </CardContent>
               </Card>
             </div>

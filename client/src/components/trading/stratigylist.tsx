@@ -54,12 +54,14 @@ export default function StrategyList({ onSelect, signals = [], latestPrice }: St
     }
 
     return (
-        <div className="p-6">
-            <h2 className="text-xl font-semibold mb-4 text-white">Available Strategies</h2>
+        <div className="space-y-4">
+            <h2 className="text-xl font-semibold mb-4 text-white">Legacy strategy names</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {strategies.map((s) => (
-                    <Card
+                    <button
+                        type="button"
+                        aria-pressed={selected === s.value}
                         key={s.value}
                         onClick={() => handleSelect(s.value)}
                         className={`relative cursor-pointer p-4 rounded-xl border transition
@@ -72,11 +74,11 @@ export default function StrategyList({ onSelect, signals = [], latestPrice }: St
                         {selected === s.value && (
                             <CheckCircle2 className="absolute top-3 right-3 text-trading-success" size={20} />
                         )}
-                    </Card>
+                    </button>
                 ))}
             </div>
 
-            {/* ✅ Signal Card */}
+            {/* Signal snapshot */}
             {selected && (
                 <div className="mt-6">
                     <Card className="bg-trading-dark border border-gray-700 p-4 rounded-xl">
@@ -201,8 +203,8 @@ export default function StrategyList({ onSelect, signals = [], latestPrice }: St
 //     }
 
 //     return (
-//         <div className="p-6">
-//             <h2 className="text-xl font-semibold mb-4 text-white">Available Strategies</h2>
+//         <div className="space-y-4">
+//             <h2 className="text-xl font-semibold mb-4 text-white">Legacy strategy names</h2>
 
 //             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 //                 {strategies.map((s) => (

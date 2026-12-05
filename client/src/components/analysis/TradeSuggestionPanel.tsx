@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DataState } from "@/components/terminal/states";
 import type { TimeframeSignalRow } from "@/sources/analysis-source";
 import { cn } from "@/lib/utils";
 
@@ -27,14 +27,11 @@ export function TradeSuggestionPanel({
       <Card className={cn("bg-trading-card border-gray-700", className)}>
         <CardHeader>
           <CardTitle className="text-lg font-semibold text-white">
-            Trade Suggestion
+            Indicative Trade Setup
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <Skeleton className="h-6 w-24" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-3/4" />
+          <DataState state="unavailable">No suggestion for this timeframe.</DataState>
         </CardContent>
       </Card>
     );
@@ -78,10 +75,11 @@ export function TradeSuggestionPanel({
     <Card className={cn("bg-trading-card border-gray-700", className)}>
       <CardHeader>
         <CardTitle className="text-lg font-semibold text-white">
-          Trade Suggestion
+          Indicative Trade Setup
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm text-gray-200">
+        <p className="text-muted-foreground">Illustrative levels based on the selected market snapshot.</p>
         <div className="flex items-center justify-between">
           <span className="text-gray-400">Signal</span>
           <Badge

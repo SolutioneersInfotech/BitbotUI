@@ -64,7 +64,8 @@ export async function fetchIndicatorSeries(
         macdSignal?: number;
         adxPeriod?: number;
         atrPeriod?: number;
-    }
+    },
+  signal?: AbortSignal,
 ): Promise<IndicatorSeriesResponse> {
   const searchParams = new URLSearchParams({
     interval,
@@ -82,6 +83,7 @@ export async function fetchIndicatorSeries(
   const token = localStorage.getItem("token");
   const res = await fetch(baseURL+`/commodities/indicators/${symbol}/series?${searchParams.toString()}`, {
     method: "GET",
+    signal,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`, // ⬅ added token support
