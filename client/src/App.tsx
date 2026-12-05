@@ -1,6 +1,6 @@
 import {lazy,Suspense} from "react";
 
-import { TerminalThemeProvider } from "@/components/terminal/shell";
+import { TerminalThemeProvider } from "@/components/terminal/theme";
 
 const Application = import.meta.env.VITE_B04_SESSION_API === "1"
   ? lazy(() => import("./session/provider"))

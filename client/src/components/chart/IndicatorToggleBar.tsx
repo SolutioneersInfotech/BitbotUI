@@ -1,3 +1,5 @@
+import { Portal } from "@radix-ui/react-tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { IndicatorConfig, IndicatorToggleKey, IndicatorToggleState } from "@/types/chart-types";
 import { INDICATOR_CONFIG } from "@/types/chart-types";
 
@@ -51,31 +53,26 @@ export function IndicatorToggleBar({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Indicators">
-      {INDICATORS.map((i) => {
-        const tooltip = tooltips[i.key];
-
-        return (
-          <div key={i.key} className="relative group">
+      {INDICATORS.map(({ key, label }) => (
+        <Tooltip key={key}>
+          <TooltipTrigger asChild>
             <button
-              onClick={() => toggle(i.key)}
+              onClick={() => toggle(key)}
               type="button"
-              aria-pressed={toggles[i.key]}
-              aria-label={i.key === "bbands" ? "BB Bollinger Bands" : i.label}
+              aria-pressed={toggles[key]}
+              aria-label={key === "bbands" ? "BB Bollinger Bands" : label}
               className="terminal-chart-control terminal-button px-2 text-xs"
             >
-              {i.label}
+              {label}
             </button>
-
-            {/* Tooltip */}
-            <div className="pointer-events-none absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-              <div className="rounded-md bg-black text-gray-200 text-xs px-3 py-2 shadow-lg border border-gray-700">
-                <div className="font-semibold mb-1">{i.label}</div>
-                <div className="text-gray-400">{tooltip}</div>
-              </div>
-            </div>
-          </div>
-        );
-      })}
+          </TooltipTrigger>
+          <Portal>
+            <TooltipContent className="max-w-56" collisionPadding={12}>
+              {tooltips[key]}
+            </TooltipContent>
+          </Portal>
+        </Tooltip>
+      ))}
     </div>
   );
 }

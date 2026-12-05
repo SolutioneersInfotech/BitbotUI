@@ -21,7 +21,7 @@ import {
   getMacdState,
   getRsiState,
 } from "@/lib/chartHelper";
-import { useTerminalTheme } from "@/components/terminal/shell";
+import { useTerminalTheme } from "@/components/terminal/theme";
 import { DataState } from "@/components/terminal/states";
 import { formatDecimal } from "@/components/terminal/financial";
 import { BASE_API_URL } from "@/config";
