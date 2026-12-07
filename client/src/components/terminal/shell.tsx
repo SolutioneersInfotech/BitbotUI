@@ -26,19 +26,28 @@ const items = [
 ];
 
 export function TerminalShell({ profile, analysisHref, actions, children }: {
-  profile: "legacy" | "session";
+  profile: "legacy" | "session" | "demo";
   analysisHref?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
   const [path] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const title = profile === "session" ? "Workspace" : items.find(item => item.path === path)?.name;
+  const routes=profile==="demo"?[
+    items[0],{path:"/alpha-lab",name:"Alpha Lab",icon:Compass},
+    {path:"/Automation-page",name:"Automation Studio",icon:Bot},
+    {path:"/portfolio",name:"Portfolio Intelligence",icon:Wallet},
+    {path:"/risk",name:"Risk Guardian",icon:Activity},
+    {path:"/profit",name:"Profit Manager",icon:Activity},
+    {path:"/flight-recorder",name:"Flight Recorder",icon:Activity},
+    items[1],items[3],
+  ].filter(item=>item!==undefined):items;
+  const title = profile === "session" ? "Workspace" : routes.find(item => item.path === path)?.name;
   const navigation = (onSelect?: () => void) => (
     <nav aria-label="Workspace navigation" className="terminal-navigation">
       <span className="terminal-nav-label">Workspace</span>
       {profile === "session" ? <Link href="/" aria-current="page" onClick={onSelect}><ChartNoAxesCombined size={17} aria-hidden />Workspace</Link> :
-        items.map(({ path: target, name, icon: Icon }) => (
+        routes.map(({ path: target, name, icon: Icon }) => (
           <Link key={target} href={target === "/analysis" ? analysisHref ?? target : target}
             aria-current={target === path ? "page" : undefined} onClick={onSelect}>
             <Icon size={17} aria-hidden />{name}

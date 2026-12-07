@@ -22,6 +22,7 @@ jobs:
       - run: npm exec -- tsc --noEmit
       - run: npm run build
       - run: VITE_B04_SESSION_API=1 npm run build -- --outDir "$RUNNER_TEMP/session-dist"
+      - run: VITE_B04_SESSION_API=1 VITE_B11_DEMO=1 npm run build -- --outDir "$RUNNER_TEMP/demo-dist"
       - run: node --test tests/*.test.mjs
       - run: npm ci --ignore-scripts --no-audit
         working-directory: contract-source
@@ -32,4 +33,4 @@ jobs:
       - run: |
           node scripts/generate-session-validators.mjs contract-source
           git diff --exit-code -- client/src/session/validated.generated.js client/src/session/validated.generated.d.ts
-      - run: python3 scripts/scan-secrets.py dist "$RUNNER_TEMP/session-dist"
+      - run: python3 scripts/scan-secrets.py dist "$RUNNER_TEMP/session-dist" "$RUNNER_TEMP/demo-dist"

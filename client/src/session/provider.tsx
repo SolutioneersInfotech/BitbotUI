@@ -1,10 +1,13 @@
-import {createContext,useContext,useEffect,useState,useSyncExternalStore} from "react";
+import {createContext,lazy,Suspense,useContext,useEffect,useState,useSyncExternalStore} from "react";
 import {QueryClientProvider,useQuery} from "@tanstack/react-query";
+import {demoEnabled} from "./demo-gate";
 import {Workspace} from "./workspace";
 import {RiskStream} from "./risk-stream";
 import {TerminalShell} from "@/components/terminal/shell";
 import {DataState} from "@/components/terminal/states";
 import {useLocation} from "wouter";
+
+const DemoWorkspace=lazy(()=>import("./demo/workspace").then(module=>({default:module.DemoWorkspace})));
 
 const Context=createContext<{workspace:Workspace;stream:RiskStream}|null>(null);
 export function useSessionFoundation(){
@@ -26,8 +29,34 @@ export default function SessionFoundation(){
         return ()=>{channel?.close();runtime.workspace.notifySessionChanges();runtime.stream.dispose();runtime.workspace.dispose();};
     },[runtime]);
     return <Context.Provider value={runtime}><QueryClientProvider client={runtime.workspace.queries}>
-        <ScopedWorkspace/>
+        {demoEnabled?<DemoSession/>:<ScopedWorkspace/>}
     </QueryClientProvider></Context.Provider>;
+}
+
+function DemoSession(){
+    const {workspace}=useSessionFoundation();
+    const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
+    const [error,setError]=useState("");
+    const ready=state.phase==="ready"&&state.session?.permissions.includes("research.read");
+    const act=(work:()=>Promise<unknown>)=>{setError("");void work().catch(()=>setError("Fixture session unavailable."));};
+    return <TerminalShell profile="demo" actions={ready&&<button type="button" className="terminal-button"
+        onClick={()=>act(()=>workspace.revoke())}>Sign out</button>}>
+        <div className="terminal-page pb-0">
+            <section aria-label="Synthetic fixture identity" className="terminal-panel flex flex-wrap items-center gap-2">
+                <p>Synthetic demo{ready?" · "+(state.session?.userId.endsWith("0002")?"Fixture 1":"Fixture 2"):""}</p>
+                <button type="button" className="terminal-button" disabled={state.phase==="pending"}
+                  onClick={()=>act(()=>workspace.signInFixture("first"))}>Use fixture 1</button>
+                <button type="button" className="terminal-button" disabled={state.phase==="pending"}
+                  onClick={()=>act(()=>workspace.signInFixture("second"))}>Use fixture 2</button>
+            </section>
+            {error&&<DataState state="error">{error}</DataState>}
+        </div>
+        {ready?<Suspense fallback={<DataState state="loading">Loading demo workspace…</DataState>}>
+            <DemoWorkspace key={workspace.viewKey("demo-root").join(":")}/>
+        </Suspense>:<div className="terminal-page"><DataState state={state.phase==="pending"?"loading":"unavailable"}>
+            {state.phase==="pending"?"Checking authorized scope…":"Select a synthetic fixture to sign in."}
+        </DataState></div>}
+    </TerminalShell>;
 }
 
 function ScopedWorkspace(){

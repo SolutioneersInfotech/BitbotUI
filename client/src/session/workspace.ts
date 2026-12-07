@@ -1,12 +1,15 @@
 import {QueryClient} from "@tanstack/react-query";
 import {createCanonicalClient, type components} from "../api/canonical.generated.ts";
+import {demoApi} from "./demo-api.ts";
+import {demoEnabled} from "./demo-gate.ts";
 import * as validate from "./validated.generated.js";
 
 type Models = components["schemas"];
 export type Scope = Models["Scope"];
 export type Mode = "PAPER" | "BACKTEST";
-type State = {phase:"pending"|"anonymous"|"ready"|"unavailable"; session?: Models["Session"]; scope?: Scope};
+type State = {phase:"pending"|"anonymous"|"ready"|"unavailable"; session?: Models["Session"]; scope?: Scope; accountDenied?:boolean};
 type Check<T> = (value:unknown)=>value is T;
+export class DemoRequestError extends Error {readonly status:number; constructor(status:number){super("Demo request unavailable");this.status=status;}}
 type Result = {response:Response;data?:unknown};
 const sameScope = (a:Scope,b:Scope)=>a.tenantId===b.tenantId && a.accountId===b.accountId && a.mode===b.mode;
 
@@ -22,7 +25,9 @@ export class Workspace {
     readonly queries=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:0},mutations:{retry:false}}});
     private readonly client;
     private readonly baseUrl;
+    private readonly transport;
     constructor(origin:string, transport:typeof fetch=fetch) {
+        this.transport=transport;
         const base=new URL(origin);
         if(base.protocol!=="https:" && !(base.protocol==="http:" && ["localhost","127.0.0.1","[::1]"].includes(base.hostname))) throw Error("Secure origin required");
         this.baseUrl=base.origin+"/api/v1";
@@ -44,22 +49,62 @@ export class Workspace {
         this.publish(state);
     }
     dispose(){this.reset({phase:"anonymous"});}
-    private install(session:Models["Session"],scope?:Scope){
+    private install(session:Models["Session"],scope?:Scope,accountDenied=false){
         const ttl=Date.parse(session.expiresAt)-Date.now();
         if(ttl<=0){this.dispose();throw Error("Session expired");}
-        this.publish({phase:"ready",session,scope});
+        this.publish({phase:"ready",session,scope,accountDenied});
         this.expiry=setTimeout(()=>this.dispose(),Math.min(ttl,2147483647));
     }
     private options(){return {baseUrl:this.baseUrl,signal:this.controller.signal};}
     private headers(){if(!this.state.session)throw Error("Session required");return {"X-CSRF-Token":this.state.session.csrfToken};}
-    private async checked<T>(call:Promise<Result>,check:Check<T>):Promise<T>{
+    private async checked<T>(call:Promise<Result>,check:Check<T>,demo=false):Promise<T>{
         const generation=this.generation;
         let result:Result;
         try{result=await call;}catch{throw Error("Workspace request unavailable");}
         if(generation!==this.generation)throw Error("Scope changed");
         if(result.response.status===401 || result.response.status===403){this.dispose();throw Error("Session or grant unavailable");}
+        if(demo&&!result.response.ok) throw new DemoRequestError(result.response.status);
         if(!result.response.ok || !check(result.data))throw Error("Invalid workspace response");
         return result.data;
+    }
+    private async local(path:string,method:"GET"|"POST",headers:Record<string,string>,body?:unknown):Promise<Result>{
+        if(!demoEnabled) throw Error("Synthetic demo unavailable.");
+        const transport=this.transport;
+        const response=await transport(new Request(this.baseUrl+path,{method,headers,
+            credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:this.controller.signal,
+            ...(body===undefined?{}:{body:JSON.stringify(body)})}));
+        return {response,data:response.ok?await response.json():undefined};
+    }
+    async signInFixture(fixture:"first"|"second"){
+        if(!demoEnabled) throw Error("Synthetic demo unavailable.");
+        const previous=this.state.session;
+        this.reset({phase:"pending"});
+        const generation=this.generation;
+        try {
+            if(previous) await this.checked(this.client.POST("/session/revoke",{...this.options(),
+                params:{header:{"X-CSRF-Token":previous.csrfToken}},body:{}}),(v):v is undefined=>v===undefined);
+            if(generation!==this.generation) throw Error("Scope changed");
+            const session=await this.checked(this.local("/demo/session","POST",{"X-TradeAstra-Demo":fixture}),validate.Session,true);
+            this.install(session);this.broadcast?.();
+        }catch(error){
+            if(generation===this.generation)this.reset({phase:"unavailable"});
+            throw error;
+        }
+    }
+    demo(){
+        const {session,scope}=this.state;
+        if(!demoEnabled||!session?.permissions.includes("research.read")) throw Error("Synthetic demo unavailable.");
+        const generation=this.generation;
+        const assertScope=()=>{if(generation!==this.generation)throw Error("Scope changed");};
+        return demoApi({client:this.client,options:this.options(),session,scope,
+            headers:()=>{assertScope();return this.headers();},
+            request:(send,check)=>{assertScope();return this.checked(send(),check,true);},
+            local:(path,check,body)=>{
+                assertScope();
+                return this.checked(this.local(path,body===undefined?"GET":"POST",body===undefined?{}:
+                    {...this.headers(),"Content-Type":"application/json"},body),check,true);
+            }
+        });
     }
     async refresh(){
         this.reset({phase:"pending"});
@@ -113,7 +158,10 @@ export class Workspace {
             if(generation!==this.generation||!page.items.some(a=>sameScope(a.scope,scope)))throw Error("Account unavailable");
             this.install(session,{...scope});
         }catch{
-            if(generation===this.generation)this.reset({phase:"unavailable"});
+            if(generation===this.generation){
+                if(demoEnabled)this.install(session,undefined,true);
+                else this.reset({phase:"unavailable"});
+            }
             throw Error("Account unavailable");
         }
     }

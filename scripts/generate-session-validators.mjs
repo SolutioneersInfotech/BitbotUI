@@ -12,7 +12,7 @@ if(digest!==JSON.parse(readFileSync("contract-lock.json")).digest) throw Error("
 const ajv=new (requireSource("ajv/dist/2020"))({strictTypes:false,strictRequired:false,code:{source:true,esm:true}});
 requireSource("ajv-formats")(ajv);
 ajv.addSchema(JSON.parse(schemaBytes),"urn:ta:v1");
-const names=["Session","Scope","AccountPage","TenantPage","CapabilityPage","WsTicket","Snapshot","SnapshotPage","Subscription","ServerFrame"];
+const names=["Session","Scope","AccountPage","TenantPage","CapabilityPage","WsTicket","Snapshot","SnapshotPage","Subscription","ServerFrame","Experiment","BotDraft","Operation","Run","RunResult","FillPage","BotPage","Bot","Preview","InstrumentPage","StrategyPage","Eligibility","Portfolio","ReservationPage","Protection","AuditPage","Problem"];
 for (const name of names) ajv.addSchema({$ref:"urn:ta:v1#/$defs/"+name},name);
 const source=requireSource("ajv/dist/standalone").default(ajv,Object.fromEntries(names.map(n=>[n,n])));
 const bundled=await requireSource("esbuild").build({stdin:{contents:source,resolveDir:root},bundle:true,format:"esm",minify:true,write:false,logLevel:"silent"});
