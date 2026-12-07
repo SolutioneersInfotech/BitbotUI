@@ -106,6 +106,7 @@ async def main():
             submissions = []
             page.on("request", lambda req: submissions.append(1) if req.method == "POST" and
                     req.url == ORIGIN + "/api/v1/backtests" else None)
+            await expect(button("button", name="Submit backtest")).to_be_enabled()
             async with page.expect_response(lambda r: r.url.endswith("/api/v1/backtests") and r.request.method == "POST") as pending:
                 await button("button", name="Submit backtest").evaluate("(node) => {node.click(); node.click();}")
             response = await pending.value
