@@ -207,7 +207,7 @@ async def main():
             await asyncio.wait_for(finished.wait(), 12)
             await expect(page.get_by_text("Resource or account access unavailable.", exact=True).first).to_be_visible()
             assert await page.get_by_text("Reserved USD", exact=True).count() == 0
-            assert (await context.request.get(ORIGIN + PAPER_PORTFOLIO)).status == 404
+            assert await page.evaluate("async path => (await fetch(path)).status", PAPER_PORTFOLIO) == 404
 
             await command("Use fixture 1", "/demo/session")
             await expect(page.get_by_text("Reserved USD", exact=True)).to_be_visible()
@@ -215,7 +215,7 @@ async def main():
             await button("button", name="Refresh workspace").click()
             await expect(page.get_by_text("PAPER wallet access unavailable.", exact=True)).to_be_visible()
             assert await page.get_by_text("Reserved USD", exact=True).count() == 0
-            assert (await context.request.get(ORIGIN + PAPER_PORTFOLIO)).status == 404
+            assert await page.evaluate("async path => (await fetch(path)).status", PAPER_PORTFOLIO) == 404
             assert not external and not faults, (len(external), faults)
             await browser.close()
     finally:
