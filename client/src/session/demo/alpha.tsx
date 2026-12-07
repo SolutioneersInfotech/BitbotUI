@@ -7,7 +7,7 @@ import {commandKey,Fills,identity,measured,money,QueryView,remember,stored,time,
 
 function Curves({points}:{points:Models["EquitySample"][]}){
   const currencies=new Set(points.flatMap(point=>[point.equity,point.drawdown].flatMap(value=>"value" in value?[value.value.currency]:[])));
-  const currency=currencies.size===1?[...currencies][0]:null;
+  const currency=currencies.size===1?Array.from(currencies)[0]:null;
   const rows=points.map((row,index)=>({row,index,equity:currency&&"value" in row.equity?Number(row.equity.value.amount):null,
     drawdown:currency&&"value" in row.drawdown?Number(row.drawdown.value.amount):null}));
   return <section className="terminal-panel space-y-4">
