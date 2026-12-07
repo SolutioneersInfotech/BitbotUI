@@ -13,6 +13,7 @@ import {
 import { Link } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { BASE_API_URL } from "@/config";
 import Chart from "@/components/chart/stratigy-chart";
 import { useCommodity } from "@/context/Commoditycontext";
 import StrategyList from "@/components/trading/stratigylist";
@@ -32,7 +33,7 @@ export default function StrategiesPage() {
   const fetchStrategyData = async (commodity: string, strategy: string) => {
     try {
       const token = localStorage.getItem("token");
-      const url = `https://predator-production.up.railway.app/api/strategy/${commodity}/${strategy}?interval=1d&limit=500`;
+      const url = `${BASE_API_URL}/strategy/${commodity}/${strategy}?interval=1d&limit=500`;
       const res = await fetch(url, {
         headers: {
           "Content-Type": "application/json",
