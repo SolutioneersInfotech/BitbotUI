@@ -1,4 +1,4 @@
-import { Activity, Bot, ChartNoAxesCombined, Compass, Menu, Moon, Sparkles, Sun, Wallet } from "lucide-react";
+import { Activity, Bot, ChartNoAxesCombined, Compass, Menu, Moon, Plug, Sparkles, Sun, Wallet } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -40,7 +40,7 @@ export function TerminalShell({ profile, analysisHref, actions, children }: {
     {path:"/risk",name:"Risk Guardian",icon:Activity},
     {path:"/profit",name:"Profit Manager",icon:Activity},
     {path:"/flight-recorder",name:"Flight Recorder",icon:Activity},
-    items[1],items[3],
+    {path:"/integrations",name:"Integrations",icon:Plug},items[1],items[3],
   ].filter(item=>item!==undefined):items;
   const title = profile === "session" ? "Workspace" : routes.find(item => item.path === path)?.name;
   const navigation = (onSelect?: () => void) => (

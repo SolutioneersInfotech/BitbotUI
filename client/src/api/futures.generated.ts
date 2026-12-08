@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "6dad6af134bc3d29d7c1524ef1e828dd09af89697eb8d37f56056d9ed5d18c42" as const;
+export const futuresContractDigest = "e3a651de6f14a73bf25dbf3747ba0d6310d49697d289c78228f26fa77fbda7db" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -263,6 +263,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBrokerIntegrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getBrokerConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{provider}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectBrokerConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{provider}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refreshBrokerConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/{provider}/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectBrokerConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -486,6 +566,107 @@ export interface components {
                 id: "up" | "down";
                 label: string;
             }[];
+        };
+        BrokerCatalogue: {
+            /** @constant */
+            source: "fixture";
+            items: {
+                /** @enum {string} */
+                provider: "delta-india";
+                label: string;
+                /** @enum {string} */
+                environment: "india-testnet";
+                /** @constant */
+                privateRead: true;
+                /** @constant */
+                publicDiscovery: true;
+                /** @constant */
+                privateStream: true;
+                /** @constant */
+                execution: false;
+                /** @constant */
+                leverageChanges: false;
+            }[];
+        };
+        BrokerCommand: {
+            /** @enum {string} */
+            environment: "india-testnet";
+        };
+        BrokerSnapshot: {
+            asOf: number;
+            /** @enum {string} */
+            state: "ready" | "unknown";
+            balances: {
+                asset: string;
+                balance: string | null;
+                available: string | null;
+                blockedMargin: string | null;
+            }[];
+            positions: {
+                productId: string;
+                size: string;
+                entryPrice: string | null;
+                margin: string | null;
+                liquidationPrice: string | null;
+            }[];
+            orders: {
+                id: string;
+                productId: string;
+                side: ("buy" | "sell") | null;
+                size: string | null;
+                remaining: string | null;
+                /** @enum {string} */
+                state: "open" | "pending" | "filled" | "canceled" | "rejected" | "unknown";
+                limit: string | null;
+            }[];
+            fills: {
+                id: string;
+                orderId: string | null;
+                productId: string;
+                side: ("buy" | "sell") | null;
+                size: string;
+                price: string;
+                fee: string | null;
+            }[];
+            terms: {
+                productId: string;
+                symbol: string;
+                kind: string;
+                payoff: string | null;
+                tick: string | null;
+                contractValue: string | null;
+                contractUnit: string | null;
+                lot: string | null;
+                settlementCurrency: string | null;
+                initialMargin: string | null;
+                maintenanceMargin: string | null;
+                fundingMethod: string | null;
+                fundingInterval: string | null;
+                defaultLeverage: string | null;
+                observedLeverage: string | null;
+                evidence: string;
+                /** @constant */
+                executionEligible: false;
+            }[];
+            preferences: {
+                marginMode: string | null;
+                autoTopup: boolean | null;
+            };
+            unknownOrderIds: string[];
+            /** @constant */
+            boundedHistory: true;
+            /** @constant */
+            qualification: "read-only-evidence";
+        };
+        BrokerStatus: {
+            /** @enum {string} */
+            state: "disconnected" | "ready" | "stale" | "unknown";
+            /** @constant */
+            source: "fixture";
+            projection: components["schemas"]["BrokerSnapshot"] | null;
+            lastObservation: number | null;
+            /** @enum {string} */
+            streamState: "idle" | "connecting" | "connected" | "gap";
         };
     };
     responses: never;
@@ -1029,6 +1210,177 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScenarioPage"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listBrokerIntegrations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerCatalogue"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBrokerConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "delta-india";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerStatus"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    connectBrokerConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                provider: "delta-india";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrokerCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerStatus"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refreshBrokerConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                provider: "delta-india";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrokerCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerStatus"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    disconnectBrokerConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                provider: "delta-india";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrokerCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerStatus"];
                 };
             };
             /** @description Sanitized problem */

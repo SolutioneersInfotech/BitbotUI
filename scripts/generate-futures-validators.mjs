@@ -13,7 +13,7 @@ const ajv=new (producer("ajv/dist/2020"))({strict:false,code:{source:true,esm:tr
 producer("ajv-formats")(ajv);
 const schemaId="urn:tradeastra:contracts:futures:1";
 ajv.addSchema({$id:schemaId,components:JSON.parse(bytes).components});
-const names=["Catalogue","Metadata","Resources","Portfolio","Status","Result","FillPage","AuditPage","ScenarioPage","Preview","Receipt"];
+const names=["Catalogue","Metadata","Resources","Portfolio","Status","Result","FillPage","AuditPage","ScenarioPage","BrokerCatalogue","BrokerStatus","Preview","Receipt"];
 for(const name of names) ajv.addSchema({$ref:schemaId+"#/components/schemas/"+name},name);
 const source=producer("ajv/dist/standalone").default(ajv,Object.fromEntries(names.map(name=>[name,name])));
 const bundled=await producer("esbuild").build({stdin:{contents:source,resolveDir:root},bundle:true,format:"esm",minify:true,write:false,logLevel:"silent"});

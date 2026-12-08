@@ -20,6 +20,17 @@ export function futuresApi(ctx:Context) {
     const headers=(key:string)=>({...ctx.headers(),"Idempotency-Key":key});
     const revision=(r:string)=>({"If-Match":'"'+r+'"'});
     return {
+        brokerCatalogue:()=>checked(()=>client.GET("/integrations",options),validate.BrokerCatalogue),
+        brokerStatus:(provider:Models["BrokerCatalogue"]["items"][number]["provider"])=>checked(
+            ()=>client.GET("/integrations/{provider}",{...options,params:{path:{provider}}}),validate.BrokerStatus),
+        brokerCommand:(provider:Models["BrokerCatalogue"]["items"][number]["provider"],
+            environment:Models["BrokerCommand"]["environment"],action:"connect"|"refresh"|"disconnect")=>{
+            const params={path:{provider},header:ctx.headers()};
+            const args={...options,params,body:{environment}};
+            if(action==="connect")return checked(()=>client.POST("/integrations/{provider}/connect",args),validate.BrokerStatus);
+            if(action==="refresh")return checked(()=>client.POST("/integrations/{provider}/refresh",args),validate.BrokerStatus);
+            return checked(()=>client.POST("/integrations/{provider}/disconnect",args),validate.BrokerStatus);
+        },
         async catalogue(mode:Mode) {
             const value=await checked(()=>client.GET("/futures/{mode}/catalogue",{...options,params:{path:{mode}}}),validate.Catalogue);
             if(value.mode!==mode) throw Error("Futures response mode mismatch");

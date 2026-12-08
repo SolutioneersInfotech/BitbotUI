@@ -7,6 +7,7 @@ import {AutomationStudio,FlightRecorder,PortfolioView,RiskView} from "./paper";
 import {QueryView,useAction,useDemoQuery} from "./common";
 import type {DemoProfile,Models} from "../demo-api";
 
+const Integrations=lazy(()=>import("../integrations"));
 const FuturesWorkspace=lazy(()=>import("../futures"));
 const futuresRoutes=new Set(["/","/alpha-lab","/Automation-page","/portfolio","/risk","/profit","/flight-recorder"]);
 const AlphaLab=lazy(()=>import("./alpha"));
@@ -23,6 +24,9 @@ export function DemoWorkspace(){
   const switcher=enabled&&(capability.isSuccess||failure)&&<div className="futures-mode-switch flex flex-wrap gap-2" aria-label="Trading workspace">
     <button type="button" className="terminal-button" aria-pressed={surface==="futures"} onClick={()=>setSurface("futures")}>Futures terminal</button>
     <button type="button" className="terminal-button" aria-pressed={surface==="spot"} onClick={()=>setSurface("spot")}>CR-01 spot</button>
+  </div>;
+  if(route==="/integrations") return <div className="terminal-page">
+    <Suspense fallback={<DataState state="loading">Loading integrations…</DataState>}><Integrations/></Suspense>
   </div>;
   if(enabled&&capability.isPending) return <div className="terminal-page"><DataState state="loading">Checking workspace capabilities…</DataState></div>;
   return <>{switcher&&<div className="terminal-page futures-switch-page">{switcher}</div>}{enabled&&failure&&surface==="futures"?

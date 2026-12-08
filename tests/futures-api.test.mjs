@@ -35,3 +35,24 @@ test("futures client preserves CSRF, idempotency and expected mode and ID",async
     responseId=randomUUID();
     await assert.rejects(api.lifecycle(id,"2","pause",key),/scope mismatch/);
 });
+
+test("broker commands use scoped same-origin paths, CSRF, and strict broker status",async()=>{
+    let invalid=false;
+    const client=createFuturesClient(async request=>{
+        assert.equal(new URL(request.url).pathname,"/api/v1/integrations/delta-india/disconnect");
+        assert.equal(request.method,"POST");
+        assert.equal(request.headers.get("x-csrf-token"),"fixture-proof");
+        assert.deepEqual(await request.json(),{environment:"india-testnet"});
+        return Response.json({state:"disconnected",source:"fixture",projection:null,lastObservation:null,
+            streamState:invalid?"unverified":"idle"});
+    });
+    const api=futuresApi({client,options:{baseUrl:"https://example.invalid/api/v1",signal:new AbortController().signal},
+        headers:()=>({"X-CSRF-Token":"fixture-proof"}),checked:async(send,validate)=>{
+            const {response,data}=await send();
+            if(!response.ok||!validate(data))throw Error("invalid projection");
+            return data;
+        }});
+    assert.equal((await api.brokerCommand("delta-india","india-testnet","disconnect")).projection,null);
+    invalid=true;
+    await assert.rejects(api.brokerCommand("delta-india","india-testnet","disconnect"),/invalid projection/);
+});
