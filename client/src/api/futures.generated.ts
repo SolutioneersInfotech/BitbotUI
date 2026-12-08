@@ -1,0 +1,991 @@
+// Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
+import createClient, {type ClientOptions} from "openapi-fetch";
+export const futuresContractVersion = "1.0.0" as const;
+export const futuresContractDigest = "7ed83be791a44f14bd5084bac6b1afa9252544c865a897416b521f96ec8ac5f3" as const;
+export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
+    if (typeof transport !== "function") throw new TypeError("Explicit transport required");
+    return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
+}
+export interface paths {
+    "/futures/{mode}/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFuturesCatalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/{mode}/market-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFuturesMarketMetadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/{mode}/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFuturesResources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitFuturesBacktest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/backtests/{id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFuturesResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/backtests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelFuturesBacktest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/paper/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewFuturesPaper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/paper/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmFuturesPaper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/paper/bots/{id}/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setFuturesLifecycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/paper/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDefaultFuturesPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/{mode}/resources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFuturesStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/{mode}/resources/{id}/advance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["advanceFuturesEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/{mode}/resources/{id}/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFuturesPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/{mode}/resources/{id}/fills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFuturesFills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/futures/{mode}/resources/{id}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFuturesAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        Selection: {
+            /** @enum {string} */
+            contractId: "synthetic.crypto.1" | "synthetic.gold.1" | "synthetic.silver.1" | "synthetic.wti.1" | "synthetic.brent.1" | "synthetic.sp500.1" | "synthetic.sensex.1" | "synthetic.stock.1";
+            /** @enum {string} */
+            strategy: "TA-001.futures@1" | "TA-002.futures@1" | "TA-003.futures@1" | "TA-004.futures@1";
+            /** @enum {string} */
+            scenario: "up" | "down";
+        };
+        Parameter: {
+            key: string;
+            value: string;
+            /** @constant */
+            editable: false;
+        };
+        Strategy: {
+            version: string;
+            label: string;
+            directions: ("long" | "short" | "flat")[];
+            parameters: components["schemas"]["Parameter"][];
+        };
+        Contract: {
+            contractId: string;
+            /** @enum {string} */
+            market: "crypto" | "metals" | "oil" | "equity-index" | "equity";
+            label: string;
+            /** @enum {string} */
+            kind: "future" | "perpetual";
+            /** @constant */
+            settlementCurrency: "USD";
+            tick: string;
+            lot: string;
+            multiplier: string;
+            /** @enum {string} */
+            priceDomain: "positive" | "signed";
+            leverage: number[];
+            expiry: number | null;
+            strategies: components["schemas"]["Strategy"][];
+        };
+        Catalogue: {
+            /** @constant */
+            origin: "synthetic";
+            /** @enum {string} */
+            mode: "PAPER" | "BACKTEST";
+            /** @constant */
+            autoAdvance: false;
+            /** @constant */
+            advanceLimit: 16;
+            contracts: components["schemas"]["Contract"][];
+            references: string[];
+        };
+        Metadata: {
+            items: {
+                /** @constant */
+                provider: "delta-india";
+                environments: ("production-public" | "testnet-public")[];
+                /** @constant */
+                state: "metadata_only";
+                /** @constant */
+                redistribution: false;
+                /** @constant */
+                strategyEnrollment: false;
+            }[];
+        };
+        Preview: {
+            /** Format: uuid */
+            previewId: string;
+            revision: string;
+            /** Format: date-time */
+            expiresAt: string;
+            selection: components["schemas"]["Selection"];
+            eligible: boolean;
+        };
+        Confirm: {
+            /** Format: uuid */
+            previewId: string;
+        };
+        Lifecycle: {
+            /** @enum {string} */
+            action: "start" | "pause" | "resume" | "stop";
+        };
+        Advance: {
+            fromCursor: number;
+            count: number;
+        };
+        Empty: Record<string, never>;
+        Receipt: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            mode: "PAPER" | "BACKTEST";
+            /** @enum {string} */
+            state: "queued" | "running" | "paused" | "stopped" | "canceling" | "canceled" | "complete";
+        };
+        Status: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            mode: "PAPER" | "BACKTEST";
+            /** @enum {string} */
+            state: "queued" | "running" | "paused" | "stopped" | "canceling" | "canceled" | "complete";
+            revision: string;
+            cursor: number;
+            total: number;
+            progressPct: number;
+            selection: components["schemas"]["Selection"];
+            cut: number;
+            contractId: string;
+        };
+        Resources: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                selection: components["schemas"]["Selection"];
+            }[];
+        };
+        Point: {
+            cut: number;
+            equityUSD: string | null;
+            drawdown: string | null;
+        };
+        Result: {
+            status: components["schemas"]["Status"];
+            portfolio: components["schemas"]["Portfolio"];
+            points: components["schemas"]["Point"][];
+            nextCursor: string | null;
+        };
+        Fill: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            cut: number;
+            contractId: string;
+            /** @enum {string} */
+            side: "buy" | "sell";
+            lots: number;
+            price: string;
+            feeUSD: string;
+        };
+        FillPage: {
+            items: components["schemas"]["Fill"][];
+            nextCursor: string | null;
+        };
+        AuditPage: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                sequence: string;
+                type: string;
+                /** Format: date-time */
+                recordedAt: string;
+            }[];
+            nextCursor: string | null;
+        };
+        Protection: {
+            /** @enum {string} */
+            side: "long" | "short";
+            atr: string;
+            stop: string;
+            extreme: string;
+            triggered: boolean;
+        };
+        PortfolioData: {
+            /** Format: uuid */
+            resourceId: string;
+            contractId: string;
+            cut: number;
+            /** @enum {string} */
+            valuation: "fresh" | "stale" | "missing";
+            signedLots: number;
+            availableUSD: string;
+            reservedUSD: string;
+            collateralUSD: string;
+            initialMarginUSD: string | null;
+            maintenanceUSD: string | null;
+            stressExposureUSD: string;
+            markedGrossUSD: string | null;
+            mark: string | null;
+            index: string | null;
+            equityUSD: string | null;
+            realizedUSD: string;
+            unrealizedUSD: string | null;
+            feeUSD: string;
+            fundingUSD: string;
+            liquidationEstimateUSD: string | null;
+            liquidationEstimateMethod: "linear-pre-quantization-synthetic" | null;
+            liquidationState: ("clear" | "cancel_opening" | "reduce" | "reconcile" | "resolved" | "deficit") | null;
+            flatDeficitUSD: string | null;
+            stressedHeadroomUSD: string | null;
+            effectiveLeverage: string | null;
+            marginUtilization: string | null;
+            fundingStatus: ("scheduled" | "unsettled" | "missing_rate") | null;
+            nextFundingCut: number | null;
+        };
+        Portfolio: {
+            /** @constant */
+            state: "empty";
+            projection: null;
+            protection: null;
+        } | {
+            /** @constant */
+            state: "ready";
+            projection: components["schemas"]["PortfolioData"];
+            protection: components["schemas"]["Protection"] | null;
+        };
+        Problem: {
+            code: string;
+            status: number;
+            message: string;
+            retryable: boolean;
+            correlationId: string;
+            issues: Record<string, never>[];
+        };
+    };
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+    getFuturesCatalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mode: "PAPER" | "BACKTEST";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalogue"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getFuturesMarketMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mode: "PAPER" | "BACKTEST";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Metadata"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listFuturesResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mode: "PAPER" | "BACKTEST";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resources"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submitFuturesBacktest: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Selection"];
+            };
+        };
+        responses: {
+            /** @description Authorized synthetic response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getFuturesResult: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancelFuturesBacktest: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Empty"];
+            };
+        };
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewFuturesPaper: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Selection"];
+            };
+        };
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirmFuturesPaper: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+                "If-Match": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Confirm"];
+            };
+        };
+        responses: {
+            /** @description Authorized synthetic response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setFuturesLifecycle: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Lifecycle"];
+            };
+        };
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getDefaultFuturesPortfolio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Portfolio"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getFuturesStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mode: "PAPER" | "BACKTEST";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    advanceFuturesEvents: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                mode: "PAPER" | "BACKTEST";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Advance"];
+            };
+        };
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getFuturesPortfolio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mode: "PAPER" | "BACKTEST";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Portfolio"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getFuturesFills: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                mode: "PAPER" | "BACKTEST";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FillPage"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getFuturesAudit: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                mode: "PAPER" | "BACKTEST";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+}

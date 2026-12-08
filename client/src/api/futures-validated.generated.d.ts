@@ -1,0 +1,11 @@
+import type {components} from "./futures.generated";
+export function Catalogue(value: unknown): value is components["schemas"]["Catalogue"];
+export function Metadata(value: unknown): value is components["schemas"]["Metadata"];
+export function Resources(value: unknown): value is components["schemas"]["Resources"];
+export function Portfolio(value: unknown): value is components["schemas"]["Portfolio"];
+export function Status(value: unknown): value is components["schemas"]["Status"];
+export function Result(value: unknown): value is components["schemas"]["Result"];
+export function FillPage(value: unknown): value is components["schemas"]["FillPage"];
+export function AuditPage(value: unknown): value is components["schemas"]["AuditPage"];
+export function Preview(value: unknown): value is components["schemas"]["Preview"];
+export function Receipt(value: unknown): value is components["schemas"]["Receipt"];

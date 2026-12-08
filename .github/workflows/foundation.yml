@@ -33,4 +33,19 @@ jobs:
       - run: |
           node scripts/generate-session-validators.mjs contract-source
           git diff --exit-code -- client/src/session/validated.generated.js client/src/session/validated.generated.d.ts
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: SolutioneersInfotech/predator
+          ref: 276d14af6b0361015001d07651af2a9aeaf9c695
+          path: futures-contract-source
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit
+        working-directory: futures-contract-source
+      - run: |
+          test "$(git rev-parse HEAD)" = "$(node -p 'require("../futures-contract-lock.json").commit')"
+          node scripts/check-futures-generation.mjs ../client/src/api/futures.generated.ts
+        working-directory: futures-contract-source
+      - run: |
+          node scripts/generate-futures-validators.mjs futures-contract-source
+          git diff --exit-code -- client/src/api/futures-validated.generated.js client/src/api/futures-validated.generated.d.ts
       - run: python3 scripts/scan-secrets.py dist "$RUNNER_TEMP/session-dist" "$RUNNER_TEMP/demo-dist"

@@ -1,5 +1,6 @@
 import {QueryClient} from "@tanstack/react-query";
 import {createCanonicalClient, type components} from "../api/canonical.generated.ts";
+import {createFuturesClient} from "../api/futures.generated.ts";
 import {demoApi} from "./demo-api.ts";
 import {demoEnabled} from "./demo-gate.ts";
 import * as validate from "./validated.generated.js";
@@ -24,6 +25,7 @@ export class Workspace {
     private resets=new Set<()=>void>();
     readonly queries=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:0},mutations:{retry:false}}});
     private readonly client;
+    private readonly futuresClient;
     private readonly baseUrl;
     private readonly transport;
     constructor(origin:string, transport:typeof fetch=fetch) {
@@ -31,11 +33,13 @@ export class Workspace {
         const base=new URL(origin);
         if(base.protocol!=="https:" && !(base.protocol==="http:" && ["localhost","127.0.0.1","[::1]"].includes(base.hostname))) throw Error("Secure origin required");
         this.baseUrl=base.origin+"/api/v1";
-        this.client=createCanonicalClient(request=>{
+        const scopedTransport=(request:Request)=>{
             const url=new URL(request.url);
             if(url.origin!==base.origin || !url.pathname.startsWith("/api/v1/") || request.headers.has("authorization")) throw Error("Invalid API destination");
             return transport(new Request(request,{credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer"}));
-        });
+        };
+        this.client=createCanonicalClient(scopedTransport);
+        this.futuresClient=createFuturesClient(scopedTransport);
     }
     snapshot=()=>this.state;
     subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};
@@ -104,6 +108,17 @@ export class Workspace {
                 return this.checked(this.local(path,body===undefined?"GET":"POST",body===undefined?{}:
                     {...this.headers(),"Content-Type":"application/json"},body),check,true);
             }
+        });
+    }
+    async futures(){
+        if(!demoEnabled||!this.state.session?.permissions.includes("research.read")) throw Error("Synthetic futures unavailable.");
+        const generation=this.generation;
+        const assertCurrent=()=>{if(generation!==this.generation)throw Error("Scope changed");};
+        const {futuresApi}=await import("./futures-api.ts");
+        assertCurrent();
+        return futuresApi({client:this.futuresClient,options:this.options(),
+            headers:()=>{assertCurrent();return this.headers();},
+            checked:(send,check)=>{assertCurrent();return this.checked(send(),check,true);}
         });
     }
     async refresh(){

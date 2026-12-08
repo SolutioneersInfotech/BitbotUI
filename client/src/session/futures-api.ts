@@ -1,0 +1,70 @@
+import type {components,createFuturesClient} from "../api/futures.generated.ts";
+import * as validate from "../api/futures-validated.generated.js";
+
+type Models=components["schemas"];
+type Mode="PAPER"|"BACKTEST";
+type Context={
+    client:ReturnType<typeof createFuturesClient>;
+    options:{baseUrl:string;signal:AbortSignal};
+    headers:()=>{"X-CSRF-Token":string};
+    checked:<T>(send:()=>Promise<{response:Response;data?:unknown}>,check:(v:unknown)=>v is T)=>Promise<T>;
+};
+type Page={limit?:number;cursor?:string};
+const byResource=(x:{id:string;mode:Mode},id:string,mode:Mode)=>{
+    if(x.id!==id||x.mode!==mode) throw Error("Futures response scope mismatch");
+    return x;
+};
+
+export function futuresApi(ctx:Context) {
+    const {client,options,checked}=ctx;
+    const headers=(key:string)=>({...ctx.headers(),"Idempotency-Key":key});
+    const revision=(r:string)=>({"If-Match":'"'+r+'"'});
+    return {
+        async catalogue(mode:Mode) {
+            const value=await checked(()=>client.GET("/futures/{mode}/catalogue",{...options,params:{path:{mode}}}),validate.Catalogue);
+            if(value.mode!==mode) throw Error("Futures response mode mismatch");
+            return value;
+        },
+        metadata:(mode:Mode)=>checked(()=>client.GET("/futures/{mode}/market-data",{...options,params:{path:{mode}}}),validate.Metadata),
+        resources:(mode:Mode)=>checked(()=>client.GET("/futures/{mode}/resources",{...options,params:{path:{mode}}}),validate.Resources),
+        async status(mode:Mode,id:string) {
+            return byResource(await checked(()=>client.GET("/futures/{mode}/resources/{id}",{...options,params:{path:{mode,id}}}),
+                validate.Status), id, mode);
+        },
+        submit:(body:Models["Selection"],key:string)=>checked(()=>client.POST("/futures/backtests",
+            {...options,params:{header:headers(key)},body}),validate.Receipt),
+        async result(id:string,query:Page={}) {
+            const value=await checked(()=>client.GET("/futures/backtests/{id}/result",{...options,params:{path:{id},query}}),validate.Result);
+            byResource(value.status,id,"BACKTEST");
+            if(value.portfolio.projection?.resourceId!==id) throw Error("Futures result portfolio mismatch");
+            return value;
+        },
+        async cancel(id:string,key:string) {
+            return byResource(await checked(()=>client.POST("/futures/backtests/{id}/cancel",
+                {...options,params:{path:{id},header:headers(key)},body:{}}),validate.Status),id,"BACKTEST");
+        },
+        preview:(body:Models["Selection"],key:string)=>checked(()=>client.POST("/futures/paper/previews",
+            {...options,params:{header:headers(key)},body}),validate.Preview),
+        confirm:(p:Models["Preview"],key:string)=>checked(()=>client.POST("/futures/paper/bots",
+            {...options,params:{header:{...headers(key),...revision(p.revision)}},body:{previewId:p.previewId}}),validate.Receipt),
+        async lifecycle(id:string,rev:string,action:Models["Lifecycle"]["action"],key:string) {
+            return byResource(await checked(()=>client.POST("/futures/paper/bots/{id}/lifecycle",
+                {...options,params:{path:{id},header:{...headers(key),...revision(rev)}},body:{action}}),validate.Receipt),id,"PAPER");
+        },
+        async advance(mode:Mode,id:string,body:Models["Advance"],key:string) {
+            return byResource(await checked(()=>client.POST("/futures/{mode}/resources/{id}/advance",
+                {...options,params:{path:{mode,id},header:headers(key)},body}),validate.Status),id,mode);
+        },
+        paperPortfolio:()=>checked(()=>client.GET("/futures/paper/portfolio",options),validate.Portfolio),
+        async portfolio(mode:Mode,id:string) {
+            const value=await checked(()=>client.GET("/futures/{mode}/resources/{id}/portfolio",
+                {...options,params:{path:{mode,id}}}),validate.Portfolio);
+            if(value.projection?.resourceId!==id) throw Error("Futures portfolio scope mismatch");
+            return value;
+        },
+        fills:(mode:Mode,id:string,query:Page={})=>checked(()=>client.GET("/futures/{mode}/resources/{id}/fills",
+            {...options,params:{path:{mode,id},query}}),validate.FillPage),
+        audit:(mode:Mode,id:string,query:Page={})=>checked(()=>client.GET("/futures/{mode}/resources/{id}/audit",
+            {...options,params:{path:{mode,id},query}}),validate.AuditPage),
+    };
+}

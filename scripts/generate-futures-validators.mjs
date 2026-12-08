@@ -1,0 +1,23 @@
+// Resolve all tooling through the pinned producer checkout.
+import {createRequire} from "node:module";
+import {resolve} from "node:path";
+import {readFileSync,writeFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+
+const root=resolve(process.argv[2]);
+const producer=createRequire(root+"/package.json");
+const bytes=readFileSync(root+"/contracts/futures-v1/openapi.json");
+const digest=createHash("sha256").update(bytes).digest("hex");
+if(digest!==JSON.parse(readFileSync("futures-contract-lock.json")).digest) throw Error("Futures contract digest mismatch");
+const ajv=new (producer("ajv/dist/2020"))({strict:false,code:{source:true,esm:true}});
+producer("ajv-formats")(ajv);
+const schemaId="urn:tradeastra:contracts:futures:1";
+ajv.addSchema({$id:schemaId,components:JSON.parse(bytes).components});
+const names=["Catalogue","Metadata","Resources","Portfolio","Status","Result","FillPage","AuditPage","Preview","Receipt"];
+for(const name of names) ajv.addSchema({$ref:schemaId+"#/components/schemas/"+name},name);
+const source=producer("ajv/dist/standalone").default(ajv,Object.fromEntries(names.map(name=>[name,name])));
+const bundled=await producer("esbuild").build({stdin:{contents:source,resolveDir:root},bundle:true,format:"esm",minify:true,write:false,logLevel:"silent"});
+const target="client/src/api/futures-validated.generated";
+writeFileSync(target+".js","// Generated futures extension checks. See scripts/generate-futures-validators.mjs.\n"+bundled.outputFiles[0].text);
+writeFileSync(target+".d.ts",'import type {components} from "./futures.generated";\n'+
+    names.map(name=>'export function '+name+'(value: unknown): value is components["schemas"]["'+name+'"];').join('\n')+'\n');
