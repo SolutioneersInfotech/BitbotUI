@@ -56,11 +56,11 @@ function Connector({provider}:{provider:Models["BrokerCatalogue"]["items"][numbe
     };
     return <section className="futures-stack" aria-label={provider.label}>
         <div className="futures-panel">
-            <div className="futures-section-title"><h2>{provider.label}</h2><span>India testnet · Recorded fixture</span></div>
+            <div className="futures-section-title"><h2>{provider.label}</h2><span>India testnet profile · Synthetic fixture</span></div>
             <p>Read-only account discovery. Owner testnet credentials are handled in the separate local smoke harness.</p>
             {action.problem&&<DataState state="error">{action.problem}</DataState>}
             <FuturesData query={query}>{status=><>
-                <p role="status">Snapshot {status.state} · Private stream {status.streamState}</p>
+                <p role="status">Snapshot {status.state} · Private stream {status.streamState==="connected"?"authenticated":status.streamState}</p>
                 <div className="futures-actions">
                     {status.state==="disconnected"?<Button primary disabled={Boolean(action.busy)} onClick={()=>command("connect")}>Connect fixture</Button>:
                         <><Button disabled={Boolean(action.busy)} onClick={()=>command("refresh")}>Refresh snapshot</Button>
