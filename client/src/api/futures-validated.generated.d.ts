@@ -7,5 +7,6 @@ export function Status(value: unknown): value is components["schemas"]["Status"]
 export function Result(value: unknown): value is components["schemas"]["Result"];
 export function FillPage(value: unknown): value is components["schemas"]["FillPage"];
 export function AuditPage(value: unknown): value is components["schemas"]["AuditPage"];
+export function ScenarioPage(value: unknown): value is components["schemas"]["ScenarioPage"];
 export function Preview(value: unknown): value is components["schemas"]["Preview"];
 export function Receipt(value: unknown): value is components["schemas"]["Receipt"];

@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "7ed83be791a44f14bd5084bac6b1afa9252544c865a897416b521f96ec8ac5f3" as const;
+export const futuresContractDigest = "6dad6af134bc3d29d7c1524ef1e828dd09af89697eb8d37f56056d9ed5d18c42" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -247,6 +247,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/futures/{mode}/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFuturesScenarios"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -463,6 +479,13 @@ export interface components {
             retryable: boolean;
             correlationId: string;
             issues: Record<string, never>[];
+        };
+        ScenarioPage: {
+            items: {
+                /** @enum {string} */
+                id: "up" | "down";
+                label: string;
+            }[];
         };
     };
     responses: never;
@@ -975,6 +998,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listFuturesScenarios: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mode: "PAPER" | "BACKTEST";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioPage"];
                 };
             };
             /** @description Sanitized problem */

@@ -1,17 +1,41 @@
-import {lazy,Suspense,useEffect,useSyncExternalStore} from "react";
+import {lazy,Suspense,useEffect,useState,useSyncExternalStore} from "react";
 import {useLocation} from "wouter";
 import {DataState} from "@/components/terminal/states";
+import {DemoRequestError} from "../workspace";
 import {useSessionFoundation} from "../provider";
 import {AutomationStudio,FlightRecorder,PortfolioView,RiskView} from "./paper";
 import {QueryView,useAction,useDemoQuery} from "./common";
 import type {DemoProfile,Models} from "../demo-api";
 
+const FuturesWorkspace=lazy(()=>import("../futures"));
+const futuresRoutes=new Set(["/","/alpha-lab","/Automation-page","/portfolio","/risk","/profit","/flight-recorder"]);
 const AlphaLab=lazy(()=>import("./alpha"));
 
 export function DemoWorkspace(){
   const [route]=useLocation(),{workspace}=useSessionFoundation();
   const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
-  const api=workspace.demo(),session=state.session!;
+  const [surface,setSurface]=useState<"futures"|"spot">("futures");
+  const enabled=futuresRoutes.has(route);
+  const capability=useDemoQuery("futures-entry",async()=>workspace.futures().then(api=>api.catalogue("PAPER")));
+  const showFutures=enabled&&capability.isSuccess&&surface==="futures";
+  const extensionMissing=capability.error instanceof DemoRequestError&&capability.error.status===404;
+  const failure=capability.isError&&!extensionMissing;
+  const switcher=enabled&&(capability.isSuccess||failure)&&<div className="futures-mode-switch flex flex-wrap gap-2" aria-label="Trading workspace">
+    <button type="button" className="terminal-button" aria-pressed={surface==="futures"} onClick={()=>setSurface("futures")}>Futures terminal</button>
+    <button type="button" className="terminal-button" aria-pressed={surface==="spot"} onClick={()=>setSurface("spot")}>CR-01 spot</button>
+  </div>;
+  if(enabled&&capability.isPending) return <div className="terminal-page"><DataState state="loading">Checking workspace capabilities…</DataState></div>;
+  return <>{switcher&&<div className="terminal-page futures-switch-page">{switcher}</div>}{enabled&&failure&&surface==="futures"?
+    <div className="terminal-page"><DataState state="error" retry={()=>void capability.refetch()}>
+      Futures capability discovery failed.</DataState></div>:showFutures?
+    <div className="terminal-page futures-body-page"><Suspense fallback={<DataState state="loading">Loading futures terminal…</DataState>}>
+      <FuturesWorkspace route={route}/>
+    </Suspense></div>:<SpotWorkspace route={route} session={state.session!}/>}</>;
+}
+
+function SpotWorkspace({route,session}:{route:string;session:Models["Session"]}){
+  const {workspace}=useSessionFoundation();
+  const api=workspace.demo();
   const profile=useDemoQuery("profile",api.profile);
   return <div className="terminal-page space-y-5"><QueryView query={profile}>{value=><>
     {route==="/alpha-lab"?<Suspense fallback={<DataState state="loading">Loading Alpha Lab…</DataState>}>

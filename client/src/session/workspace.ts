@@ -110,13 +110,13 @@ export class Workspace {
             }
         });
     }
-    async futures(){
+    async futures(signal?:AbortSignal){
         if(!demoEnabled||!this.state.session?.permissions.includes("research.read")) throw Error("Synthetic futures unavailable.");
         const generation=this.generation;
         const assertCurrent=()=>{if(generation!==this.generation)throw Error("Scope changed");};
         const {futuresApi}=await import("./futures-api.ts");
         assertCurrent();
-        return futuresApi({client:this.futuresClient,options:this.options(),
+        return futuresApi({client:this.futuresClient,options:{...this.options(),signal:signal?AbortSignal.any([signal,this.controller.signal]):this.controller.signal},
             headers:()=>{assertCurrent();return this.headers();},
             checked:(send,check)=>{assertCurrent();return this.checked(send(),check,true);}
         });

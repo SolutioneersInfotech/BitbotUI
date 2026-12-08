@@ -41,7 +41,7 @@ function DemoSession(){
     const act=(work:()=>Promise<unknown>)=>{setError("");void work().catch(()=>setError("Fixture session unavailable."));};
     return <TerminalShell profile="demo" actions={ready&&<button type="button" className="terminal-button"
         onClick={()=>act(()=>workspace.revoke())}>Sign out</button>}>
-        <div className="terminal-page pb-0">
+        <div className="terminal-page terminal-demo-identity">
             <section aria-label="Synthetic fixture identity" className="terminal-panel flex flex-wrap items-center gap-2">
                 <p>Synthetic demo{ready?" · "+(state.session?.userId.endsWith("0002")?"Fixture 1":"Fixture 2"):""}</p>
                 <button type="button" className="terminal-button" disabled={state.phase==="pending"}

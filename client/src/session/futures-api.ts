@@ -10,7 +10,7 @@ type Context={
     checked:<T>(send:()=>Promise<{response:Response;data?:unknown}>,check:(v:unknown)=>v is T)=>Promise<T>;
 };
 type Page={limit?:number;cursor?:string};
-const byResource=(x:{id:string;mode:Mode},id:string,mode:Mode)=>{
+const byResource=<T extends {id:string;mode:Mode}>(x:T,id:string,mode:Mode):T=>{
     if(x.id!==id||x.mode!==mode) throw Error("Futures response scope mismatch");
     return x;
 };
@@ -25,6 +25,7 @@ export function futuresApi(ctx:Context) {
             if(value.mode!==mode) throw Error("Futures response mode mismatch");
             return value;
         },
+        scenarios:(mode:Mode)=>checked(()=>client.GET("/futures/{mode}/scenarios",{...options,params:{path:{mode}}}),validate.ScenarioPage),
         metadata:(mode:Mode)=>checked(()=>client.GET("/futures/{mode}/market-data",{...options,params:{path:{mode}}}),validate.Metadata),
         resources:(mode:Mode)=>checked(()=>client.GET("/futures/{mode}/resources",{...options,params:{path:{mode}}}),validate.Resources),
         async status(mode:Mode,id:string) {
