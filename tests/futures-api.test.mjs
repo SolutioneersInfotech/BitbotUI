@@ -56,3 +56,24 @@ test("broker commands use scoped same-origin paths, CSRF, and strict broker stat
     invalid=true;
     await assert.rejects(api.brokerCommand("delta-india","india-testnet","disconnect"),/invalid projection/);
 });
+
+test("PAPER bot command carries the expected revision and rejects untrusted dashboard responses",async()=>{
+    const id=randomUUID(),key=randomUUID();
+    const body={action:"pause",revision:"7",id};
+    const client=createFuturesClient(async request=>{
+        assert.equal(new URL(request.url).pathname,"/api/v1/continuous");
+        if(request.method==="GET")return Response.json({mode:"LIVE",items:[]});
+        assert.equal(request.headers.get("x-csrf-token"),"fixture-proof");
+        assert.equal(request.headers.get("idempotency-key"),key);
+        assert.deepEqual(await request.json(),body);
+        return Response.json({id});
+    });
+    const api=futuresApi({client,options:{baseUrl:"https://example.invalid/api/v1",signal:new AbortController().signal},
+        headers:()=>({"X-CSRF-Token":"fixture-proof"}),checked:async(send,validate)=>{
+            const {response,data}=await send();
+            if(!response.ok||!validate(data))throw Error("invalid projection");
+            return data;
+        }});
+    assert.equal((await api.botCommand(body,key)).id,id);
+    await assert.rejects(api.botBoard(),/invalid projection/);
+});

@@ -20,6 +20,9 @@ export function futuresApi(ctx:Context) {
     const headers=(key:string)=>({...ctx.headers(),"Idempotency-Key":key});
     const revision=(r:string)=>({"If-Match":'"'+r+'"'});
     return {
+        botBoard:()=>checked(()=>client.GET("/continuous",{...options,params:{header:ctx.headers()}}),validate.BotBoard),
+        botCommand:(body:Models["BotCommand"],key:string)=>checked(
+            ()=>client.POST("/continuous",{...options,params:{header:headers(key)},body}),validate.BotReply),
         brokerCatalogue:()=>checked(()=>client.GET("/integrations",options),validate.BrokerCatalogue),
         brokerStatus:(provider:Models["BrokerCatalogue"]["items"][number]["provider"])=>checked(
             ()=>client.GET("/integrations/{provider}",{...options,params:{path:{provider}}}),validate.BrokerStatus),

@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "e3a651de6f14a73bf25dbf3747ba0d6310d49697d289c78228f26fa77fbda7db" as const;
+export const futuresContractDigest = "7c10835dde0c9fe99c5d2729a7d0a148556306e914982dfa59a35618b16263ad" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -343,6 +343,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/continuous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["continuousSnapshot"];
+        put?: never;
+        post: operations["continuousCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -667,6 +683,107 @@ export interface components {
             lastObservation: number | null;
             /** @enum {string} */
             streamState: "idle" | "connecting" | "connected" | "gap";
+        };
+        BotCommand: {
+            /** @enum {string} */
+            action: "create";
+            instrument: string;
+            variant: string;
+            frame: string;
+            scenario: string;
+            capital: string;
+        } | {
+            /** @enum {string} */
+            action: "start" | "pause" | "resume" | "stop";
+            /** Format: uuid */
+            id: string;
+            revision: string;
+        };
+        BotReply: {
+            /** Format: uuid */
+            id: string;
+        };
+        BotReport: {
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            /** @enum {string} */
+            state: "running" | "paused" | "stopped";
+            capital: string | null;
+            variant: string;
+            frame: string;
+            scenario: string;
+            instrument: string;
+            cursor: number;
+            health: string;
+            feed: string;
+            stop: string | null;
+            curve: (string | null)[];
+            signals: {
+                cut: number;
+                reason: string;
+                lots: number | null;
+            }[];
+            orders: {
+                /** Format: uuid */
+                id: string;
+                side: number;
+                lots: number;
+                filled: number;
+                state: string;
+                reduce: boolean;
+                reason: string;
+            }[];
+            fills: {
+                cut: number;
+                /** Format: uuid */
+                orderId: string;
+                lots: number;
+                price: string | null;
+                fee: string | null;
+            }[];
+            metrics: {
+                netPnlUSD: string | null;
+                feesUSD: string | null;
+                fundingUSD: string | null;
+                drawdown: string | null;
+                closedOrderCount: number;
+                winRate: string | null;
+                profitFactor: string | null;
+                averageAdverseSlippage: string | null;
+            };
+            equity: string | null;
+            realized: string | null;
+            unrealized: string | null;
+            exposure: string | null;
+            lots: number;
+            margin: string | null;
+            maintenance: string | null;
+            headroom: string | null;
+            liquidation: string;
+            fundingState: string;
+            valuation: string;
+            fillCount: number;
+        };
+        BotBoard: {
+            /** @enum {string} */
+            mode: "PAPER";
+            instruments: {
+                id: string;
+                label: string;
+                scenarios: string[];
+                source: string;
+            }[];
+            strategies: {
+                id: string;
+                label: string;
+            }[];
+            frames: string[];
+            blocked: {
+                mode: string;
+                reason: string;
+            }[];
+            items: components["schemas"]["BotReport"][];
         };
     };
     responses: never;
@@ -1381,6 +1498,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrokerStatus"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    continuousSnapshot: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotBoard"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    continuousCommand: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized synthetic response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotReply"];
                 };
             };
             /** @description Sanitized problem */

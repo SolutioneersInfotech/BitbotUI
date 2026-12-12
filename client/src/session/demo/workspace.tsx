@@ -7,6 +7,7 @@ import {AutomationStudio,FlightRecorder,PortfolioView,RiskView} from "./paper";
 import {QueryView,useAction,useDemoQuery} from "./common";
 import type {DemoProfile,Models} from "../demo-api";
 
+const Bots=lazy(()=>import("../bots"));
 const Integrations=lazy(()=>import("../integrations"));
 const FuturesWorkspace=lazy(()=>import("../futures"));
 const futuresRoutes=new Set(["/","/alpha-lab","/Automation-page","/portfolio","/risk","/profit","/flight-recorder"]);
@@ -15,21 +16,28 @@ const AlphaLab=lazy(()=>import("./alpha"));
 export function DemoWorkspace(){
   const [route]=useLocation(),{workspace}=useSessionFoundation();
   const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
-  const [surface,setSurface]=useState<"futures"|"spot">("futures");
+  const [surface,setSurface]=useState<"futures"|"spot"|"bots">("futures");
   const enabled=futuresRoutes.has(route);
   const capability=useDemoQuery("futures-entry",async()=>workspace.futures().then(api=>api.catalogue("PAPER")));
-  const showFutures=enabled&&capability.isSuccess&&surface==="futures";
+  const automation=route==="/Automation-page";
+  const paper=useDemoQuery("continuous-capability",async()=>workspace.futures().then(api=>api.botBoard()),automation);
+  const bots=automation&&surface==="bots";
+  const showFutures=enabled&&capability.isSuccess&&surface!=="spot"&&!bots;
   const extensionMissing=capability.error instanceof DemoRequestError&&capability.error.status===404;
   const failure=capability.isError&&!extensionMissing;
-  const switcher=enabled&&(capability.isSuccess||failure)&&<div className="futures-mode-switch flex flex-wrap gap-2" aria-label="Trading workspace">
-    <button type="button" className="terminal-button" aria-pressed={surface==="futures"} onClick={()=>setSurface("futures")}>Futures terminal</button>
+  const switcher=enabled&&(capability.isSuccess||failure||automation&&paper.isSuccess)&&<div className="futures-mode-switch flex flex-wrap gap-2" aria-label="Trading workspace">
+    {!extensionMissing&&<button type="button" className="terminal-button" aria-pressed={!bots&&surface!=="spot"} onClick={()=>setSurface("futures")}>Futures terminal</button>}
     <button type="button" className="terminal-button" aria-pressed={surface==="spot"} onClick={()=>setSurface("spot")}>CR-01 spot</button>
+    {automation&&paper.isSuccess&&<button type="button" className="terminal-button" aria-pressed={bots} onClick={()=>setSurface("bots")}>Paper bots</button>}
   </div>;
   if(route==="/integrations") return <div className="terminal-page">
     <Suspense fallback={<DataState state="loading">Loading integrations…</DataState>}><Integrations/></Suspense>
   </div>;
   if(enabled&&capability.isPending) return <div className="terminal-page"><DataState state="loading">Checking workspace capabilities…</DataState></div>;
-  return <>{switcher&&<div className="terminal-page futures-switch-page">{switcher}</div>}{enabled&&failure&&surface==="futures"?
+  return <>{switcher&&<div className="terminal-page futures-switch-page">{switcher}</div>}{bots?
+    <div className="terminal-page futures-body-page"><Suspense fallback={<DataState state="loading">Loading bots…</DataState>}>
+      <Bots key={state.session?.tenantId}/>
+    </Suspense></div>:enabled&&failure&&surface!=="spot"?
     <div className="terminal-page"><DataState state="error" retry={()=>void capability.refetch()}>
       Futures capability discovery failed.</DataState></div>:showFutures?
     <div className="terminal-page futures-body-page"><Suspense fallback={<DataState state="loading">Loading futures terminal…</DataState>}>

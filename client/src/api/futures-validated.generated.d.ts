@@ -1,4 +1,6 @@
 import type {components} from "./futures.generated";
+export function BotBoard(value: unknown): value is components["schemas"]["BotBoard"];
+export function BotReply(value: unknown): value is components["schemas"]["BotReply"];
 export function Catalogue(value: unknown): value is components["schemas"]["Catalogue"];
 export function Metadata(value: unknown): value is components["schemas"]["Metadata"];
 export function Resources(value: unknown): value is components["schemas"]["Resources"];
