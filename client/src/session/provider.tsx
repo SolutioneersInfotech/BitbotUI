@@ -1,6 +1,6 @@
 import {createContext,lazy,Suspense,useContext,useEffect,useState,useSyncExternalStore} from "react";
 import {QueryClientProvider,useQuery} from "@tanstack/react-query";
-import {demoEnabled} from "./demo-gate";
+import {demoEnabled,stagingEnabled} from "./demo-gate";
 import {Workspace} from "./workspace";
 import {RiskStream} from "./risk-stream";
 import {TerminalShell} from "@/components/terminal/shell";
@@ -29,8 +29,30 @@ export default function SessionFoundation(){
         return ()=>{channel?.close();runtime.workspace.notifySessionChanges();runtime.stream.dispose();runtime.workspace.dispose();};
     },[runtime]);
     return <Context.Provider value={runtime}><QueryClientProvider client={runtime.workspace.queries}>
-        {demoEnabled?<DemoSession/>:<ScopedWorkspace/>}
+        {stagingEnabled?<ReviewerSession/>:demoEnabled?<DemoSession/>:<ScopedWorkspace/>}
     </QueryClientProvider></Context.Provider>;
+}
+
+const ReviewerBots=lazy(()=>import("./bots"));
+function ReviewerSession(){
+    const {workspace}=useSessionFoundation();
+    const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
+    const [error,setError]=useState(false);
+    async function signIn(){
+        try{
+            setError(false);
+            const response=await fetch("/api/v1/staging/session",{method:"POST",credentials:"same-origin",redirect:"error",
+                headers:{"X-TradeAstra-Staging":"1"}});
+            if(!response.ok)throw Error();
+            await workspace.refresh();
+        }catch{setError(true);}
+    }
+    return <main className="terminal-page"><h1>TradeAstra · Synthetic PAPER</h1>
+        {state.session?<Suspense fallback={<DataState state="loading">Loading bots…</DataState>}>
+            <ReviewerBots key={workspace.viewKey("reviewer").join(":")}/></Suspense>:
+        <button className="terminal-button" disabled={state.phase==="pending"} onClick={()=>void signIn()}>Open reviewer workspace</button>}
+        {error&&<DataState state="error">Reviewer authorization unavailable.</DataState>}
+    </main>;
 }
 
 function DemoSession(){
