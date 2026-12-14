@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "7c10835dde0c9fe99c5d2729a7d0a148556306e914982dfa59a35618b16263ad" as const;
+export const futuresContractDigest = "b8ed9915e6ebef192536946cf0fad3d6204228a3f3d7a1cfcb72c3beb1f42ced" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -353,6 +353,22 @@ export interface paths {
         get: operations["continuousSnapshot"];
         put?: never;
         post: operations["continuousCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expert-picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["expertPickBoard"];
+        put?: never;
+        post: operations["expertPickAction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -784,6 +800,111 @@ export interface components {
                 reason: string;
             }[];
             items: components["schemas"]["BotReport"][];
+        };
+        ExpertPick: {
+            /** Format: uuid */
+            pickId: string;
+            revision: string;
+            /** @enum {unknown} */
+            status: "ACTIVE" | "EXPIRED" | "INVALIDATED" | "COMPLETED";
+            /** @constant */
+            origin: "SIMULATED";
+            instrumentId: string;
+            strategyId: string;
+            /** @enum {unknown} */
+            direction: "BUY" | "SELL";
+            entryRange: {
+                low: string;
+                high: string;
+            } & {
+                [key: string]: unknown;
+            };
+            stop: string;
+            targets: ({
+                id: string;
+                price: string;
+                rewardPerRisk: string;
+            } & {
+                [key: string]: unknown;
+            })[];
+            /** Format: date-time */
+            effectiveAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            score: {
+                /** @constant */
+                kind: "HEURISTIC";
+                points: number;
+                policyVersion: string;
+            } & {
+                [key: string]: unknown;
+            };
+            symbol?: string;
+            category?: string;
+            timeframe?: string;
+            reason?: string;
+            manifestHash?: string;
+            featureVersion?: string;
+            historicalOutcomes?: ({
+                kind: string;
+                basis: string;
+                quality: string;
+                /** Format: date-time */
+                observedAt: string;
+            } & {
+                [key: string]: unknown;
+            })[];
+            revisions?: {
+                [key: string]: unknown;
+            }[];
+        } & {
+            [key: string]: unknown;
+        };
+        ExpertPickBoard: {
+            items: components["schemas"]["ExpertPick"][];
+            notifications: ({
+                id: string;
+                read: boolean;
+                pickId?: string;
+                revision?: string;
+                reasons?: string[];
+            } & {
+                [key: string]: unknown;
+            })[];
+            subscribed: boolean;
+            nextCursor: string | null;
+            /** @constant */
+            origin: "SIMULATED";
+            capabilities: {
+                preview: boolean;
+                externalDelivery: boolean;
+            } & {
+                [key: string]: unknown;
+            };
+            count: number;
+            notificationNextCursor?: string | null;
+            facets?: {
+                categories: string[];
+                strategies: string[];
+            };
+            /** Format: date-time */
+            asOf?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        ExpertPickCommand: {
+            /** @enum {unknown} */
+            action: "publish" | "subscribe" | "read" | "preview";
+            id?: string;
+            revision?: string;
+            enabled?: boolean;
+            events?: string[];
+            filters?: {
+                category?: string;
+                strategyId?: string;
+                direction?: string;
+                timeframe?: string;
+            };
         };
     };
     responses: never;
@@ -1574,6 +1695,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    expertPickBoard: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                id?: string;
+                category?: string;
+                strategyId?: string;
+                direction?: string;
+                noticeCursor?: string;
+                revision?: string;
+                status?: string;
+                instrumentId?: string;
+                timeframe?: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped simulated expert picks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpertPickBoard"];
+                };
+            };
+        };
+    };
+    expertPickAction: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpertPickCommand"];
+            };
+        };
+        responses: {
+            /** @description Scoped simulated expert picks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpertPickBoard"];
                 };
             };
         };

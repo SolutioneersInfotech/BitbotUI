@@ -7,6 +7,8 @@ import {AutomationStudio,FlightRecorder,PortfolioView,RiskView} from "./paper";
 import {QueryView,useAction,useDemoQuery} from "./common";
 import type {DemoProfile,Models} from "../demo-api";
 
+const Picks=lazy(()=>import("../expert-picks"));
+const PickChart=lazy(()=>import("../expert-picks").then(module=>({default:module.PickChartHandoff})));
 const Bots=lazy(()=>import("../bots"));
 const Integrations=lazy(()=>import("../integrations"));
 const FuturesWorkspace=lazy(()=>import("../futures"));
@@ -30,6 +32,9 @@ export function DemoWorkspace(){
     <button type="button" className="terminal-button" aria-pressed={surface==="spot"} onClick={()=>setSurface("spot")}>CR-01 spot</button>
     {automation&&paper.isSuccess&&<button type="button" className="terminal-button" aria-pressed={bots} onClick={()=>setSurface("bots")}>Paper bots</button>}
   </div>;
+  if(route==="/expert-picks"||route==="/analysis"&&new URLSearchParams(location.search).has("pickId"))return <Suspense fallback={<DataState state="loading">Loading pick workspace…</DataState>}>
+    {route==="/expert-picks"?<Picks key={workspace.viewKey("picks-route").join(":")}/>:<PickChart/>}
+  </Suspense>;
   if(route==="/integrations") return <div className="terminal-page">
     <Suspense fallback={<DataState state="loading">Loading integrations…</DataState>}><Integrations/></Suspense>
   </div>;

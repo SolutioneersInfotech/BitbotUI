@@ -1,3 +1,5 @@
+import * as picksValidate from "../api/futures-validated.generated.js";
+import {type PickCommand,type PickFilters} from "./picks-api.ts";
 import {QueryClient} from "@tanstack/react-query";
 import {createCanonicalClient, type components} from "../api/canonical.generated.ts";
 import {createFuturesClient} from "../api/futures.generated.ts";
@@ -109,6 +111,18 @@ export class Workspace {
                     {...this.headers(),"Content-Type":"application/json"},body),check,true);
             }
         });
+    }
+    async expertPicks(filters:PickFilters={},command?:PickCommand){
+        if(!this.state.session?.permissions.includes("audit.read"))throw Error("Expert Picks unavailable.");
+        const generation=this.generation;
+        const idempotencyKey=command?crypto.randomUUID():undefined;
+        const result=command?
+            await this.checked(this.futuresClient.POST("/expert-picks",{...this.options(),
+                params:{header:{...this.headers(),"Idempotency-Key":idempotencyKey!}},body:command}),picksValidate.ExpertPickBoard,true):
+            await this.checked(this.futuresClient.GET("/expert-picks",{...this.options(),
+                params:{header:this.headers(),query:filters}}),picksValidate.ExpertPickBoard,true);
+        if(generation!==this.generation)throw Error("Scope changed");
+        return result;
     }
     async futures(signal?:AbortSignal){
         if(!(demoEnabled&&this.state.session?.permissions.includes("research.read")||stagingEnabled&&this.state.session?.permissions.includes("bot.manage"))) throw Error("Synthetic futures unavailable.");

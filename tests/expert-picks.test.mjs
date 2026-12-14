@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {Workspace} from "../client/src/session/workspace.ts";
+import {publicPickParameters} from "../client/src/session/picks-api.ts";
+import {ExpertPickBoard} from "../client/src/api/futures-validated.generated.js";
+
+const board={items:[],notifications:[],subscribed:false,nextCursor:null,origin:"SIMULATED",
+    capabilities:{preview:false,externalDelivery:false},count:0};
+const session=()=>({userId:randomUUID(),tenantId:randomUUID(),expiresAt:new Date(Date.now()+60000).toISOString(),
+    sessionRevision:"1",csrfToken:randomUUID(),permissions:["account.read","audit.read"]});
+test("picks generated validation rejects missing origin and invalid hypothetical levels",()=>{
+    assert.equal(ExpertPickBoard(board),true);
+    assert.equal(ExpertPickBoard({...board,origin:"LIVE"}),false);
+    assert.equal(ExpertPickBoard({...board,items:[{pickId:randomUUID()}]}),false);
+});
+test("picks use scoped generated transport, CSRF and drop delayed previous-session responses",async t=>{
+    let active=session(),release,started;
+    const waiting=new Promise(resolve=>started=resolve);
+    let oldSignal;
+    const workspace=new Workspace("https://workspace.invalid",async request=>{
+        assert.equal(request.credentials,"same-origin");
+        assert.equal(request.redirect,"error");
+        if(new URL(request.url).pathname==="/api/v1/session")return Response.json(active);
+        assert.equal(new URL(request.url).pathname,"/api/v1/expert-picks");
+        assert.equal(request.headers.get("X-CSRF-Token"),active.csrfToken);
+        oldSignal=request.signal;started();
+        return new Promise(resolve=>{release=()=>resolve(Response.json(board));});
+    });
+    t.after(()=>workspace.dispose());
+    await workspace.refresh();
+    const promise=workspace.expertPicks();
+    const rejected=assert.rejects(promise,/Scope changed/);
+    await waiting;
+    active=session();
+    await workspace.refresh();
+    assert.equal(oldSignal.aborted,true);
+    release();await rejected;
+});
+test("copy parameters contains public plan fields and carries no execution authority",()=>{
+    const pick={pickId:randomUUID(),revision:"2",instrumentId:"synthetic.gold.1",strategyId:"TA-002.futures@1",
+        timeframe:"1d",direction:"BUY",entryRange:{low:"99",high:"101"},stop:"95",
+        targets:[{id:"tp1",price:"110",rewardPerRisk:"2"}],expiresAt:"2026-01-01T00:00:00Z",origin:"SIMULATED",
+        manifestHash:"a".repeat(64),privateCredential:"must-not-copy"};
+    const copied=publicPickParameters(pick);
+    assert.equal(copied.authority,"PARAMETERS_ONLY");
+    assert.equal("privateCredential" in copied,false);
+    assert.deepEqual(copied.entryRange,pick.entryRange);
+});
+test("explicit pick mutations carry one UUID command identity and current CSRF proof",async t=>{
+    const active=session();
+    const workspace=new Workspace("https://workspace.invalid",async request=>{
+        if(new URL(request.url).pathname==="/api/v1/session")return Response.json(active);
+        assert.equal(request.method,"POST");
+        assert.match(request.headers.get("Idempotency-Key"),/^[a-f0-9-]{36}$/);
+        assert.equal(request.headers.get("X-CSRF-Token"),active.csrfToken);
+        assert.deepEqual(await request.json(),{action:"subscribe",enabled:true});
+        return Response.json({...board,subscribed:true});
+    });
+    t.after(()=>workspace.dispose());
+    await workspace.refresh();
+    assert.equal((await workspace.expertPicks({},{action:"subscribe",enabled:true})).subscribed,true);
+});

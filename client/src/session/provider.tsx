@@ -33,8 +33,11 @@ export default function SessionFoundation(){
     </QueryClientProvider></Context.Provider>;
 }
 
+const ReviewerPicks=lazy(()=>import("./expert-picks"));
+const ReviewerChart=lazy(()=>import("./expert-picks").then(module=>({default:module.PickChartHandoff})));
 const ReviewerBots=lazy(()=>import("./bots"));
 function ReviewerSession(){
+    const [route]=useLocation();
     const {workspace}=useSessionFoundation();
     const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
     const [error,setError]=useState(false);
@@ -47,12 +50,12 @@ function ReviewerSession(){
             await workspace.refresh();
         }catch{setError(true);}
     }
-    return <main className="terminal-page"><h1>TradeAstra · Synthetic PAPER</h1>
+    return <TerminalShell profile="demo"><div className="terminal-page"><h1>TradeAstra · Synthetic PAPER</h1>
         {state.session?<Suspense fallback={<DataState state="loading">Loading bots…</DataState>}>
-            <ReviewerBots key={workspace.viewKey("reviewer").join(":")}/></Suspense>:
+            {route==="/expert-picks"?<ReviewerPicks key={workspace.viewKey("picks-reviewer").join(":")}/>:route==="/analysis"&&new URLSearchParams(location.search).has("pickId")?<ReviewerChart/>:<ReviewerBots key={workspace.viewKey("reviewer").join(":")}/>}</Suspense>:
         <button className="terminal-button" disabled={state.phase==="pending"} onClick={()=>void signIn()}>Open reviewer workspace</button>}
         {error&&<DataState state="error">Reviewer authorization unavailable.</DataState>}
-    </main>;
+    </div></TerminalShell>;
 }
 
 function DemoSession(){
