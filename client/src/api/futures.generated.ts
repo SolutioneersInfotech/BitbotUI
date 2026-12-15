@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "2ee2638184c226b1a8bbcef8a82a19fc4200696d303face7e288e6d6f011853e" as const;
+export const futuresContractDigest = "e0b30944a16c721da81d215386a603687a30f6512d6b7db7eda5d3a47b64de76" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -901,6 +901,7 @@ export interface components {
                 };
                 events: string[];
             };
+            chartFrame?: components["schemas"]["ExpertPickChartFrame"];
         } & {
             [key: string]: unknown;
         };
@@ -918,6 +919,39 @@ export interface components {
                 timeframe?: string;
                 /** Format: uuid */
                 pickId?: string;
+            };
+        };
+        ExpertPickChartFrame: {
+            pickId: string;
+            revision: string;
+            instrumentId: string;
+            timeframe: string;
+            source: string;
+            asOf: string;
+            featureVersion: string;
+            dataHash: string;
+            series: {
+                closesAt: string;
+                availableAt: string;
+                high: string;
+                low: string;
+                close: string;
+            }[];
+            levels: {
+                entryRange: {
+                    low: string;
+                    high: string;
+                } & {
+                    [key: string]: unknown;
+                };
+                stop: string;
+                targets: ({
+                    id: string;
+                    price: string;
+                    rewardPerRisk: string;
+                } & {
+                    [key: string]: unknown;
+                })[];
             };
         };
     };
@@ -1726,6 +1760,8 @@ export interface operations {
                 status?: string;
                 instrumentId?: string;
                 timeframe?: string;
+                /** @description Requires authorized id and revision. Finalized synthetic HLC only through revision as-of. */
+                chart?: "true";
             };
             header: {
                 "X-CSRF-Token": string;

@@ -1,3 +1,5 @@
+import PickChart from "./pick-chart";
+import {authorizedFrame} from "./pick-chart-state";
 import {useEffect,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Link,useSearch} from "wouter";
@@ -137,8 +139,20 @@ export default function ExpertPicks(){
 }
 
 export function PickChartHandoff(){
-    const id=new URLSearchParams(location.search).get("pickId"),revision=new URLSearchParams(location.search).get("revision");
+    const search=useSearch(),params=new URLSearchParams(search);
+    const id=params.get("pickId")??"",revision=params.get("revision")??"";
+    const {workspace}=useSessionFoundation();
+    const valid=/^[a-f0-9-]{36}$/.test(id)&&/^[1-9][0-9]*$/.test(revision);
+    const query=useQuery({queryKey:workspace.viewKey("pick-chart:"+id+":"+revision),enabled:valid,
+        queryFn:()=>workspace.expertPicks({id,revision,chart:"true"})});
+    const frame=authorizedFrame(query.data?.chartFrame,id,revision);
     return <section className="terminal-page"><h1>Technical Analysis</h1>
-        <DataState state="unavailable">An entitled chart frame is unavailable for this synthetic pick. The Classic chart remains available in the existing technical-analysis workspace.</DataState>
-        <p>Pick {id??"Unavailable"} · Revision {revision??"Unavailable"}</p><Link className="terminal-button" href="/expert-picks">Return to Expert Picks</Link></section>;
+        {!valid?<DataState state="unavailable">Select a pick and revision.</DataState>:
+        query.isPending?<DataState state="loading">Loading authorized chart…</DataState>:
+        query.isError?<DataState state="error" retry={()=>void query.refetch()}>Chart request failed.</DataState>:
+        !frame?<DataState state="unavailable">Chart frame unavailable.</DataState>:
+        <><p>SIMULATED · {frame.instrumentId} · {frame.timeframe} · Revision {frame.revision}</p>
+            <p>As of {frame.asOf} · {frame.source} · {frame.featureVersion}</p><p>Data hash {frame.dataHash}</p>
+            <PickChart key={workspace.viewKey("chart-render").join(":")} frame={frame}/></>}
+        <Link className="terminal-button" href="/expert-picks">Return to Expert Picks</Link></section>;
 }
