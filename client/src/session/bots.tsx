@@ -1,3 +1,5 @@
+import {DemoRequestError} from "./workspace";
+import {instrumentSelection,validBotSelection,contractState} from "./bot-selection";
 import {useEffect,useState} from "react";
 import {Activity,ChevronDown,ChevronUp,Plus,RefreshCw} from "lucide-react";
 import {formatDecimal} from "@/components/terminal/financial";
@@ -6,8 +8,8 @@ import {Button,FuturesData,Header,Metrics,Table,percent,sideLabel,useFuturesActi
 import "./futures/terminal.css";
 import "./bots.css";
 
-type Board=Models["BotBoard"];
-type Bot=Models["BotReport"];
+type Board=Models["MultiMarketBotBoard"];
+type Bot=Models["MultiMarketBotReport"];
 type Command=Models["BotCommand"];
 const value=(x:string|null)=>x===null?"—":formatDecimal(x);
 const ratio=(x:string|null)=>x===null?"—":percent(x);
@@ -61,37 +63,43 @@ function Details({bot:b}:{bot:Bot}){
 }
 
 function Configure({board,busy,submit}:{board:Board;busy:boolean;submit:(c:Command)=>void}){
-    const [instrument,setInstrument]=useState(board.instruments[0].id);
-    const spec=board.instruments.find(i=>i.id===instrument)!;
-    const [variant,setVariant]=useState(board.strategies[0].id);
-    const [scenario,setScenario]=useState(spec.scenarios[0]);
-    const [frame,setFrame]=useState(board.frames[0]);
-    const [capital,setCapital]=useState("3200");
+    const [market,setMarket]=useState("");
+    const [selection,setSelection]=useState(()=>instrumentSelection(board,board.instruments[0]?.id??""));
+    const spec=board.instruments.find(i=>i.id===selection.instrument);
+    const valid=validBotSelection(board,selection)&&(!market||spec?.market===market);
+    const update=(key:"variant"|"frame"|"scenario"|"capital",value:string)=>setSelection({...selection,[key]:value});
     return <form className="futures-panel bot-config" onSubmit={e=>{
-        e.preventDefault();submit({action:"create",instrument,variant,scenario,frame,capital});
+        e.preventDefault();if(valid&&!busy)submit({action:"create",...selection});
     }}>
-        <label>Instrument<select value={instrument} onChange={e=>{
-            const next=board.instruments.find(i=>i.id===e.target.value)!;
-            setInstrument(next.id);setScenario(next.scenarios[0]);
-        }}>{board.instruments.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</select></label>
-        <label>Strategy family<select value={variant} onChange={e=>setVariant(e.target.value)}>
-            {board.strategies.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
-        <label>Timeframe<select value={frame} onChange={e=>setFrame(e.target.value)}>
-            {board.frames.map(x=><option key={x}>{x}</option>)}</select></label>
-        <label>Mock scenario<select value={scenario} onChange={e=>setScenario(e.target.value)}>
-            {spec.scenarios.map(x=><option key={x}>{x}</option>)}</select></label>
-        <label>Virtual capital · USD<input inputMode="decimal" value={capital} required maxLength={9}
-            pattern="[1-9][0-9]{3,5}([.][0-9]{1,2})?" onChange={e=>setCapital(e.target.value)}/></label>
-        <button type="submit" className="terminal-button futures-primary" disabled={busy}>Create stopped bot</button>
-        <small>{spec.source} · 3,200–100,000 USD · Each bot has an isolated wallet. Starting requires a separate action.</small>
+        <label>Market<select value={market} onChange={e=>{setMarket(e.target.value);setSelection(instrumentSelection(board,""));}}>
+            <option value="">All markets</option>{Array.from(new Set(board.instruments.map(i=>i.market))).map(m=><option key={m}>{m}</option>)}
+        </select></label>
+        <label>Instrument<select value={spec?.id??""} onChange={e=>setSelection(instrumentSelection(board,e.target.value))}>
+            <option value="">Select instrument</option>{board.instruments.filter(i=>!market||i.market===market).map(i=><option key={i.id} value={i.id}>{i.label} · {i.kind}</option>)}
+        </select></label>
+        <label>Strategy family<select value={spec?.eligibleStrategies.includes(selection.variant)?selection.variant:""} onChange={e=>update("variant",e.target.value)}>
+            <option value="">Select compatible strategy</option>{board.strategies.filter(s=>spec?.eligibleStrategies.includes(s.id)).map(s=><option key={s.id} value={s.id}>{s.label}</option>)}
+        </select></label>
+        <label>Timeframe<select value={spec?.frames.includes(selection.frame)?selection.frame:""} onChange={e=>update("frame",e.target.value)}>
+            <option value="">Select timeframe</option>{spec?.frames.map(x=><option key={x}>{x}</option>)}
+        </select></label>
+        <label>Scenario<select value={spec?.scenarios.includes(selection.scenario)?selection.scenario:""} onChange={e=>update("scenario",e.target.value)}>
+            <option value="">Select scenario</option>{spec?.scenarios.map(x=><option key={x}>{x}</option>)}
+        </select></label>
+        <label>Virtual capital · {spec?.capital.currency??"Unavailable"}<input inputMode="decimal" value={selection.capital} required maxLength={24}
+            onChange={e=>update("capital",e.target.value)}/></label>
+        <button type="submit" className="terminal-button futures-primary" disabled={busy||!valid}>Create stopped bot</button>
+        {!board.instruments.length&&<DataState state="empty">No eligible instruments advertised.</DataState>}
+        {!valid&&<p role="status">Select currently supported parameters within the advertised capital limits.</p>}
+        <small>{spec?.source??"Unavailable"} · {spec?spec.capital.min+"–"+spec.capital.max+" "+spec.capital.currency:"Capital unavailable"} · Isolated wallet. Starting requires a separate action.</small>
     </form>;
 }
 
-function Dashboard({board,refresh}:{board:Board;refresh:()=>void}){
+function Dashboard({board,refresh,stale}:{board:Board;refresh:()=>void;stale:boolean}){
     const action=useFuturesAction();
     const [adding,setAdding]=useState(!board.items.length);
     const [open,setOpen]=useState("");
-    const busy=Boolean(action.busy);
+    const busy=Boolean(action.busy)||stale;
     const submit=(command:Command)=>action.run(command.action,async(api,signal,key)=>{
         await api.botCommand(command,key(JSON.stringify(command)));
         signal.throwIfAborted();
@@ -104,6 +112,7 @@ function Dashboard({board,refresh}:{board:Board;refresh:()=>void}){
                 <Button primary onClick={()=>setAdding(!adding)}>{adding?"Close setup":<><Plus size={15}/>New bot</>}</Button>
             </div>
         </Header>
+        {stale&&<DataState state="stale">Discovery is stale. Refresh before sending commands.</DataState>}
         {action.problem&&<DataState state="error">{action.problem}</DataState>}
         {adding&&<Configure board={board} submit={submit} busy={busy}/>}
         <div className="futures-section-title"><h2>Wallet comparison · USD</h2>
@@ -112,7 +121,7 @@ function Dashboard({board,refresh}:{board:Board;refresh:()=>void}){
         <div className="bot-grid">{board.items.map(b=>{
             const instrument=board.instruments.find(i=>i.id===b.instrument);
             const m=b.metrics,expanded=b.id===open;
-            const control=(name:"start"|"pause"|"resume"|"stop")=><Button disabled={busy} primary={name==="start"||name==="resume"}
+            const control=(name:"start"|"pause"|"resume"|"stop")=><Button disabled={busy||!instrument?.lifecycle.includes(name)||(["start","resume"].includes(name)&&["awaiting_successor","terminal_flat","reconciliation_required"].includes(b.contract.expiryState??""))} primary={name==="start"||name==="resume"}
                 onClick={()=>submit({action:name,id:b.id,revision:b.revision})}>{name[0].toUpperCase()+name.slice(1)}</Button>;
             return <article className={"futures-panel bot-card"+(expanded?" expanded":"")} key={b.id} aria-label={family(board,b.variant)}>
                 <div className="futures-section-title"><div>
@@ -123,10 +132,12 @@ function Dashboard({board,refresh}:{board:Board;refresh:()=>void}){
                     <strong>{value(b.equity)}</strong>
                     <span className={tint(m.netPnlUSD)}>Net {value(m.netPnlUSD)}</span></div><Curve bot={b}/></div>
                 <dl className="bot-numbers">{[
-                    ["Realized",value(b.realized)],["Unrealized",value(b.unrealized)],["Exposure",value(b.exposure)],
+                    ["Realized",value(b.realized)],["Unrealized",value(b.unrealized)],[b.contract.kind==="future"?"Stress exposure":"Gross exposure",value(b.exposure)],
                     ["Commissions",value(m.feesUSD)],["Funding",value(m.fundingUSD)],["Drawdown",ratio(m.drawdown)],
                     ["Win rate",ratio(m.winRate)],["Profit factor",value(m.profitFactor)],["Fills",b.fillCount]
                 ].map(([label,x])=><div key={label}><dt>{label}</dt><dd>{x}</dd></div>)}</dl>
+                <p>{contractState(b.contract)} · Current contract {b.contract.revision}</p>
+                {b.contract.kind==="future"&&<p>Expiry simulation cut {b.contract.expiry??"Unavailable"} · Settlement model {b.contract.settlement??"Unavailable"} · Successor {b.contract.successor??"None"}</p>}
                 <small>{sideLabel(b.lots)} · {Math.abs(b.lots)} lots · Event {b.cursor} · Worker {b.health} · Feed {b.feed}</small>
                 {b.lots!==0&&(b.feed!=="fresh"||!b.stop||!["leased","recent"].includes(b.health))&&
                     <p className="loss">Protection degraded. Check the worker, feed and stop.</p>}
@@ -139,6 +150,7 @@ function Dashboard({board,refresh}:{board:Board;refresh:()=>void}){
                 {expanded&&<Details bot={b}/>}
             </article>;
         })}</div>
+        <p className="futures-caption">Synthetic PAPER · Eight wallets per anchor. Only qualified successors advertised by the server are supported. LIVE disabled. Synthetic sessions and settlement terms apply.</p>
         <p className="futures-caption">Equity by event · last 120 observations, independent scales. A dash means unavailable.
             Win rate and profit factor use closed reductions after fees. Net includes funding. Pause and stop block entries.
             A separate worker supervises open positions while observations are available.</p>
@@ -151,11 +163,13 @@ function Dashboard({board,refresh}:{board:Board;refresh:()=>void}){
 export default function Bots(){
     const query=useFuturesQuery("PAPER","bots",api=>api.botBoard());
     const {refetch}=query;
+    const [now,setNow]=useState(()=>Date.now());
     useEffect(()=>{
-        const id=setInterval(()=>{if(!document.hidden)void refetch({cancelRefetch:false});},2000);
+        const id=setInterval(()=>{setNow(Date.now());if(!document.hidden)void refetch({cancelRefetch:false});},2000);
         return ()=>clearInterval(id);
     },[refetch]);
+    if(query.isError&&query.error instanceof DemoRequestError&&[401,403].includes(query.error.status))return <DataState state="unavailable">PAPER bot access is unauthorized. Refresh your session or account grants.</DataState>;
     return <div className="futures-terminal futures-stack bots">
-        <FuturesData query={query}>{data=><Dashboard board={data} refresh={()=>void refetch()}/>}</FuturesData>
+        <FuturesData query={query}>{data=><Dashboard board={data} stale={now-query.dataUpdatedAt>10000} refresh={()=>void refetch()}/>}</FuturesData>
     </div>;
 }

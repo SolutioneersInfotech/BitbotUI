@@ -1,0 +1,23 @@
+import type {components} from "../api/futures.generated";
+export type BotBoard=components["schemas"]["MultiMarketBotBoard"];
+export type Selection={instrument:string;variant:string;frame:string;scenario:string;capital:string};
+export function instrumentSelection(board:BotBoard,id:string):Selection {
+    const spec=board.instruments.find(i=>i.id===id);
+    return {instrument:spec?.id??"",variant:board.strategies.find(s=>spec?.eligibleStrategies.includes(s.id))?.id??"",
+        frame:spec?.frames[0]??"",scenario:spec?.scenarios[0]??"",capital:spec?.capital.min??""};
+}
+export function validBotSelection(board:BotBoard,s:Selection) {
+    const spec=board.instruments.find(i=>i.id===s.instrument);
+    if(!spec||!spec.eligibleStrategies.includes(s.variant)||!board.strategies.some(v=>v.id===s.variant)||
+        !spec.frames.includes(s.frame)||!spec.scenarios.includes(s.scenario)||!/^\d+(\.\d{1,2})?$/.test(s.capital))return false;
+    if(!/^\d+(\.\d{1,2})?$/.test(spec.capital.min)||!/^\d+(\.\d{1,2})?$/.test(spec.capital.max))return false;
+    const cents=(v:string)=>{const [whole,fraction=""]=v.split(".");return BigInt(whole)*BigInt(100)+BigInt(fraction.padEnd(2,"0"));};
+    return cents(s.capital)>=cents(spec.capital.min)&&cents(s.capital)<=cents(spec.capital.max);
+}
+export function contractState(contract:components["schemas"]["MultiMarketBotReport"]["contract"]) {
+    if(contract.expiryState==="reconciliation_required")return "Reconciliation required";
+    if(contract.expiryState==="awaiting_successor")return "Awaiting qualified successor";
+    if(contract.expiryState==="terminal_flat")return "Terminal expiry";
+    if(contract.rollover==="rolled")return "Rollover completed";
+    return contract.kind==="future"?"Dated futures":"Perpetual";
+}

@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {instrumentSelection,validBotSelection,contractState} from "../client/src/session/bot-selection.ts";
+import {formatDecimal} from "../client/src/components/terminal/financial.ts";
+import {createFuturesClient} from "../client/src/api/futures.generated.ts";
+import {futuresApi} from "../client/src/session/futures-api.ts";
+import {randomUUID} from "node:crypto";
+const spec={id:"crypto",market:"crypto",kind:"perpetual",label:"Synthetic crypto",source:"Synthetic PAPER",
+ eligibleStrategies:["trend","breaker"],frames:["1m","1d"],scenarios:["synthetic"],capital:{min:"3200",max:"100000",currency:"USD"},
+ lifecycle:["start","pause","resume","stop"]};
+const board={mode:"PAPER",profile:"multimarket-v1",instruments:[spec,{...spec,id:"oil",market:"oil",kind:"future",eligibleStrategies:["breaker"]}],
+ strategies:[{id:"trend",label:"Trend Rider"},{id:"breaker",label:"Channel Breaker"}],frames:["1m","1d"],blocked:[],items:[]};
+test("instrument switches reset incompatible strategy and parameters; stale and empty discovery fails closed",()=>{
+ const crypto=instrumentSelection(board,"crypto");
+ assert.equal(crypto.variant,"trend");assert.equal(validBotSelection(board,crypto),true);
+ const oil=instrumentSelection(board,"oil");
+ assert.equal(oil.variant,"breaker");assert.equal(validBotSelection(board,oil),true);
+ assert.equal(validBotSelection(board,{...oil,variant:"trend"}),false);
+ assert.equal(validBotSelection({...board,instruments:[]},crypto),false);
+ assert.equal(validBotSelection(board,{...crypto,scenario:"unknown"}),false);
+ assert.equal(validBotSelection(board,{...crypto,frame:"unsupported"}),false);
+ for(const capital of ["-1","3199","100001","3200.001","NaN"])assert.equal(validBotSelection(board,{...crypto,capital}),false);
+ assert.equal(validBotSelection(board,{...crypto,capital:"100000"}),true);
+ assert.equal(instrumentSelection({...board,instruments:[]},"").instrument,"");
+});
+test("signed and missing prices retain their meaning and exact precision",()=>{
+ assert.equal(formatDecimal("-0.000000000000000001"),"-0.000000000000000001");
+ assert.notEqual(formatDecimal(null),formatDecimal("0"));
+ for(const [contract,label] of [[{expiryState:"awaiting_successor"},"Awaiting qualified successor"],
+  [{expiryState:"terminal_flat"},"Terminal expiry"],[{expiryState:"reconciliation_required"},"Reconciliation required"],
+  [{rollover:"rolled"},"Rollover completed"],[{kind:"perpetual"},"Perpetual"]])
+  assert.equal(contractState(contract),label);
+});
+test("GET and all bot commands opt in with current CSRF and stable caller keys; invalid discovery is rejected",async()=>{
+ let invalid=false;
+ const client=createFuturesClient(async request=>{
+  assert.equal(new URL(request.url).searchParams.get("profile"),"multimarket-v1");
+  assert.equal(request.headers.get("x-csrf-token"),"proof");
+  if(request.method==="GET")return Response.json(invalid?{mode:"LIVE"}:board);
+  assert.equal(request.headers.get("idempotency-key"),"same-command");
+  const command=await request.json();
+  assert.ok(["create","start","pause","resume","stop"].includes(command.action));
+  return Response.json({id:randomUUID()});
+ });
+ const api=futuresApi({client,options:{baseUrl:"https://example.invalid/api/v1"},headers:()=>({"X-CSRF-Token":"proof"}),
+ checked:async(send,validate)=>{const {data,response}=await send();if(!response.ok||!validate(data))throw Error("invalid projection");return data;}});
+ assert.deepEqual(await api.botBoard(),board);
+ await api.botCommand({action:"create",...instrumentSelection(board,"oil")},"same-command");
+ for(const action of ["start","pause","resume","stop"])await api.botCommand({action,id:randomUUID(),revision:"2"},"same-command");
+ invalid=true;await assert.rejects(api.botBoard(),/invalid projection/);
+});
