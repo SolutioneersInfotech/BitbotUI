@@ -30,6 +30,7 @@ def stop(child):
 
 
 def run():
+    os.environ["F01_PICKS"]="1"
     child = server()
     try:
         with sync_playwright() as pw:
@@ -45,7 +46,7 @@ def run():
             page.get_by_role("button", name="Notification preferences", exact=True).click()
             page.get_by_label("I consent to in-app opportunity notifications.").check()
             page.get_by_role("button", name="Enable in-app alerts", exact=True).click()
-            expect(page.get_by_text("Subscribed to future workspace pick events", exact=False)).to_be_visible()
+            expect(page.get_by_text("In-app alerts enabled for the saved subscription", exact=False)).to_be_visible()
             page.get_by_role("button", name="Run synthetic analysis", exact=True).click()
             cards = page.locator(".pick-card")
             expect(cards.first).to_be_visible()

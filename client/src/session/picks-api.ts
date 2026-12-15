@@ -8,3 +8,8 @@ export function publicPickParameters(pick:ExpertPick){
         timeframe:pick.timeframe,direction:pick.direction,entryRange:pick.entryRange,stop:pick.stop,targets:pick.targets,
         expiresAt:pick.expiresAt,origin:pick.origin,manifestHash:pick.manifestHash,authority:"PARAMETERS_ONLY"};
 }
+
+
+export function pickAlertCommand(pickId:string|null):PickCommand{
+    return {action:"subscribe",enabled:true,filters:pickId?{pickId}:{}};
+}

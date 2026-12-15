@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "b8ed9915e6ebef192536946cf0fad3d6204228a3f3d7a1cfcb72c3beb1f42ced" as const;
+export const futuresContractDigest = "2ee2638184c226b1a8bbcef8a82a19fc4200696d303face7e288e6d6f011853e" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -889,6 +889,18 @@ export interface components {
             };
             /** Format: date-time */
             asOf?: string | null;
+            subscription?: {
+                enabled: boolean;
+                filters: {
+                    category?: string;
+                    strategyId?: string;
+                    direction?: string;
+                    timeframe?: string;
+                    /** Format: uuid */
+                    pickId?: string;
+                };
+                events: string[];
+            };
         } & {
             [key: string]: unknown;
         };
@@ -904,6 +916,8 @@ export interface components {
                 strategyId?: string;
                 direction?: string;
                 timeframe?: string;
+                /** Format: uuid */
+                pickId?: string;
             };
         };
     };

@@ -61,3 +61,21 @@ test("explicit pick mutations carry one UUID command identity and current CSRF p
     await workspace.refresh();
     assert.equal((await workspace.expertPicks({},{action:"subscribe",enabled:true})).subscribed,true);
 });
+test("a card alert carries only that pick filter and global preferences explicitly clear it",async t=>{
+    const {pickAlertCommand}=await import("../client/src/session/picks-api.ts");
+    const active=session(),pickId=randomUUID();
+    let commandIndex=0;
+    const expected=[{action:"subscribe",enabled:true,filters:{pickId}},{action:"subscribe",enabled:true,filters:{}}];
+    const workspace=new Workspace("https://workspace.invalid",async request=>{
+        if(new URL(request.url).pathname==="/api/v1/session")return Response.json(active);
+        assert.equal(request.headers.get("X-CSRF-Token"),active.csrfToken);
+        assert.match(request.headers.get("Idempotency-Key"),/^[a-f0-9-]{36}$/);
+        assert.deepEqual(await request.json(),expected[commandIndex++]);
+        return Response.json({...board,subscribed:true});
+    });
+    t.after(()=>workspace.dispose());
+    await workspace.refresh();
+    await workspace.expertPicks({},pickAlertCommand(pickId));
+    await workspace.expertPicks({},pickAlertCommand(null));
+    assert.equal(commandIndex,2);
+});

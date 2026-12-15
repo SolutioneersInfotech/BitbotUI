@@ -4,7 +4,7 @@ import {Link,useSearch} from "wouter";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
-import {publicPickParameters,type ExpertPick,type PickFilters,type PickCommand} from "./picks-api";
+import {pickAlertCommand,publicPickParameters,type ExpertPick,type PickFilters,type PickCommand} from "./picks-api";
 import "./expert-picks.css";
 
 function when(value:string|number){return new Date(value).toLocaleString(undefined,{timeZoneName:"short"});}
@@ -61,7 +61,7 @@ export default function ExpertPicks(){
     const {workspace}=useSessionFoundation();
     const search=useSearch();
     const [filters,setFilters]=useState<PickFilters>({}),[busy,setBusy]=useState(false),[problem,setProblem]=useState("");
-    const [alert,setAlert]=useState(false),[consent,setConsent]=useState(false),[preview,setPreview]=useState<unknown>();
+    const [alert,setAlert]=useState(false),[alertPick,setAlertPick]=useState<ExpertPick|null>(null),[consent,setConsent]=useState(false),[preview,setPreview]=useState<unknown>();
     const query=useQuery({queryKey:[...workspace.viewKey("expert-picks"),filters],queryFn:()=>workspace.expertPicks(filters)});
     const {data}=query;
     useEffect(()=>{
@@ -69,14 +69,14 @@ export default function ExpertPicks(){
         setFilters(selected?{id:selected}:{});
     },[search]);
     useEffect(()=>workspace.onReset(()=>{
-        setFilters({});setPreview(undefined);setAlert(false);setConsent(false);setProblem("");
+        setFilters({});setPreview(undefined);setAlert(false);setAlertPick(null);setConsent(false);setProblem("");
     }),[workspace]);
     useEffect(()=>{const timer=setInterval(()=>{if(!document.hidden)void query.refetch({cancelRefetch:false});},10000);return()=>clearInterval(timer);},[query.refetch]);
-    async function command(value:PickCommand){
-        if(busy)return;
+    async function command(value:PickCommand):Promise<boolean>{
+        if(busy)return false;
         setBusy(true);setProblem("");
-        try{const result=await workspace.expertPicks({},value);if(value.action==="preview")setPreview(result.preview);await query.refetch();}
-        catch{setProblem("The operation is unavailable. Refresh the pick and check your current scope.");}
+        try{const result=await workspace.expertPicks({},value);if(value.action==="preview")setPreview(result.preview);await query.refetch();return true;}
+        catch{setProblem("The operation is unavailable. Refresh the pick and check your current scope.");return false;}
         finally{setBusy(false);}
     }
     const facets=data?.facets;
@@ -107,12 +107,12 @@ export default function ExpertPicks(){
                 <p className="pick-caption">{data.count} matching opportunities · Simulation · No qualified probability or expected-return model{typeof data.asOf==="string"?" · As of "+when(data.asOf):""}</p>
                 {!data.items.length?<DataState state="empty">No picks match this authorized view. Run synthetic analysis or change the filters.</DataState>:
                     <div className="picks-grid">{data.items.map(pick=><Opportunity key={pick.pickId+pick.revision} pick={pick} busy={busy}
-                        onAlert={()=>{setConsent(false);setAlert(true);}} onPreview={()=>void command({action:"preview",id:pick.pickId,revision:pick.revision})}/>)}</div>}
+                        onAlert={()=>{setConsent(false);setAlertPick(pick);setAlert(true);}} onPreview={()=>void command({action:"preview",id:pick.pickId,revision:pick.revision})}/>)}</div>}
                 <div className="pick-actions"><button className="terminal-button" type="button" disabled={!filters.cursor} onClick={()=>setFilters(({cursor:_,...rest})=>rest)}>First page</button>
                     <button className="terminal-button" type="button" disabled={!data.nextCursor} onClick={()=>setFilters(previous=>({...previous,cursor:data.nextCursor!}))}>Next page</button></div>
                 <section className="terminal-panel pick-inbox" aria-label="In-app notifications"><header><h2>In-app inbox</h2>
-                    <button className="terminal-button" onClick={()=>{setConsent(false);setAlert(true);}}>Notification preferences</button></header>
-                    <p>{data.subscribed?"Subscribed to future workspace pick events":"Pick notifications are off"}. External channels are unavailable.</p>
+                    <button className="terminal-button" onClick={()=>{setConsent(false);setAlertPick(null);setAlert(true);}}>Notification preferences</button></header>
+                    <p>{data.subscribed?"In-app alerts enabled for the saved subscription":"Pick notifications are off"}. External channels are unavailable.</p>
                     {!data.notifications.length?<p>No notifications in this scope.</p>:<ul>{data.notifications.map(n=><li key={n.id}>
                         {typeof n.pickId==="string"?<Link href={"/expert-picks?pickId="+encodeURIComponent(n.pickId)}>Synthetic pick update</Link>:<span>Workspace event</span>}
                         {Array.isArray(n.reasons)&&<span>{n.reasons.filter((r):r is string=>typeof r==="string").join(", ")}</span>}
@@ -123,10 +123,12 @@ export default function ExpertPicks(){
                 </section>
             </>}
         {alert&&<section className="terminal-panel pick-preferences" aria-label="Alert subscription"><h2>Alert subscription</h2>
-            <p>Receive future simulated pick events in this workspace’s in-app inbox. Existing publications are excluded.</p>
+            <p>{alertPick?"Receive future in-app updates for this pick.":"Receive future simulated pick events across this workspace."} Existing publications are excluded.</p>
+            {alertPick&&<p><strong>{alertPick.symbol??alertPick.instrumentId}</strong> · {alertPick.strategyId} · {alertPick.timeframe}<br/>Pick {alertPick.pickId}</p>}
+            <p>Saving replaces the current in-app subscription preference.</p>
             <label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to in-app opportunity notifications.</label>
-            <div className="pick-actions"><button className="terminal-button" disabled={!consent||busy} onClick={()=>void command({action:"subscribe",enabled:true}).then(()=>setAlert(false))}>Enable in-app alerts</button>
-                <button className="terminal-button" disabled={busy} onClick={()=>void command({action:"subscribe",enabled:false}).then(()=>setAlert(false))}>Unsubscribe</button>
+            <div className="pick-actions"><button className="terminal-button" disabled={!consent||busy} onClick={()=>void command(pickAlertCommand(alertPick?.pickId??null)).then(saved=>{if(saved)setAlert(false);})}>Enable in-app alerts</button>
+                <button className="terminal-button" disabled={busy} onClick={()=>void command({action:"subscribe",enabled:false}).then(saved=>{if(saved)setAlert(false);})}>Unsubscribe</button>
                 <button className="terminal-button" onClick={()=>setAlert(false)}>Close preferences</button></div></section>}
         {preview!==undefined&&<section className="terminal-panel" aria-label="PAPER parameter preview"><h2>PAPER parameter preview</h2>
             <p>This preview carries no execution authority. Review the server’s eligibility and risk reasons.</p><pre className="pick-json">{JSON.stringify(preview,null,2)}</pre>
