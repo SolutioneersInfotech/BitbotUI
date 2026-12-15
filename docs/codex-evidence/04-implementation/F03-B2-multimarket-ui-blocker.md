@@ -1,6 +1,6 @@
 # F03-B2 prerequisite verification
 
-Status blocked by the authenticated continuous API. Frontend baseline origin/testing cb92eceeaf28dc48817ce1c04653d230d8f4f74f. Backend inspected at testing 24c5cdbf959c34aa6dee86b45864917f4011d2c6. Work branch codex/build-f03b2-multimarket-ui.
+Status resolved by Predator testing 718cbbbf6059e214ac12f2cdffd1b62c4b95423a and its opt-in multimarket-v1 contract. The findings below are preserved as historical prerequisite evidence. Frontend baseline origin/testing cb92eceeaf28dc48817ce1c04653d230d8f4f74f. Backend inspected at testing 24c5cdbf959c34aa6dee86b45864917f4011d2c6. Work branch codex/build-f03b2-multimarket-ui.
 
 The requested prerequisite check found that the F03-B1 runtime capabilities are not exposed through the continuous bot API. Application implementation is pending this backend dependency.
 
