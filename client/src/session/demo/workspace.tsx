@@ -1,3 +1,4 @@
+import {useFuturesQuery} from "../futures/shared";
 import {lazy,Suspense,useEffect,useState,useSyncExternalStore} from "react";
 import {useLocation} from "wouter";
 import {DataState} from "@/components/terminal/states";
@@ -13,6 +14,7 @@ const Bots=lazy(()=>import("../bots"));
 const Integrations=lazy(()=>import("../integrations"));
 const FuturesWorkspace=lazy(()=>import("../futures"));
 const futuresRoutes=new Set(["/","/alpha-lab","/Automation-page","/portfolio","/risk","/profit","/flight-recorder"]);
+const Marketplace=lazy(()=>import("../futures/marketplace"));
 const AlphaLab=lazy(()=>import("./alpha"));
 
 export function DemoWorkspace(){
@@ -20,7 +22,7 @@ export function DemoWorkspace(){
   const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
   const [surface,setSurface]=useState<"futures"|"spot"|"bots">("futures");
   const enabled=futuresRoutes.has(route);
-  const capability=useDemoQuery("futures-entry",async()=>workspace.futures().then(api=>api.catalogue("PAPER")));
+  const capability=useFuturesQuery("PAPER","catalogue",api=>api.catalogue("PAPER"));
   const automation=route==="/Automation-page";
   const paper=useDemoQuery("continuous-capability",async()=>workspace.futures().then(api=>api.botBoard()),automation);
   const bots=automation&&surface==="bots";
@@ -35,6 +37,7 @@ export function DemoWorkspace(){
   if(route==="/expert-picks"||route==="/analysis"&&new URLSearchParams(location.search).has("pickId"))return <Suspense fallback={<DataState state="loading">Loading pick workspace…</DataState>}>
     {route==="/expert-picks"?<Picks key={workspace.viewKey("picks-route").join(":")}/>:<PickChart/>}
   </Suspense>;
+  if(route==="/markets"||route==="/strategies") return <Suspense fallback={<DataState state="loading">Loading catalogue…</DataState>}><Marketplace route={route}/></Suspense>;
   if(route==="/integrations") return <div className="terminal-page">
     <Suspense fallback={<DataState state="loading">Loading integrations…</DataState>}><Integrations/></Suspense>
   </div>;

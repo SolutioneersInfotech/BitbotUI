@@ -40,7 +40,7 @@ export function TerminalShell({ profile, analysisHref, actions, children }: {
     {path:"/risk",name:"Risk Guardian",icon:Activity},
     {path:"/profit",name:"Profit Manager",icon:Activity},
     {path:"/flight-recorder",name:"Flight Recorder",icon:Activity},
-    {path:"/integrations",name:"Integrations",icon:Plug},items[1],items[3],
+    {path:"/integrations",name:"Integrations",icon:Plug},{path:"/markets",name:"Markets",icon:Activity},items[2],items[1],items[3],
   ].filter(item=>item!==undefined):items;
   const title = profile === "session" ? "Workspace" : routes.find(item => item.path === path)?.name;
   const navigation = (onSelect?: () => void) => (
