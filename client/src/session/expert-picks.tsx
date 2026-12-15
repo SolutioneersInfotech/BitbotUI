@@ -1,4 +1,4 @@
-import PickChart from "./pick-chart";
+import PickChart from "./pick-chart-comparison";
 import {authorizedFrame} from "./pick-chart-state";
 import {useEffect,useState} from "react";
 import {useQuery} from "@tanstack/react-query";

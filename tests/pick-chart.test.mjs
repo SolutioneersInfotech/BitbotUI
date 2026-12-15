@@ -20,3 +20,22 @@ test("generated board accepts optional HLC frame and rejects invented fields",()
  assert.equal(ExpertPickBoard(board),true);
  assert.equal(ExpertPickBoard({...board,chartFrame:{...frame,series:[{...frame.series[0],open:"100"}]}}),false);
 });
+
+test("chart validation rejects invalid timestamps and exact decimal inconsistencies",()=>{
+ for(const change of [{asOf:"invalid"},{asOf:"1973-02-30T00:00:00.000Z"},
+    {series:[{...frame.series[0],availableAt:"invalid"}]},
+    {series:[{...frame.series[0],high:"100.000000000000000000"}]},
+    {series:[{...frame.series[0],low:"103"}]},
+    {levels:{...frame.levels,entryRange:{low:"102",high:"101"}}}])
+    assert.equal(authorizedFrame({...frame,...change},"pick","1"),undefined);
+});
+test("renderer switching preserves shared immutable frame and viewport",async()=>{
+ const {chooseRenderer,initialChartView}=await import("../client/src/session/pick-chart-state.ts");
+ const frozen=Object.freeze(structuredClone(frame)),view=initialChartView(frozen);
+ assert.equal(chooseRenderer(false,"astra"),"classic");
+ assert.equal(chooseRenderer(true,"astra"),"astra");
+ assert.equal(chooseRenderer(true,"astra",true),"classic");
+ assert.equal(chooseRenderer(true,"classic"),"classic");
+ assert.deepEqual(initialChartView(frozen),view);
+ assert.equal(authorizedFrame(frozen,"pick","1"),frozen);
+});
