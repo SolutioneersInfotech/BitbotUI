@@ -39,3 +39,18 @@ test("renderer switching preserves shared immutable frame and viewport",async()=
  assert.deepEqual(initialChartView(frozen),view);
  assert.equal(authorizedFrame(frozen,"pick","1"),frozen);
 });
+
+test("frame identity resets only for a new pick, revision or data hash",async()=>{
+ const {frameIdentity}=await import("../client/src/session/pick-chart-state.ts");
+ assert.equal(frameIdentity(frame),frameIdentity(structuredClone(frame)));
+ for(const patch of [{pickId:"other"},{revision:"2"},{dataHash:"b".repeat(64)}])
+    assert.notEqual(frameIdentity(frame),frameIdentity({...frame,...patch}));
+});
+test("invalid observation selection is repaired without losing the viewport",async()=>{
+ const {safeChartView}=await import("../client/src/session/pick-chart-state.ts");
+ for(const selected of [-1,1,99,NaN,0.5]){
+    const view={from:100,to:200,selected};
+    assert.deepEqual(safeChartView(frame,view),{from:100,to:200,selected:0});
+ }
+ assert.equal(safeChartView(frame,{from:100,to:200,selected:0}).selected,0);
+});

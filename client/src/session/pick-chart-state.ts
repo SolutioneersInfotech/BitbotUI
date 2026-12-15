@@ -28,3 +28,11 @@ export type ChartView={from:number;to:number;selected:number};
 export function initialChartView(frame:ChartFrame):ChartView {
     return {from:Date.parse(frame.series[0].closesAt)/1000,to:Date.parse(frame.series.at(-1)!.closesAt)/1000,selected:0};
 }
+
+export function frameIdentity(frame:ChartFrame) {
+    return JSON.stringify([frame.pickId,frame.revision,frame.dataHash]);
+}
+export function safeChartView(frame:ChartFrame,view:ChartView):ChartView {
+    const initial=initialChartView(frame);
+    return {...view,selected:Number.isInteger(view.selected)&&view.selected>=0&&view.selected<frame.series.length?view.selected:initial.selected};
+}

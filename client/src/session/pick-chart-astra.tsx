@@ -5,6 +5,7 @@ import type {ChartFrame,ChartView} from "./pick-chart-state";
 Chart.register(LineController,LineElement,PointElement,LinearScale,Tooltip,Legend);
 export default function Astra({frame,view}:{frame:ChartFrame;view:ChartView}) {
     const canvas=useRef<HTMLCanvasElement>(null);
+    const api=useRef<Chart<"line">|null>(null);
     const {theme}=useTerminalTheme();
     useEffect(()=>{
         if(!canvas.current)return;
@@ -17,7 +18,14 @@ export default function Astra({frame,view}:{frame:ChartFrame;view:ChartView}) {
         const chart=new Chart(canvas.current,{type:"line",data:{datasets},options:{responsive:true,maintainAspectRatio:false,animation:false,
             scales:{x:{type:"linear",min:view.from,max:view.to,ticks:{color,callback:v=>new Date(Number(v)*1000).toISOString().slice(0,10)}},y:{ticks:{color}}},
             plugins:{legend:{labels:{color}}}}});
-        return ()=>chart.destroy();
-    },[frame,view.from,view.to,theme]);
+        api.current=chart;
+        return ()=>{api.current=null;chart.destroy();};
+    },[frame,theme]);
+    useEffect(()=>{
+        const chart=api.current,x=chart?.options.scales?.x;
+        if(!chart||!x)return;
+        x.min=view.from;x.max=view.to;
+        chart.update("none");
+    },[view.from,view.to,frame,theme]);
     return <div style={{height:360}}><canvas ref={canvas} aria-label="Astra synthetic HLC chart"/></div>;
 }

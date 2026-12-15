@@ -1,6 +1,6 @@
 import {Component,lazy,Suspense,useState,type ReactNode} from "react";
 import Classic from "./pick-chart";
-import {chooseRenderer,initialChartView,type ChartFrame} from "./pick-chart-state";
+import {chooseRenderer,initialChartView,frameIdentity,safeChartView,type ChartFrame} from "./pick-chart-state";
 const Astra=lazy(()=>import("./pick-chart-astra"));
 class RendererBoundary extends Component<{children:ReactNode;fallback:ReactNode},{failed:boolean}> {
     state={failed:false};
@@ -8,8 +8,12 @@ class RendererBoundary extends Component<{children:ReactNode;fallback:ReactNode}
     render(){return this.state.failed?this.props.fallback:this.props.children;}
 }
 export default function Comparison({frame}:{frame:ChartFrame}) {
+    return <ComparisonState key={frameIdentity(frame)} frame={frame}/>;
+}
+function ComparisonState({frame}:{frame:ChartFrame}) {
     const enabled=import.meta.env.VITE_F02_CHART_COMPARISON==="1";
-    const [requested,setRequested]=useState("classic"),[view,setView]=useState(()=>initialChartView(frame));
+    const [requested,setRequested]=useState("classic"),[stored,setView]=useState(()=>initialChartView(frame));
+    const view=safeChartView(frame,stored);
     const renderer=chooseRenderer(enabled,requested);
     const classic=<Classic frame={frame} view={view} onView={setView}/>;
     return <>
@@ -27,10 +31,16 @@ export default function Comparison({frame}:{frame:ChartFrame}) {
             </select></label>
         </div>
         <p>Selected close · {frame.series[view.selected].close} · Data hash {frame.dataHash}</p>
-        <div key={renderer+":"+view.from+":"+view.to}>
+        <div>
             {renderer==="astra"?<RendererBoundary fallback={<><p role="status">Astra unavailable. Showing Classic.</p>{classic}</>}>
                 <Suspense fallback={classic}><Astra frame={frame} view={view}/></Suspense>
             </RendererBoundary>:classic}
         </div>
+        <details><summary>Exact chart prices and entry zone</summary>
+            <p>Entry {frame.levels.entryRange.low} – {frame.levels.entryRange.high} · Stop {frame.levels.stop}</p>
+            {frame.levels.targets.map(t=><p key={t.id}>{t.id} · {t.price}</p>)}
+            <table><caption>Authorized HLC series</caption><thead><tr><th>Close time</th><th>High</th><th>Low</th><th>Close</th></tr></thead>
+                <tbody>{frame.series.map(b=><tr key={b.closesAt}><td>{b.closesAt}</td><td>{b.high}</td><td>{b.low}</td><td>{b.close}</td></tr>)}</tbody></table>
+        </details>
     </>;
 }
