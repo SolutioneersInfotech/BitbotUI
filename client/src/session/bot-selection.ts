@@ -9,7 +9,7 @@ export function instrumentSelection(board:BotBoard,id:string):Selection {
 export function validBotSelection(board:BotBoard,s:Selection) {
     const spec=board.instruments.find(i=>i.id===s.instrument);
     if(!spec||!spec.eligibleStrategies.includes(s.variant)||!board.strategies.some(v=>v.id===s.variant)||
-        !spec.frames.includes(s.frame)||!spec.scenarios.includes(s.scenario)||!/^\d+(\.\d{1,2})?$/.test(s.capital))return false;
+        !spec.frames.includes(s.frame)||!spec.scenarios.includes(s.scenario)||!/^[1-9][0-9]{3,5}(\.[0-9]{1,2})?$/.test(s.capital))return false;
     if(!/^\d+(\.\d{1,2})?$/.test(spec.capital.min)||!/^\d+(\.\d{1,2})?$/.test(spec.capital.max))return false;
     const cents=(v:string)=>{const [whole,fraction=""]=v.split(".");return BigInt(whole)*BigInt(100)+BigInt(fraction.padEnd(2,"0"));};
     return cents(s.capital)>=cents(spec.capital.min)&&cents(s.capital)<=cents(spec.capital.max);

@@ -49,3 +49,11 @@ test("GET and all bot commands opt in with current CSRF and stable caller keys; 
  for(const action of ["start","pause","resume","stop"])await api.botCommand({action,id:randomUUID(),revision:"2"},"same-command");
  invalid=true;await assert.rejects(api.botBoard(),/invalid projection/);
 });
+
+test("capital follows BotCommand syntax and rejects leading zeros before numeric bounds",()=>{
+ const selection=instrumentSelection(board,"crypto");
+ for(const capital of ["03200","003200.00","0100000","00003200","3200.","3200.000","+3200"," 3200","3200 ","3.2e3"])
+  assert.equal(validBotSelection(board,{...selection,capital}),false,capital);
+ for(const capital of ["3200","3200.0","3200.00","99999.99","100000","100000.00"])
+  assert.equal(validBotSelection(board,{...selection,capital}),true,capital);
+});
