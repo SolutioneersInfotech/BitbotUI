@@ -31,3 +31,9 @@ Browser walkthrough, visual layout verification, end-to-end PostgreSQL UI journe
 Synthetic sessions, initial-revision qualification, one gold successor and eight wallets per anchor remain backend limits. No real-market PAPER, SANDBOX or LIVE execution is enabled. Chart renderers, Expert Picks, other routes, backend code and financial calculations are unchanged. The previous blocker document is retained as historical evidence and marked resolved.
 
 Actual model gpt-6.1-sol. Reasoning effort and session reference unavailable. No credentials, real notifications, broker calls or trades were used. The feature branch is pushed without merging into testing.
+
+## Capital syntax correction and testing integration
+
+Correction commit 28e6dd973ccca56696e9a3a2ea1d9b9682f56236 applies the exact BotCommand capital pattern: a nonzero first digit, four through six integer digits and an optional one or two decimal digits. Advertised numeric bounds continue to apply using exact cents. Regression cases reject leading zeros, whitespace, signs, scientific notation and unsupported decimal forms, while retaining valid minimum/maximum inputs.
+
+All 13 focused tests passed across multimarket-bots, futures-api, session-workspace and terminal-financial. Typecheck, demo build, generated-client compatibility, source secret scans and diff checks passed. No backend or contract changes were needed. Comprehensive browser acceptance is deferred to F03-B3. The validated branch is authorized for fast-forward integration into testing.
