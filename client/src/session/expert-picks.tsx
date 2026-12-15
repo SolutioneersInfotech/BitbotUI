@@ -146,7 +146,7 @@ export function PickChartHandoff(){
     const query=useQuery({queryKey:workspace.viewKey("pick-chart:"+id+":"+revision),enabled:valid,
         queryFn:()=>workspace.expertPicks({id,revision,chart:"true"})});
     const frame=authorizedFrame(query.data?.chartFrame,id,revision);
-    return <section className="terminal-page"><h1>Technical Analysis</h1>
+    return <section className="terminal-page pick-chart-page"><h1>Technical Analysis</h1>
         {!valid?<DataState state="unavailable">Select a pick and revision.</DataState>:
         query.isPending?<DataState state="loading">Loading authorized chart…</DataState>:
         query.isError?<DataState state="error" retry={()=>void query.refetch()}>Chart request failed.</DataState>:

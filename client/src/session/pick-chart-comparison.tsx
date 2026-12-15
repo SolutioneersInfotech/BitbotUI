@@ -33,7 +33,7 @@ function ComparisonState({frame}:{frame:ChartFrame}) {
         <p>Selected close · {frame.series[view.selected].close} · Data hash {frame.dataHash}</p>
         <div>
             {renderer==="astra"?<RendererBoundary fallback={<><p role="status">Astra unavailable. Showing Classic.</p>{classic}</>}>
-                <Suspense fallback={classic}><Astra frame={frame} view={view}/></Suspense>
+                <Suspense fallback={<p role="status">Loading Astra chart…</p>}><Astra frame={frame} view={view}/></Suspense>
             </RendererBoundary>:classic}
         </div>
         <details><summary>Exact chart prices and entry zone</summary>
