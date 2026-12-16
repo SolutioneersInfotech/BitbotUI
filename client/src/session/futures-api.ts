@@ -20,9 +20,9 @@ export function futuresApi(ctx:Context) {
     const headers=(key:string)=>({...ctx.headers(),"Idempotency-Key":key});
     const revision=(r:string)=>({"If-Match":'"'+r+'"'});
     return {
-        botBoard:()=>checked(()=>client.GET("/continuous",{...options,params:{header:ctx.headers(),query:{profile:"multimarket-v1"}}}),validate.MultiMarketBotBoard),
-        botCommand:(body:Models["BotCommand"],key:string)=>checked(
-            ()=>client.POST("/continuous",{...options,params:{header:headers(key),query:{profile:"multimarket-v1"}},body}),validate.BotReply),
+        botBoard:()=>checked(()=>client.GET("/continuous",{...options,params:{header:ctx.headers(),query:{profile:"broker-selection-v1"}}}),validate.BrokerBotBoard),
+        botCommand:(body:Models["BrokerBotCommand"],key:string)=>checked(
+            ()=>client.POST("/continuous",{...options,params:{header:headers(key),query:{profile:"broker-selection-v1"}},body}),validate.BotReply),
         brokerCatalogue:()=>checked(()=>client.GET("/integrations",options),validate.BrokerCatalogue),
         brokerStatus:(provider:Models["BrokerCatalogue"]["items"][number]["provider"])=>checked(
             ()=>client.GET("/integrations/{provider}",{...options,params:{path:{provider}}}),validate.BrokerStatus),

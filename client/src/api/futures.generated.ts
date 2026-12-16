@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "8cea6a3c0477391d94fb288ca302b99d17bab82874c367688a88cdecfd0187d1" as const;
+export const futuresContractDigest = "ac65b52bea8293adbef89f2647c48df0583a28ca41403560c4435c645b0612bf" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1058,6 +1058,156 @@ export interface components {
             /** @constant */
             profile: "multimarket-v1";
         };
+        PaperBrokerSelection: {
+            provider: string;
+            /** @constant */
+            environment: "PAPER";
+            /** Format: uuid */
+            accountId: string;
+        };
+        BrokerBotCommand: {
+            /** @enum {string} */
+            action: "create";
+            instrument: string;
+            variant: string;
+            frame: string;
+            scenario: string;
+            capital: string;
+            brokerSelection?: components["schemas"]["PaperBrokerSelection"];
+        } | {
+            /** @enum {string} */
+            action: "start" | "pause" | "resume" | "stop";
+            /** Format: uuid */
+            id: string;
+            revision: string;
+        };
+        PaperBrokerProfile: {
+            provider: string;
+            label: string;
+            /** @constant */
+            environment: "PAPER";
+            /** @constant */
+            mode: "PAPER";
+            /** @constant */
+            synthetic: true;
+            /** @constant */
+            execution: true;
+            markets: string[];
+            instruments: string[];
+            accounts: {
+                /** Format: uuid */
+                id: string;
+                label: string;
+                /** @constant */
+                virtual: true;
+            }[];
+        };
+        BrokerBotReport: {
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            /** @enum {string} */
+            state: "running" | "paused" | "stopped";
+            capital: string | null;
+            variant: string;
+            frame: string;
+            scenario: string;
+            instrument: string;
+            cursor: number;
+            health: string;
+            feed: string;
+            stop: string | null;
+            curve: (string | null)[];
+            signals: {
+                cut: number;
+                reason: string;
+                lots: number | null;
+            }[];
+            orders: {
+                /** Format: uuid */
+                id: string;
+                side: number;
+                lots: number;
+                filled: number;
+                state: string;
+                reduce: boolean;
+                reason: string;
+            }[];
+            fills: {
+                cut: number;
+                /** Format: uuid */
+                orderId: string;
+                lots: number;
+                price: string | null;
+                fee: string | null;
+            }[];
+            metrics: {
+                netPnlUSD: string | null;
+                feesUSD: string | null;
+                fundingUSD: string | null;
+                drawdown: string | null;
+                closedOrderCount: number;
+                winRate: string | null;
+                profitFactor: string | null;
+                averageAdverseSlippage: string | null;
+            };
+            equity: string | null;
+            realized: string | null;
+            unrealized: string | null;
+            exposure: string | null;
+            lots: number;
+            margin: string | null;
+            maintenance: string | null;
+            headroom: string | null;
+            liquidation: string;
+            fundingState: string;
+            valuation: string;
+            fillCount: number;
+            contract: {
+                revision: string | null;
+                kind: string | null;
+                settlement: string | null;
+                successor: string | null;
+                rollover: string | null;
+                expiryState: string | null;
+                expiry: number | null;
+            };
+            brokerSelection: components["schemas"]["PaperBrokerSelection"];
+        };
+        BrokerBotBoard: {
+            /** @enum {string} */
+            mode: "PAPER";
+            instruments: {
+                id: string;
+                label: string;
+                scenarios: string[];
+                source: string;
+                market: string;
+                /** @enum {unknown} */
+                kind: "future" | "perpetual";
+                eligibleStrategies: string[];
+                frames: string[];
+                capital: {
+                    min: string;
+                    max: string;
+                    currency: string;
+                };
+                lifecycle: ("start" | "pause" | "resume" | "stop")[];
+            }[];
+            strategies: {
+                id: string;
+                label: string;
+            }[];
+            frames: string[];
+            blocked: {
+                mode: string;
+                reason: string;
+            }[];
+            items: components["schemas"]["BrokerBotReport"][];
+            /** @constant */
+            profile: "broker-selection-v1";
+            brokers: components["schemas"]["PaperBrokerProfile"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -1788,7 +1938,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Opt in to multi-market discovery and commands. Omit for strict legacy crypto-only behavior. */
-                profile?: "multimarket-v1";
+                profile?: "multimarket-v1" | "broker-selection-v1";
             };
             header: {
                 "X-CSRF-Token": string;
@@ -1804,7 +1954,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BotBoard"] | components["schemas"]["MultiMarketBotBoard"];
+                    "application/json": components["schemas"]["BotBoard"] | components["schemas"]["MultiMarketBotBoard"] | components["schemas"]["BrokerBotBoard"];
                 };
             };
             /** @description Sanitized problem */
@@ -1822,7 +1972,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Opt in to multi-market discovery and commands. Omit for strict legacy crypto-only behavior. */
-                profile?: "multimarket-v1";
+                profile?: "multimarket-v1" | "broker-selection-v1";
             };
             header: {
                 "X-CSRF-Token": string;
@@ -1833,7 +1983,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BotCommand"];
+                "application/json": components["schemas"]["BrokerBotCommand"];
             };
         };
         responses: {
