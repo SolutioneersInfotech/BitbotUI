@@ -1,5 +1,5 @@
 import type {components} from "../api/futures.generated";
-export type BotBoard=components["schemas"]["MultiMarketBotBoard"];
+export type BotBoard=Pick<components["schemas"]["MultiMarketBotBoard"],"instruments"|"strategies">;
 export type Selection={instrument:string;variant:string;frame:string;scenario:string;capital:string};
 export function instrumentSelection(board:BotBoard,id:string):Selection {
     const spec=board.instruments.find(i=>i.id===id);
@@ -20,4 +20,10 @@ export function contractState(contract:components["schemas"]["MultiMarketBotRepo
     if(contract.expiryState==="terminal_flat")return "Terminal expiry";
     if(contract.rollover==="rolled")return "Rollover completed";
     return contract.kind==="future"?"Dated futures":"Perpetual";
+}
+
+export function brokerInstruments(board:components["schemas"]["BrokerBotBoard"],provider:string,accountId:string){
+ const broker=board.brokers.find(b=>b.provider===provider&&b.environment==="PAPER"&&b.synthetic&&b.execution);
+ if(!broker?.accounts.some(a=>a.id===accountId&&a.virtual))return [];
+ return board.instruments.filter(i=>broker.instruments.includes(i.id)&&broker.markets.includes(i.market));
 }

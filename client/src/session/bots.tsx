@@ -1,5 +1,5 @@
 import {DemoRequestError} from "./workspace";
-import {instrumentSelection,validBotSelection,contractState} from "./bot-selection";
+import {brokerInstruments,instrumentSelection,validBotSelection,contractState} from "./bot-selection";
 import {useEffect,useState} from "react";
 import {Activity,ChevronDown,ChevronUp,Plus,RefreshCw} from "lucide-react";
 import {formatDecimal} from "@/components/terminal/financial";
@@ -8,9 +8,9 @@ import {Button,FuturesData,Header,Metrics,Table,percent,sideLabel,useFuturesActi
 import "./futures/terminal.css";
 import "./bots.css";
 
-type Board=Models["MultiMarketBotBoard"];
-type Bot=Models["MultiMarketBotReport"];
-type Command=Models["BotCommand"];
+type Board=Models["BrokerBotBoard"];
+type Bot=Models["BrokerBotReport"];
+type Command=Models["BrokerBotCommand"];
 const value=(x:string|null)=>x===null?"—":formatDecimal(x);
 const ratio=(x:string|null)=>x===null?"—":percent(x);
 const tint=(x:string|null)=>!x||x==="0"?"":x.startsWith("-")?"loss":"gain";
@@ -44,6 +44,7 @@ function Details({bot:b}:{bot:Bot}){
             {label:"Stress headroom",value:value(b.headroom)},{label:"Liquidation",value:b.liquidation},
             {label:"Stop price",value:value(b.stop)},{label:"Funding",value:b.fundingState}
         ]}/>
+        <p>Broker: {b.brokerSelection.provider} · Virtual PAPER account: {b.brokerSelection.accountId}</p>
         <p className="futures-caption">Latest 20 per list · simulated cuts in milliseconds · {b.id}</p>
         <Table label="Strategy signals" labels={["Decision cut","Reason","Target lots"]}>
             {b.signals.map(s=><tr key={s.cut}><td>{s.cut}</td><td>{s.reason}</td><td>{s.lots??"—"}</td></tr>)}
@@ -62,15 +63,27 @@ function Details({bot:b}:{bot:Bot}){
     </div>;
 }
 
-function Configure({board,busy,submit}:{board:Board;busy:boolean;submit:(c:Command)=>void}){
+function Configure({board:all,busy,submit}:{board:Board;busy:boolean;submit:(c:Command)=>void}){
+    const [provider,setProvider]=useState("");
+    const [accountId,setAccountId]=useState("");
+    const broker=all.brokers.find(b=>b.provider===provider);
+    const account=broker?.accounts.find(a=>a.id===accountId);
+    const board={...all,instruments:brokerInstruments(all,provider,accountId)};
+    const reset=()=>{setMarket("");setSelection(instrumentSelection({...all,instruments:[]},""));};
     const [market,setMarket]=useState("");
     const [selection,setSelection]=useState(()=>instrumentSelection(board,board.instruments[0]?.id??""));
     const spec=board.instruments.find(i=>i.id===selection.instrument);
     const valid=validBotSelection(board,selection)&&(!market||spec?.market===market);
     const update=(key:"variant"|"frame"|"scenario"|"capital",value:string)=>setSelection({...selection,[key]:value});
     return <form className="futures-panel bot-config" onSubmit={e=>{
-        e.preventDefault();if(valid&&!busy)submit({action:"create",...selection});
+        e.preventDefault();if(valid&&!busy)submit({action:"create",...selection,brokerSelection:{provider,environment:"PAPER",accountId}});
     }}>
+        <label>Synthetic broker<select value={broker?.provider??""} onChange={e=>{setProvider(e.target.value);setAccountId("");reset();}}>
+            <option value="">Select synthetic broker</option>{all.brokers.map(b=><option key={b.provider} value={b.provider}>{b.label} · synthetic PAPER</option>)}
+        </select></label>
+        <label>Virtual PAPER account<select value={account?.id??""} onChange={e=>{setAccountId(e.target.value);reset();}}>
+            <option value="">Select authorized virtual account</option>{broker?.accounts.map(a=><option key={a.id} value={a.id}>{a.label} · {a.id}</option>)}
+        </select></label>
         <label>Market<select value={market} onChange={e=>{setMarket(e.target.value);setSelection(instrumentSelection(board,""));}}>
             <option value="">All markets</option>{Array.from(new Set(board.instruments.map(i=>i.market))).map(m=><option key={m}>{m}</option>)}
         </select></label>
