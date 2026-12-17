@@ -4,9 +4,9 @@ This frontend has a separate standard profile. It does not use fixture sign-in o
 
 ## Dependencies and actual verification baseline
 
-At implementation time remote Predator testing is `f6888279dcf273a1e58408df6e5873da767c3aca`, which **does not contain B15-A2a**. Normal default OIDC startup requires that separately reviewed feature (`beb3771b6fa16701226c08a5161ec470ed4b3231`). It also requires the separate unmerged backend branch `codex/build-b15a2b-standard-frontend` (HTTPS public-origin/listen-port opt-in). Do not merge either prerequisite implicitly. Until approved, use isolated worktrees for development/verification; do not claim the latest testing pair is an integrated ready runtime.
+Predator testing `193c319cb5de25f156037683c982b7186fcded3d` now contains both reviewed backend prerequisites: built-in B15-A2a OIDC and the independent HTTPS public-origin/listen-port configuration. Use that exact merged baseline for the acceptance below; no local composition or owner-written issuer adapter is needed.
 
-The browser test composition is B15-A2a plus the minimal backend public-origin adjustment. It preserves Host/Origin/CSRF/cookie checks. Never work around the old same-port restriction by rewriting Host/Origin, injecting fixture cookies or disabling authorization. Financial WebSocket producers are not currently enabled by the standard backend; routing exists but this does not create a qualified feed/subscription capability.
+The browser test uses the exact merged backend baseline above. It preserves Host/Origin/CSRF/cookie checks. Never work around the old same-port restriction by rewriting Host/Origin, injecting fixture cookies or disabling authorization. Financial WebSocket producers are not currently enabled by the standard backend; routing exists but this does not create a qualified feed/subscription capability.
 
 ## Prerequisites
 
@@ -27,7 +27,7 @@ mkcert -key-file "$tlsDir\localhost.key" -cert-file "$tlsDir\localhost.pem" loca
 
 Keys/certificates must be outside both checkouts. Vite refuses TLS files inside its checkout and denies serving private certificate/key file extensions. Never use `NODE_TLS_REJECT_UNAUTHORIZED=0`, global browser certificate bypasses or production certificates for local development. The automated synthetic browser test pins only its generated test certificate and does not install/qualify Windows trust.
 
-## API terminal (Predator approved prerequisite composition)
+## API terminal (Predator merged testing baseline)
 
 Load the protected owner-created environment from backend LOCAL.md; never place private configuration in Git or chat:
 
@@ -85,6 +85,6 @@ Unsupported permissions are not probed with forbidden background requests. Exist
 
 ## Verification versus activation
 
-The automated browser run uses mock OIDC transport with real RSA token verification and **actual disposable PostgreSQL financial APIs**, not fake financial responses or fixture sign-in. It covers local HTTPS/cookies, non-fixture tenant/account discovery, backtest completion, PAPER enrollment, API restart, local logout, tenant isolation/foreign-wallet denial, actual test-session expiration, authorized pick chart renderers and session outage handling. See `tests/browser/README.md` for reproduction and evidence for exact backend composition.
+The automated browser run uses mock OIDC transport with real RSA token verification and **actual disposable PostgreSQL financial APIs**, not fake financial responses or fixture sign-in. It covers local HTTPS/cookies, non-fixture tenant/account discovery, backtest completion, PAPER enrollment, API restart, local logout, tenant isolation/foreign-wallet denial, actual test-session expiration, authorized pick chart renderers and session outage handling. See `tests/browser/README.md` for reproduction and evidence for exact backend baseline.
 
-Real Solutioneers browser acceptance, registered-client settings, Windows mkcert/operator trust and issuer-side logout are pending owner qualification. The separate backend branches remain unmerged pending review. No public deployment, paid infrastructure or production traffic is authorized by this guide.
+Real Solutioneers browser acceptance, registered-client settings, Windows mkcert/operator trust and issuer-side logout are pending owner qualification. Backend prerequisites are merged; this does not qualify a real registered client or trust setup. No public deployment, paid infrastructure or production traffic is authorized by this guide.

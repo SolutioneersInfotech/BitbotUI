@@ -1,6 +1,6 @@
 # Standard runtime acceptance
 
-Set `TA_FRONTEND_ROOT`, `TA_BACKEND_ROOT` and a new temporary `TA_TEST_DIR`. Install locked dependencies in both repositories. Use the approved backend composition described in B15-A2b evidence: B15-A2a plus the separate loopback HTTPS-origin prerequisite, neither implicitly merged into testing.
+Set `TA_FRONTEND_ROOT`, `TA_BACKEND_ROOT` and a new temporary `TA_TEST_DIR`. Install locked dependencies in both repositories. Use Predator testing at exact merged SHA `193c319cb5de25f156037683c982b7186fcded3d`, containing both OIDC and independent HTTPS ingress configuration. Verify `git -C "$TA_BACKEND_ROOT" rev-parse HEAD` before running. No local composition is required.
 
 Start a **fresh disposable PostgreSQL** using the provisioning prefix from backend `integration/run-b15a2a.sh` (through `provision-sandbox.mjs`), retaining its generated secrets only in that shell. Instead of historical test invocations run:
 
