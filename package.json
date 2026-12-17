@@ -10,7 +10,9 @@
     "build": "vite build",
     "build:lab": "vite build --mode lab",
     "build:prod": "vite build --mode production",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:standard": "vite --mode standard",
+    "build:standard": "vite build --mode standard"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

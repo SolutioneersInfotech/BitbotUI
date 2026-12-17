@@ -4,7 +4,7 @@ import {QueryClient} from "@tanstack/react-query";
 import {createCanonicalClient, type components} from "../api/canonical.generated.ts";
 import {createFuturesClient} from "../api/futures.generated.ts";
 import {demoApi} from "./demo-api.ts";
-import {demoEnabled,stagingEnabled} from "./demo-gate.ts";
+import {demoEnabled,stagingEnabled,standardEnabled} from "./demo-gate.ts";
 import * as validate from "./validated.generated.js";
 
 type Models = components["schemas"];
@@ -99,7 +99,7 @@ export class Workspace {
     }
     demo(){
         const {session,scope}=this.state;
-        if(!demoEnabled||!session?.permissions.includes("research.read")) throw Error("Synthetic demo unavailable.");
+        if(!(demoEnabled||standardEnabled)||!session?.permissions.includes("research.read")) throw Error("Synthetic demo unavailable.");
         const generation=this.generation;
         const assertScope=()=>{if(generation!==this.generation)throw Error("Scope changed");};
         return demoApi({client:this.client,options:this.options(),session,scope,
@@ -125,7 +125,7 @@ export class Workspace {
         return result;
     }
     async futures(signal?:AbortSignal){
-        if(!(demoEnabled&&this.state.session?.permissions.includes("research.read")||stagingEnabled&&this.state.session?.permissions.includes("bot.manage"))) throw Error("Synthetic futures unavailable.");
+        if(!((demoEnabled||standardEnabled)&&this.state.session?.permissions.includes("research.read")||(stagingEnabled||standardEnabled)&&this.state.session?.permissions.includes("bot.manage"))) throw Error("Synthetic futures unavailable.");
         const generation=this.generation;
         const assertCurrent=()=>{if(generation!==this.generation)throw Error("Scope changed");};
         const {futuresApi}=await import("./futures-api.ts");

@@ -1,6 +1,6 @@
 import {createContext,lazy,Suspense,useContext,useEffect,useState,useSyncExternalStore} from "react";
 import {QueryClientProvider,useQuery} from "@tanstack/react-query";
-import {demoEnabled,stagingEnabled} from "./demo-gate";
+import {demoEnabled,stagingEnabled,standardEnabled,standardRequested} from "./demo-gate";
 import {Workspace} from "./workspace";
 import {RiskStream} from "./risk-stream";
 import {TerminalShell} from "@/components/terminal/shell";
@@ -17,6 +17,10 @@ export function useSessionFoundation(){
 }
 
 export default function SessionFoundation(){
+    if(standardRequested&&!standardEnabled)return <TerminalShell profile="session"><div className="terminal-page"><DataState state="unavailable">Normal workspace requires HTTPS and separate normal/reviewer configuration.</DataState></div></TerminalShell>;
+    return <SessionRuntime/>;
+}
+function SessionRuntime(){
     const [runtime]=useState(()=>{
         const workspace=new Workspace(location.origin);
         return {workspace,stream:new RiskStream(workspace,location.origin)};
@@ -90,7 +94,8 @@ function ScopedWorkspace(){
     const [error,setError]=useState("");
     const ready=state.phase==="ready"&&!!state.session;
     const tenants=useQuery({queryKey:workspace.viewKey("directory"),queryFn:()=>workspace.tenants(),enabled:ready});
-    const accounts=useQuery({queryKey:workspace.viewKey("paper-wallets"),queryFn:()=>workspace.accounts("PAPER"),enabled:ready});
+    const [mode,setMode]=useState<"PAPER"|"BACKTEST">("PAPER");
+    const accounts=useQuery({queryKey:workspace.viewKey("directory-wallets:"+mode),queryFn:()=>workspace.accounts(mode),enabled:ready});
     const capabilities=useQuery({queryKey:workspace.viewKey("verified-capabilities"),queryFn:()=>workspace.capabilities(),enabled:!!state.scope});
     const act=(call:Promise<unknown>)=>{setError("");void call.catch(()=>setError("Workspace operation unavailable."));};
     const [path] = useLocation();
@@ -98,21 +103,23 @@ function ScopedWorkspace(){
         <button className="terminal-button" type="button" onClick={()=>act(workspace.revoke())}>Sign out</button>
     )}>
         <div className="terminal-page space-y-5">
-            <header><h1>Workspace</h1><p>Paper account access</p></header>
-            {path !== "/" ? <div className="terminal-panel">
+            <header>{standardEnabled&&path!=="/"?<p>Authenticated workspace · Synthetic PAPER / BACKTEST</p>:<><h1>Workspace</h1><p>{standardEnabled?"Authenticated PAPER / BACKTEST account directory":"Paper account access"}</p></>}</header>
+            {path !== "/"&&!standardEnabled ? <div className="terminal-panel">
                 <DataState state="unavailable">This route requires a capability that is unavailable in the session profile.</DataState>
             </div> : !ready ? <section className="terminal-panel space-y-4">
-                <DataState state={state.phase==="pending" ? "loading" : "unavailable"}>
-                    {state.phase==="pending" ? "Checking session…" : "Session unavailable."}
+                <DataState state={state.phase==="pending" ? "loading" : state.phase==="unavailable"?"error":"unavailable"}>
+                    {state.phase==="pending" ? "Checking session…" : state.phase==="unavailable"?"Backend or session service unavailable. Retry before signing in.":"Sign in to restore your authorized workspace."}
                 </DataState>
                 {state.phase!=="pending" && <a className="terminal-button" href="/api/v1/auth/login">Sign in</a>}
-            </section> : <section className="terminal-panel space-y-4" aria-label="Account scope">
+                {state.phase==="unavailable"&&<button className="terminal-button" onClick={()=>void workspace.refresh()}>Retry connection</button>}
+            </section> : standardEnabled&&path!=="/"?<section className="terminal-panel"><a className="terminal-button" href="/">Manage authorized accounts</a></section>:<section className="terminal-panel space-y-4" aria-label="Account scope">
                 <label className="grid max-w-sm gap-2">Organization
                     <select className="terminal-button" value={state.session!.tenantId} onChange={e=>act(workspace.switchTenant(e.target.value))}>
                         {(tenants.data?.items??[]).map(t=><option key={t.tenantId} value={t.tenantId}>{t.displayName}</option>)}
                     </select>
                 </label>
-                <label className="grid max-w-sm gap-2">Paper account
+                {standardEnabled&&<label className="grid max-w-sm gap-2">Account directory mode<select className="terminal-button" aria-label="Account directory mode" value={mode} onChange={e=>setMode(e.target.value as "PAPER"|"BACKTEST")}><option>PAPER</option><option>BACKTEST</option></select></label>}
+                <label className="grid max-w-sm gap-2">Authorized account
                     <select className="terminal-button" value={state.scope?.accountId??""} onChange={e=>{
                         const account=accounts.data?.items.find(a=>a.scope.accountId===e.target.value);
                         if(account)act(workspace.select(account.scope));
@@ -125,10 +132,12 @@ function ScopedWorkspace(){
                 {accounts.isSuccess && accounts.data.items.length === 0 && <DataState state="empty">No authorized paper accounts.</DataState>}
                 {state.scope && (capabilities.isPending ? <DataState state="loading">Loading capabilities…</DataState>
                     : capabilities.isError ? <DataState state="error">Capabilities unavailable.</DataState>
-                    : capabilities.data.items.length === 0 ? <DataState state="empty">No enabled capabilities.</DataState>
+                    : capabilities.data.items.length === 0 ? <DataState state="empty">{standardEnabled?"No scoped spot/data capability grants. Futures availability is discovered separately.":"No enabled capabilities."}</DataState>
                     : <p>{capabilities.data.items.length} available capabilities</p>)}
+                {standardEnabled&&<p>Synthetic financial profiles only. Directory selection does not change server-configured trading anchors. Use authorized broker/account selection in Bots. LIVE disabled.</p>}
                 {(error||tenants.isError||accounts.isError) && <DataState state="error">{error||"Workspace data unavailable."}</DataState>}
             </section>}
         </div>
+        {standardEnabled&&ready&&<Suspense fallback={<DataState state="loading">Loading authenticated workspace…</DataState>}><DemoWorkspace key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
     </TerminalShell>;
 }
