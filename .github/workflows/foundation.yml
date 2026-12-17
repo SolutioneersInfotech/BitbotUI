@@ -23,6 +23,7 @@ jobs:
       - run: npm run build
       - run: VITE_B04_SESSION_API=1 npm run build -- --outDir "$RUNNER_TEMP/session-dist"
       - run: VITE_B04_SESSION_API=1 VITE_B11_DEMO=1 npm run build -- --outDir "$RUNNER_TEMP/demo-dist"
+      - run: npm run build:standard -- --outDir "$RUNNER_TEMP/standard-dist"
       - run: node --test tests/*.test.mjs
       - run: npm ci --ignore-scripts --no-audit
         working-directory: contract-source
@@ -48,4 +49,4 @@ jobs:
       - run: |
           node scripts/generate-futures-validators.mjs futures-contract-source
           git diff --exit-code -- client/src/api/futures-validated.generated.js client/src/api/futures-validated.generated.d.ts
-      - run: python3 scripts/scan-secrets.py dist "$RUNNER_TEMP/session-dist" "$RUNNER_TEMP/demo-dist"
+      - run: python3 scripts/scan-secrets.py dist "$RUNNER_TEMP/session-dist" "$RUNNER_TEMP/demo-dist" "$RUNNER_TEMP/standard-dist"

@@ -74,7 +74,7 @@ export class Workspace {
         return result.data;
     }
     private async local(path:string,method:"GET"|"POST",headers:Record<string,string>,body?:unknown):Promise<Result>{
-        if(!demoEnabled) throw Error("Synthetic demo unavailable.");
+        if(!(demoEnabled||standardEnabled)) throw Error("Synthetic demo unavailable.");
         const transport=this.transport;
         const response=await transport(new Request(this.baseUrl+path,{method,headers,
             credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:this.controller.signal,

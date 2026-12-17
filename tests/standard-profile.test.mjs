@@ -21,3 +21,25 @@ test('permission discovery avoids forbidden background research and bot requests
  assert.equal(workspaceAccess(['picks.read','audit.read']).picks,true);
  assert.deepEqual(workspaceAccess(),{research:false,bots:false,picks:false});
 });
+
+import {execFileSync} from 'node:child_process';
+test('native Node resolves demo gate and its profile dependency without a loader',()=>{
+ const url=new URL('../client/src/session/demo-gate.ts',import.meta.url).href;
+ const script=`import assert from 'node:assert/strict'; const gate=await import(${JSON.stringify(url)}); for(const key of ['demoEnabled','stagingEnabled','standardEnabled','standardRequested']) assert.equal(gate[key],false);`;
+ execFileSync(process.execPath,['--input-type=module','--eval',script],{stdio:'pipe'});
+});
+
+// Native loader hook changes only build-profile constants; real Workspace/session code runs unchanged.
+test('standard scoped synthetic transport is allowed without enabling fixture authentication',()=>{
+ for(const enabled of [false,true]){
+  const gate=new URL('../client/src/session/demo-gate.ts',import.meta.url).href;
+  const workspace=new URL('../client/src/session/workspace.ts',import.meta.url).href;
+  const script=`import assert from 'node:assert/strict'; import {registerHooks} from 'node:module';
+  registerHooks({load(url,ctx,next){if(url===${JSON.stringify(gate)})return {format:'module',shortCircuit:true,source:'export const demoEnabled=false,stagingEnabled=false,standardEnabled=${enabled};'};return next(url,ctx);}});
+  const {Workspace}=await import(${JSON.stringify(workspace)}); let calls=0;
+  const w=new Workspace('https://workspace.invalid',async req=>{calls++;assert.equal(req.credentials,'same-origin');assert.equal(req.redirect,'error');assert.equal(req.cache,'no-store');assert.equal(req.signal.aborted,false);assert.equal(new URL(req.url).pathname,'/api/v1/demo/profile');return Response.json({});});
+  try {${enabled?"await w.local('/demo/profile','GET',{}); assert.equal(calls,1);":"await assert.rejects(w.local('/demo/profile','GET',{})); assert.equal(calls,0);"}
+  await assert.rejects(w.signInFixture('first')); assert.equal(calls,${enabled?1:0}); }finally{w.dispose();}`;
+  execFileSync(process.execPath,['--input-type=module','--eval',script],{stdio:'pipe'});
+ }
+});
