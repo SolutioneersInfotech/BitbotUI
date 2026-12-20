@@ -1,3 +1,3 @@
-# TradeAstra local frontend
+# Local TradeAstra runtime
 
-See [standard Windows HTTPS startup, prerequisites and qualification limits](STANDARD-WINDOWS.md). The standard profile is separate from reviewer and legacy entry points; do not substitute fixture sign-in for normal OIDC.
+`npm run dev` starts the standard HTTPS frontend. Use [Windows setup and verified backend dependencies](STANDARD-WINDOWS.md), `npm run tls:setup` for trusted external certificates, and `npm run dev:legacy` only for the explicit preserved legacy workspace.

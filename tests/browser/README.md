@@ -20,3 +20,9 @@ TA_STANDARD_DIST=/dev/shm/astra-standard-build python3 tests/browser/https-denia
 ```
 
 This starts/stops a local temporary static HTTP server and proves the normal build denies HTTP before private API access. No PostgreSQL or broker connection is involved. Existing chart/mode/workspace unit suites cover cached-response generation barriers; they are not a production load or issuer conformance benchmark.
+
+## B15-A4 new-user acceptance
+
+`standard-onboarding.py` uses the same fresh disposable PostgreSQL provisioning prefix and backend PR24 at `d0f534e`. The test runtime enables policy only for a synthetic issuer, provisions restricted enrollment roles, performs actual database-backed first-login onboarding (no TA_BINDINGS), starts the real continuous PAPER worker and checks standard routes, fills, lifecycle, restart and foreign-tenant denial. Real issuer token transports remain mocked; financial responses are never mocked. This test requires the feature backend, not testing3311733. Run after builds to avoid unnecessary CPU contention; cold development-module assertions are bounded at20 seconds.
+
+The Windows workflow independently runs actual `npm run dev`, mkcert idempotency, OS-trusted HTTPS, private-key HTTP denial and API/WS proxy transport on windows-latest. Its CA is freshly generated and pre-trusted only in that ephemeral runner to avoid GUI trust prompts. It is not a claim of real OIDC, PostgreSQL or private financial WebSocket execution on Windows.

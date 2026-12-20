@@ -1,35 +1,30 @@
-# Standard TradeAstra frontend — Windows local HTTPS
+# Standard TradeAstra development on Windows
 
-This frontend has a separate standard profile. It does not use fixture sign-in or the reviewer launcher. Reviewer/legacy scripts and their routes remain unchanged.
+`npm run dev` and `npm run dev:standard` now run the normal **HTTPS** workspace at **https://127.0.0.1:3443**. `npm run dev:legacy` explicitly selects the preserved legacy workspace at port 5173. There is no automatic legacy/HTTP fallback. Use Node 24 and the lockfile.
 
-## Dependencies and actual verification baseline
-
-Predator testing `193c319cb5de25f156037683c982b7186fcded3d` now contains both reviewed backend prerequisites: built-in B15-A2a OIDC and the independent HTTPS public-origin/listen-port configuration. Use that exact merged baseline for the acceptance below; no local composition or owner-written issuer adapter is needed.
-
-The browser test uses the exact merged backend baseline above. It preserves Host/Origin/CSRF/cookie checks. Never work around the old same-port restriction by rewriting Host/Origin, injecting fixture cookies or disabling authorization. Financial WebSocket producers are not currently enabled by the standard backend; routing exists but this does not create a qualified feed/subscription capability.
-
-## Prerequisites
-
-- Node 24, locked dependencies in both repositories; PostgreSQL 16 with existing migrations through 023 and restricted PAPER/BACKTEST roles. Preserve existing volumes. Follow Predator `docs/runtime/LOCAL.md`; no frontend command provisions/migrates existing data.
-- An owner-registered Solutioneers OIDC client with exact callback `https://127.0.0.1:3443/api/v1/auth/callback`, S256 PKCE and supported client auth, verified issuer/sub bindings, approved non-fixture accounts and grants. Do not infer identity from email. Follow explicit backend dry-run/apply provisioning instructions; no fixture identities, default balances or live broker credentials.
-- A trusted local development certificate for 127.0.0.1. Use an approved mkcert installation. The commands below modify only a new certificate directory; the operator must protect the local CA and key. No actual keys/certificates are shipped in Git.
-
-## Certificate setup (owner-operated PowerShell)
+## Frontend: first run and repeatable startup
 
 ```powershell
-mkcert -install
-$tlsDir = Join-Path $env:LOCALAPPDATA 'TradeAstra\tls'
-New-Item -ItemType Directory -Force $tlsDir | Out-Null
-$identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-icacls $tlsDir /inheritance:r /grant:r "${identity}:(OI)(CI)F"
-mkcert -key-file "$tlsDir\localhost.key" -cert-file "$tlsDir\localhost.pem" localhost 127.0.0.1 ::1
+npm ci --ignore-scripts --no-audit
+winget install --exact --id FiloSottile.mkcert
+# Reopen the terminal after installing mkcert so PATH is refreshed.
+npm run tls:setup
+npm run dev
 ```
 
-Keys/certificates must be outside both checkouts. Vite refuses TLS files inside its checkout and denies serving private certificate/key file extensions. Never use `NODE_TLS_REJECT_UNAUTHORIZED=0`, global browser certificate bypasses or production certificates for local development. The automated synthetic browser test pins only its generated test certificate and does not install/qualify Windows trust.
+Approve the mkcert Windows trust prompt **for your own generated development CA** if shown. Corporate restrictions may require your administrator. Do not bypass certificate verification or import someone else's CA private key. Subsequent startup reuses the valid pair. `tls:setup` can be repeated to repair OS trust without rotating a valid key. Managed key/certificate location: `%LOCALAPPDATA%\TradeAstra\tls\127.0.0.1-key.pem` and `127.0.0.1.pem`, outside the repository. The CA remains in mkcert's OS-local root (or an explicitly configured external `CAROOT`). Never commit/share the key or `rootCA-key.pem`.
 
-## API terminal (Predator merged testing baseline)
+The launcher checks validity, IP SAN, public/private-key match and expiry, restricts managed Windows ACLs (including on reuse), and refuses checkout-local TLS/CA locations. Missing mkcert yields installation instructions, not a cryptic TLS error or insecure fallback. Existing operator-managed pairs remain supported by setting **both** `TA_DEV_TLS_KEY_FILE` and `TA_DEV_TLS_CERT_FILE` to absolute external paths. Owner-managed key permissions and trust are the owner's responsibility. Unset both to use automatic managed setup.
 
-Load the protected owner-created environment from backend LOCAL.md; never place private configuration in Git or chat:
+Only public development configuration belongs in frontend `.env.standard.local`: optionally `TA_API_TARGET=http://127.0.0.1:3000`, `TA_DEV_PORT=3443`, and `VITE_OIDC_ISSUER=https://auth.solutioneers.in`. Do not put OIDC secrets, service database passwords, broker credentials or user bindings in frontend files or `VITE_*` values. An explicitly different OIDC issuer has no guessed recovery URL.
+
+The launcher probes Predator health and prints the precise public-origin settings if Host is rejected. If the API is down, the frontend still starts and shows unavailable/retry states; it does not fabricate a session or financial values. Port 3443 is strict: stop your own duplicate frontend rather than silently opening another port.
+
+## Predator API and worker
+
+Backend **testing `3311733` does not include database onboarding**. New-user acceptance was verified against unmerged PR24 at `d0f534eb627989f5c60def7c570c80743fa2211d`. Review/merge that prerequisite and apply its forward migration024 through authorized administration before relying on self-service onboarding. See Predator `docs/runtime/ONBOARDING.md` for restricted role provisioning, exact-issuer admission policy, quotas/expiry and optional preservation-only import. Do not silently merge or run disposable setup scripts against an existing database.
+
+API terminal (operator has prepared protected environment outside Git):
 
 ```powershell
 . "$env:USERPROFILE\.tradeastra\normal-env.ps1"
@@ -37,54 +32,54 @@ $env:TA_RUNTIME = 'postgres'
 $env:PORT = '3000'
 $env:TA_ORIGIN = 'https://127.0.0.1:3443'
 $env:TA_LOCAL_HTTPS_PROXY = '1'
-$env:TA_OIDC_ISSUER = 'https://auth.solutioneers.in'
-Remove-Item Env:TA_ISSUER_MODULE -ErrorAction SilentlyContinue
-$env:TA_BINDINGS = Get-Content "$env:USERPROFILE\.tradeastra\normal-bindings.json" -Raw
-# TA_OIDC_CLIENT_ID / optional confidential secret and restricted DB secrets come from protected environment.
+$env:TA_IDENTITY_STORE = 'database'
+# Requires reviewed onboarding backend, migration024, restricted enrollment
+# role secrets and explicitly enabled policy. Existing manual mode remains supported.
+# Remove TA_BINDINGS only for new installation or after verified existing-binding adoption.
 npm ci --ignore-scripts --no-audit
 npm run build
 npm start
 ```
 
-The backend binds HTTP only on 127.0.0.1:3000, accepts the canonical HTTPS frontend Host/Origin, and rejects direct wrong-Host requests and forwarded-header spoofing. It never binds publicly through this opt-in. If startup rejects the separate origin, the backend prerequisite is missing: do not disable checks.
+The protected environment must contain the owner-registered `TA_OIDC_CLIENT_ID`, optional server-only confidential client secret, PostgreSQL host/port, existing restricted identity/financial service secrets and API-only onboarding secrets. Register exact callback **https://127.0.0.1:3443/api/v1/auth/callback**. No owner-written issuer adapter or per-new-user `TA_BINDINGS` edit is needed with approved database onboarding. Login and account provisioning remain server-authoritative. Manual bindings remain compatible until safely adopted; no existing accounts are rewritten by the frontend.
 
-## Worker terminal (Predator)
-
-Load the same protected environment, TA_BINDINGS, PORT, TA_ORIGIN and TA_LOCAL_HTTPS_PROXY, then:
+Separate worker terminal:
 
 ```powershell
+. "$env:USERPROFILE\.tradeastra\normal-env.ps1"
+$env:TA_IDENTITY_STORE = 'database'
+Remove-Item Env:B15_PAPER_ONBOARDING_PASSWORD, Env:B15_BACKTEST_ONBOARDING_PASSWORD -ErrorAction SilentlyContinue
 npm run start:worker
-# Development alternative: npm run dev:worker
 ```
 
-Worker state is durable; explicit lifecycle commands are still required. Pausing/stopping does not guarantee flattening. This frontend neither enables LIVE nor autonomous Delta execution.
+Workers require existing identity/read/financial service credentials, not enrollment credentials. API startup does not start a worker or create real funds. Bots are created stopped and start/pause/resume/stop are explicit authenticated actions. Stop does not flatten an obligation. PAPER/BACKTEST wallets remain isolated; LIVE and autonomous Delta are disabled.
 
-## Frontend terminal (BitbotUI)
+## Authentication and recovery
 
-```powershell
-$tlsDir = Join-Path $env:LOCALAPPDATA 'TradeAstra\tls'
-$env:TA_DEV_TLS_KEY_FILE = "$tlsDir\localhost.key"
-$env:TA_DEV_TLS_CERT_FILE = "$tlsDir\localhost.pem"
-$env:TA_API_TARGET = 'http://127.0.0.1:3000'
-$env:TA_DEV_PORT = '3443'
-npm ci --ignore-scripts --no-audit
-npm run dev:standard
-```
+Sign in navigates to same-origin `/api/v1/auth/login`; Predator owns authorization code, PKCE, nonce/state, JWKS validation, callback and opaque Secure/HttpOnly session cookie. Browser JavaScript never receives/stores issuer tokens or passwords. Password recovery navigates to the verified Auth Service `/portal/forgot-password`; its hosted CSRF/email/reset/revocation logic remains service-owned. The frontend sends no reset email itself. Return to TradeAstra and begin a fresh login after recovery.
 
-Open **https://127.0.0.1:3443**. No reviewer launcher is involved. The mode sets session/normal flags and disables reviewer/demo flags; do not put secrets in any `VITE_*` variable. API `/api` and WS `/ws` proxy to a separate loopback target, with no Host/Origin/cookie rewriting and no forwarded headers. Only the server-side proxy config reads key paths. Standard mode refuses to serve without TLS files and refuses remote/privileged/same-port upstream destinations. A standard static build served over HTTP is explicitly blocked before private API access.
+Auth Service main `b711bc6e9b13e7dbdca70e0aed7d3d173638154f` contains that portal contract, and the live public GET was verified. Real registered-client login and recovery email delivery are owner acceptance prerequisites; public metadata or mock-issuer tests do not qualify them.
 
-`npm run build:standard` produces the same normal profile without requiring private TLS files during build. Static hosting/reverse proxy for deployment is a separate reviewed operation; `vite preview` HTTP is not a secure deployment. Legacy `npm run dev`/build and reviewer flags remain available independently.
+## Routes and permissions
 
-## Session, scope and capability behavior
+- Command Center/Portfolio/Risk/Profit/Flight Recorder reuse authoritative scoped PAPER bot projections for bot-management/audit users. No legacy MongoDB/account calls or fabricated aggregate P&L.
+- Automation uses `/api/v1/continuous?profile=broker-selection-v1`, with server-driven broker/account/instrument/strategy/frame/scenario/capital restrictions. Full research users can select the preserved Futures/CR-01 workspace. Bot-only users do not probe research APIs.
+- Markets/Strategies use the same authorized continuous catalogue. Detailed research/parameter/venue capabilities absent from that contract remain unavailable; no invented controls.
+- Expert Picks/chart handoff requires `picks.read` and `audit.read`. Lack of grant is shown before any private request; frontend does not grant it.
+- Technical Analysis can open authorized Expert Picks HLC frames with Classic/Astra. **General OHLC/indicator data has no qualified standard API contract yet.** It is explicitly unavailable, without legacy cross-origin requests or invented open/volume/indicators. All original Classic candlesticks/header indicators/timeframes remain unchanged in explicit legacy mode.
+- Credential-backed `/integrations` is not mounted by normal Predator. Authorized virtual broker/account selection is in Automation. Financial WebSocket tickets/producers remain backend-unavailable; same-origin `/ws` proxying is transport support only.
 
-Sign in navigates to same-origin `/api/v1/auth/login`, then the registered issuer. The callback is handled by the backend OIDC verifier and returns to `/`; the frontend restores its session using an opaque Secure/HttpOnly cookie. No ID/access/refresh token is stored in browser storage. Logout uses the existing CSRF-protected local session revoke operation; upstream SSO/provider logout propagation remains unqualified.
+## Troubleshooting
 
-The account directory queries authenticated tenant and PAPER/BACKTEST accounts. Directory selection is not a promise to change the backend's configured financial anchors. Futures/Bots use their existing scoped catalogue and authorized broker/account selection. No browser tenant/account or financial fact bypasses server admission. Normal views reuse the existing terminal, Alpha Lab, automation, Expert Picks and authorized HLC Classic/Astra views. Full legacy technical-analysis code/indicators remain unchanged; no missing OHLC or indicator data is invented for normal mode.
+| Symptom | Action |
+|---|---|
+| mkcert missing | Install the official tool, reopen terminal, run `npm run tls:setup` |
+| Trust warning | Approve only your CA; rerun setup or consult OS policy administrator; never disable verification |
+| TLS pair rejected | Unset both stale TLS path variables to use managed setup, or supply a valid trusted external pair |
+| API down / proxy503 | Start normal Predator API at loopback3000; check sanitized backend startup diagnostics |
+| Host/origin403 | Set exact HTTPS `TA_ORIGIN` plus opt-in flag; preserve Host/Origin/cookies; no forwarded-header rewriting |
+| New user denied | Verify reviewed onboarding backend/migration/policy/role credentials and registered issuer/client; never seed fixture identity |
+| Empty stopped bot | Start explicitly; ensure separate worker is healthy. Missing valuation is unavailable, not zero |
+| Analysis/research/Picks unavailable | Check actual endpoint/grant qualification above; do not enable quarantined legacy routes |
 
-Unsupported permissions are not probed with forbidden background requests. Existing generation barriers cancel old work and evict private caches on session/tenant/account changes. Expired/unauthorized sessions return to sign-in; service outages have retry/error states; stale bot discovery retains existing action restrictions. Unqualified integrations, real-data feeds, active financial WS streams and LIVE remain unavailable. Do not interpret polling as a live WebSocket feed.
-
-## Verification versus activation
-
-The automated browser run uses mock OIDC transport with real RSA token verification and **actual disposable PostgreSQL financial APIs**, not fake financial responses or fixture sign-in. It covers local HTTPS/cookies, non-fixture tenant/account discovery, backtest completion, PAPER enrollment, API restart, local logout, tenant isolation/foreign-wallet denial, actual test-session expiration, authorized pick chart renderers and session outage handling. See `tests/browser/README.md` for reproduction and evidence for exact backend baseline.
-
-Real Solutioneers browser acceptance, registered-client settings, Windows mkcert/operator trust and issuer-side logout are pending owner qualification. Backend prerequisites are merged; this does not qualify a real registered client or trust setup. No public deployment, paid infrastructure or production traffic is authorized by this guide.
+Use `npm run build:standard` for normal assets. Historical build/lab/production scripts remain compatible; do not deploy them as an implicitly authenticated normal runtime. No public deployment is part of this change.
