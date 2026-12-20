@@ -43,3 +43,12 @@ test('standard scoped synthetic transport is allowed without enabling fixture au
   execFileSync(process.execPath,['--input-type=module','--eval',script],{stdio:'pipe'});
  }
 });
+
+import {profileDefines} from '../scripts/standard-server.mjs';
+test('explicit standard and legacy modes override inherited session and fixture flags',()=>{
+ assert.equal(profileDefines('standard')['import.meta.env.VITE_B04_SESSION_API'],'"1"');
+ assert.equal(profileDefines('legacy')['import.meta.env.VITE_B04_SESSION_API'],'"0"');
+ assert.equal(profileDefines('legacy')['import.meta.env.VITE_B15_STANDARD'],'"0"');
+ for(const mode of ['standard','legacy'])for(const k of ['VITE_B11_DEMO','VITE_B14_STAGING'])assert.equal(profileDefines(mode)['import.meta.env.'+k],'"0"');
+ assert.deepEqual(profileDefines('lab'),{});
+});
