@@ -8,7 +8,7 @@ Auth Service main was inspected at `b711bc6e9b13e7dbdca70e0aed7d3d173638154f`. `
 
 ## Implemented startup and security
 
-- `npm run dev` and `dev:standard` run the standard HTTPS launcher at `https://127.0.0.1:3443`. Legacy startup is explicit `dev:legacy`; no automatic HTTP/legacy fallback. Historical build variants remain preserved; normal assets use `build:standard`.
+- `npm run dev` and `dev:standard` run the standard HTTPS launcher at `https://127.0.0.1:3443`. Legacy startup is explicit `dev:legacy`; standard/legacy mode defines override inherited session/demo flags; no automatic HTTP/legacy fallback. Historical build variants remain preserved; normal assets use `build:standard`.
 - `scripts/local-tls.mjs` provides repeatable mkcert setup and default managed paths outside Git under LOCALAPPDATA. Valid pairs are reused, IP SAN/expiry/key match are checked, restrictive permissions apply on reuse, broad Windows groups are removed from managed dir/key, and checkout-local TLS/CA paths are rejected. Missing mkcert gives installation instructions. Operator-supplied pairs remain supported without overwriting their files. No application TLS verification bypass is added.
 - `scripts/dev-standard.mjs` probes normal API health with the expected public Host, then starts Vite with strict port and same-origin API/WS proxy. Wrong origin/listener config produces actionable diagnostics. Backend outage permits a frontend error/retry UI, not invented data or fixture fallback. Host/Origin/cookies/CSRF remain intact, with no forwarded-header injection.
 - Recovery is navigation to the verified hosted portal only, no frontend password/token/email handling. Built-in OIDC begin/callback/restoration/logout remain server-owned. Unknown custom issuer recovery URLs are not invented.
@@ -32,7 +32,7 @@ Standard route composition imports existing scoped components; it does not mount
 
 ## Executed checks
 
-- Full native `node --test tests/*.test.mjs`: **39 passed, zero failed/skipped**; `npx tsc --noEmit` passed.
+- Full native `node --test tests/*.test.mjs`: **40 passed, zero failed/skipped**; `npx tsc --noEmit` passed.
 - Final default, lab, production and standard build commands passed using distinct temporary output directories. Historical bundle-size/Browserslist warnings remain; no capacity result is claimed. Generated bundles are not committed.
 - Both canonical/futures producer generation checks and both runtime validator regeneration checks passed against Predator feature source; existing digests/pins unchanged. Secret-safe scans cover source and all four built outputs. HTTP-only standard-build denial check passed (no private API requests, no fixture fallback).
 - Existing-user Chromium journey against actual disposable PostgreSQL/standard API passed: mock-issuer PKCE/RSA login and secure cookies, gold backtest completion, preserved futures PAPER preview surface, separate continuous PAPER enrollment, API restart/session restoration, Expert Picks publication and both Classic/Astra HLC renderers, different-tenant denial, test-session expiry/relogin and backend-outage isolation.
