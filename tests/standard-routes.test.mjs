@@ -6,6 +6,8 @@ test('bot-only onboarding can use standard financial pages without research gran
  assert.equal(standardRoute('/alpha-lab',p),'research-denied');assert.equal(standardRoute('/expert-picks',p),'picks-denied');
  assert.equal(standardRoute('/analysis',p),'analysis');assert.equal(standardRoute('/analysis',p,true),'picks-denied');assert.equal(standardRoute('/old-private-route',p),'unavailable');
  assert.equal(standardRoute('/Automation-page',[]),'unavailable');
+ assert.equal(standardRoute('/Automation-page',['research.read']),'unavailable');
+ assert.equal(standardRoute('/alpha-lab',['research.read']),'research-denied');
  assert.equal(standardRoute('/analysis',['picks.read','audit.read'],true),'pick-chart');
 });
 test('password recovery uses verified hosted portal with no browser credentials or invented provider paths',()=>{

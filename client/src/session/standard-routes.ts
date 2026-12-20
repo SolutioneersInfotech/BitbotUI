@@ -3,9 +3,10 @@ export function standardRoute(route:string,permissions:readonly string[],pick=fa
  const a=workspaceAccess(permissions);
  if(route==='/analysis')return pick?(a.picks?'pick-chart':'picks-denied'):'analysis';
  if(route==='/expert-picks')return a.picks?'picks':'picks-denied';
+ if(route==='/Automation-page'&&!permissions.includes('bot.manage'))return 'unavailable';
  if(['/','/portfolio','/risk','/profit','/flight-recorder','/Automation-page'].includes(route))return a.bots?'bots':a.research?'research':'unavailable';
  if(['/markets','/strategies'].includes(route))return a.bots?'catalogue':a.research?'research':'unavailable';
- if(route==='/alpha-lab')return a.research?'research':'research-denied';
+ if(route==='/alpha-lab')return a.research&&permissions.includes('research.run')?'research':'research-denied';
  if(route==='/integrations')return 'integrations';
  return 'unavailable';
 }

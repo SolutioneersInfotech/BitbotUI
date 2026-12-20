@@ -27,6 +27,9 @@ try {
   try { $r = Invoke-WebRequest 'https://127.0.0.1:3443/' -UseBasicParsing -TimeoutSec 2; if ($r.StatusCode -eq 200) { $ready = $true; break } } catch { Start-Sleep -Milliseconds 500 }
  }
  if (!$ready) { Get-Content "$env:RUNNER_TEMP\standard.log", "$env:RUNNER_TEMP\standard-error.log"; throw 'Trusted HTTPS startup failed' }
+ $denied = $false
+ try { Invoke-WebRequest ('https://127.0.0.1:3443/@fs/'+$key.Replace('\','/')) -UseBasicParsing -TimeoutSec 5 | Out-Null } catch { if ([int]$_.Exception.Response.StatusCode -eq 403) { $denied = $true } else { throw } }
+ if (!$denied) { throw 'Private TLS key path must not be served by Vite' }
  $p = Invoke-RestMethod 'https://127.0.0.1:3443/api/transport-probe' -Headers @{Origin='https://127.0.0.1:3443'; 'X-CSRF-Token'='synthetic-proof'} -TimeoutSec 5
  if ($p.host -ne '127.0.0.1:3443' -or $p.origin -ne 'https://127.0.0.1:3443' -or $p.forwarded -or !$p.csrf) { throw 'Proxy header isolation failed' }
  $ws = New-Object System.Net.WebSockets.ClientWebSocket

@@ -119,7 +119,7 @@ function Dashboard({board,refresh,stale,title="Paper bots",manage=true}:{board:B
         if(command.action==="create")setAdding(false);
     });
     return <>
-        <Header title={title} description="Automation Studio · Simulated executions only. No live market performance.">
+        <Header title={title} description="Scoped PAPER wallets · Simulated executions only. No live market performance.">
             <div className="futures-actions">
                 <button className="terminal-button" aria-label="Refresh bots" onClick={refresh}><RefreshCw size={15}/></button>
                 {manage&&<Button primary onClick={()=>setAdding(!adding)}>{adding?"Close setup":<><Plus size={15}/>New bot</>}</Button>}

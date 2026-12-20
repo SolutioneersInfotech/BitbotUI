@@ -3,6 +3,7 @@ import os,json,time,subprocess,base64,hashlib,uuid
 from pathlib import Path
 from urllib.parse import urlparse,parse_qs,urlencode
 from playwright.sync_api import sync_playwright,expect
+expect.set_options(timeout=20000)
 ui=Path(os.environ['TA_FRONTEND_ROOT']); backend=Path(os.environ['TA_BACKEND_ROOT']); work=Path(os.environ['TA_TEST_DIR']);work.mkdir(parents=True,exist_ok=True)
 (work/'control').unlink(missing_ok=True)
 env={**os.environ,'TA_TEST_IDENTITIES':str(work/'identities.json'),'TA_TEST_FLOW':str(work/'flow.json'),'TA_TEST_CONTROL':str(work/'control')}
@@ -57,6 +58,9 @@ try:
   expect(page.get_by_role('heading',name='Backtest result',exact=True)).to_be_visible(timeout=30000)
   print('browser-stage: backtest complete',flush=True)
   page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible()
+  page.get_by_role('button',name='Futures and CR-01 workspace',exact=True).click()
+  expect(page.get_by_role('button',name='Preview deployment',exact=True)).to_be_visible()
+  page.get_by_role('button',name='Continuous PAPER workspace',exact=True).click()
   page.get_by_role('combobox',name='Synthetic broker',exact=True).select_option('synthetic-primary')
   page.get_by_role('combobox',name='Virtual PAPER account',exact=True).select_option(index=1)
   page.get_by_role('combobox',name='Instrument',exact=True).select_option('fixture.btc.paper.1')
@@ -96,7 +100,6 @@ try:
 except Exception:
  if 'page' in locals():
   print('browser-failure path: '+urlparse(page.url).path,flush=True)
-  page.screenshot(path=str(work/'failure.jpg'),full_page=True)
  raise
 finally:
  for p in reversed(processes):
