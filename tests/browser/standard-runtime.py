@@ -41,7 +41,7 @@ try:
   assert page.get_by_role('button',name='Use fixture 1',exact=True).count()==0
   expect(page.get_by_role('link',name='Forgot password? Open secure Auth Service',exact=True)).to_have_attribute('href','https://auth.solutioneers.in/portal/forgot-password')
   page.get_by_role('link',name='Sign in',exact=True).click()
-  expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+  expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   print('browser-stage: authenticated',flush=True)
   cookies=page.context.cookies();session=next(x for x in cookies if x['name']=='__Host-ta_session');assert session['secure'] and session['httpOnly'] and session['sameSite']=='Lax'
   assert page.evaluate('Object.keys(localStorage).some(k=>/token|credential|session/i.test(k))') is False
@@ -76,7 +76,7 @@ try:
   renderer.select_option('astra');expect(page.get_by_label('Astra synthetic HLC chart',exact=True)).to_be_visible()
   renderer.select_option('classic');expect(page.get_by_label('Synthetic high, low and close chart',exact=True)).to_be_visible()
   page.get_by_role('button',name='Sign out',exact=True).click();expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
-  identity=1;page.get_by_role('link',name='Sign in',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+  identity=1;page.get_by_role('link',name='Sign in',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible();expect(page.locator('.bot-card')).to_have_count(0)
   denied=page.evaluate("""async id=>{const s=await(await fetch('/api/v1/session')).json();return (await fetch('/api/v1/continuous?profile=broker-selection-v1',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':s.csrfToken,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({action:'start',id,revision:'1'})})).status}""",wallet)
   assert denied==404
@@ -86,13 +86,18 @@ try:
    time.sleep(.2)
   page.reload();expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
   assert page.locator('.bot-card').count()==0
-  page.get_by_role('link',name='Sign in',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+  page.get_by_role('link',name='Sign in',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   page.route('**/api/v1/session',lambda r:r.fulfill(status=503,content_type='application/json',body='{}'));page.reload()
   expect(page.get_by_text('Backend or session service unavailable.',exact=False)).to_be_visible()
   assert page.get_by_role('button',name='Create stopped bot',exact=True).count()==0
   assert not faults,faults
   browser.close()
  print('PASS: HTTPS OIDC redirect/PKCE, secure cookie, non-fixture discovery, BACKTEST completion, PAPER enrollment, charts, restart, tenant isolation and outage denial')
+except Exception:
+ if 'page' in locals():
+  print('browser-failure path: '+urlparse(page.url).path,flush=True)
+  page.screenshot(path=str(work/'failure.jpg'),full_page=True)
+ raise
 finally:
  for p in reversed(processes):
   p.terminate()

@@ -4,6 +4,13 @@ $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'tradeastra-test-local'
 $env:TA_DEV_PORT = '3443'
 $env:TA_API_TARGET = 'http://127.0.0.1:3000'
 Remove-Item Env:TA_DEV_TLS_KEY_FILE, Env:TA_DEV_TLS_CERT_FILE -ErrorAction SilentlyContinue
+# Bootstrap only this ephemeral runner's CA into LocalMachine Root to avoid the
+# interactive CurrentUser trust prompt. Normal developer setup uses mkcert -install.
+if (!(Test-Path (Join-Path $env:CAROOT 'rootCA.pem'))) {
+ & $env:TA_MKCERT_BIN -key-file "$env:RUNNER_TEMP\bootstrap-key.pem" -cert-file "$env:RUNNER_TEMP\bootstrap.pem" 127.0.0.1
+ if ($LASTEXITCODE -ne 0) { throw 'mkcert CA bootstrap failed' }
+ Import-Certificate -FilePath (Join-Path $env:CAROOT 'rootCA.pem') -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+}
 npm run tls:setup
 if ($LASTEXITCODE -ne 0) { throw 'TLS setup failed' }
 $key = Join-Path $env:LOCALAPPDATA 'TradeAstra\tls\127.0.0.1-key.pem'
@@ -24,7 +31,7 @@ try {
  if ($p.host -ne '127.0.0.1:3443' -or $p.origin -ne 'https://127.0.0.1:3443' -or $p.forwarded -or !$p.csrf) { throw 'Proxy header isolation failed' }
  $ws = New-Object System.Net.WebSockets.ClientWebSocket
  try {
-  $cts = New-Object System.Threading.CancellationTokenSource(5000)
+  $cts = [System.Threading.CancellationTokenSource]::new(5000)
   $ws.ConnectAsync([Uri]'wss://127.0.0.1:3443/ws/transport-probe', $cts.Token).GetAwaiter().GetResult()
   $buffer = New-Object byte[] 32
   $received = $ws.ReceiveAsync([ArraySegment[byte]]::new($buffer),$cts.Token).GetAwaiter().GetResult()

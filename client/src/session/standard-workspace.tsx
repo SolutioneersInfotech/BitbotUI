@@ -25,13 +25,15 @@ function Analysis(){return <section className="terminal-page"><h1>Technical Anal
  <p>Classic candlestick charts, header indicators and timeframe controls remain preserved in explicit legacy mode; they require a qualified standard feed before activation here.</p></section>;}
 export default function StandardWorkspace(){
  const [route]=useLocation(),{workspace}=useSessionFoundation();const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
+ const [researchView,setResearchView]=useState(false);
  const surface=standardRoute(route,state.session?.permissions??[],new URLSearchParams(location.search).has('pickId'));
- return <Suspense fallback={<DataState state="loading">Loading authorized workspace…</DataState>}>
- {surface==='bots'?<div className="terminal-page"><Bots title={titles[route]} manage={route==='/Automation-page'}/></div>:
+ const choice=['bots','catalogue'].includes(surface)&&state.session?.permissions.includes('research.read');
+ return <>{choice&&<div className="terminal-page flex gap-2" aria-label="Workspace profile"><button className="terminal-button" aria-pressed={!researchView} onClick={()=>setResearchView(false)}>Continuous PAPER workspace</button><button className="terminal-button" aria-pressed={researchView} onClick={()=>setResearchView(true)}>Futures and CR-01 workspace</button></div>}<Suspense fallback={<DataState state="loading">Loading authorized workspace…</DataState>}>
+ {choice&&researchView?<Research/>:surface==='bots'?<div className="terminal-page"><Bots title={titles[route]} manage={route==='/Automation-page'}/></div>:
  surface==='catalogue'?<Catalogue route={route}/>:
  surface==='research'?<Research/>:surface==='picks'?<Picks/>:surface==='pick-chart'?<PickChart/>:
  surface==='analysis'?<Analysis/>:
  <section className="terminal-page"><h1>{surface==='integrations'?'Integrations':surface==='picks-denied'?'Expert Picks':'Workspace capability'}</h1><DataState state="unavailable">
  {surface==='picks-denied'?'This account has no Expert Picks grant. No private feed was requested.':surface==='research-denied'?'Historical research requires an approved research grant. PAPER automation is available separately.':surface==='integrations'?'Authorized synthetic broker/account selection is available in Automation. Credential-backed broker connection is not mounted in the standard runtime.':'This route has no implemented authorized service in the standard runtime.'}</DataState><Link className="terminal-button" href="/Automation-page">Open PAPER automation</Link></section>}
- </Suspense>;
+ </Suspense></>;
 }
