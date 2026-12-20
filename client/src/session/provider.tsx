@@ -1,3 +1,4 @@
+import {recoveryLink} from './standard-routes';
 import {createContext,lazy,Suspense,useContext,useEffect,useState,useSyncExternalStore} from "react";
 import {QueryClientProvider,useQuery} from "@tanstack/react-query";
 import {demoEnabled,stagingEnabled,standardEnabled,standardRequested} from "./demo-gate";
@@ -7,6 +8,7 @@ import {TerminalShell} from "@/components/terminal/shell";
 import {DataState} from "@/components/terminal/states";
 import {useLocation} from "wouter";
 
+const StandardWorkspace=lazy(()=>import("./standard-workspace"));
 const DemoWorkspace=lazy(()=>import("./demo/workspace").then(module=>({default:module.DemoWorkspace})));
 
 const Context=createContext<{workspace:Workspace;stream:RiskStream}|null>(null);
@@ -99,7 +101,7 @@ function ScopedWorkspace(){
     const capabilities=useQuery({queryKey:workspace.viewKey("verified-capabilities"),queryFn:()=>workspace.capabilities(),enabled:!!state.scope});
     const act=(call:Promise<unknown>)=>{setError("");void call.catch(()=>setError("Workspace operation unavailable."));};
     const [path] = useLocation();
-    return <TerminalShell profile="session" actions={ready && (
+    return <TerminalShell profile={standardEnabled?"standard":"session"} actions={ready && (
         <button className="terminal-button" type="button" onClick={()=>act(workspace.revoke())}>Sign out</button>
     )}>
         <div className="terminal-page space-y-5">
@@ -111,6 +113,7 @@ function ScopedWorkspace(){
                     {state.phase==="pending" ? "Checking session…" : state.phase==="unavailable"?"Backend or session service unavailable. Retry before signing in.":"Sign in to restore your authorized workspace."}
                 </DataState>
                 {state.phase!=="pending" && <a className="terminal-button" href="/api/v1/auth/login">Sign in</a>}
+                {standardEnabled&&recoveryLink(import.meta.env.VITE_OIDC_ISSUER)&&<a className="terminal-button" href={recoveryLink(import.meta.env.VITE_OIDC_ISSUER)} referrerPolicy="no-referrer" rel="noreferrer">Forgot password? Open secure Auth Service</a>}
                 {state.phase==="unavailable"&&<button className="terminal-button" onClick={()=>void workspace.refresh()}>Retry connection</button>}
             </section> : standardEnabled&&path!=="/"?<section className="terminal-panel"><a className="terminal-button" href="/">Manage authorized accounts</a></section>:<section className="terminal-panel space-y-4" aria-label="Account scope">
                 <label className="grid max-w-sm gap-2">Organization
@@ -138,6 +141,6 @@ function ScopedWorkspace(){
                 {(error||tenants.isError||accounts.isError) && <DataState state="error">{error||"Workspace data unavailable."}</DataState>}
             </section>}
         </div>
-        {standardEnabled&&ready&&<Suspense fallback={<DataState state="loading">Loading authenticated workspace…</DataState>}><DemoWorkspace key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
+        {standardEnabled&&ready&&<Suspense fallback={<DataState state="loading">Loading authenticated workspace…</DataState>}><StandardWorkspace key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
     </TerminalShell>;
 }

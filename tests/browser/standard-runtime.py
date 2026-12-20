@@ -39,6 +39,7 @@ try:
   assert page.request.get('http://127.0.0.1:35650/api/v1/session',headers={'Host':'127.0.0.1:3443','Origin':'https://malicious.invalid'}).status==403
   expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
   assert page.get_by_role('button',name='Use fixture 1',exact=True).count()==0
+  expect(page.get_by_role('link',name='Forgot password? Open secure Auth Service',exact=True)).to_have_attribute('href','https://auth.solutioneers.in/portal/forgot-password')
   page.get_by_role('link',name='Sign in',exact=True).click()
   expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
   print('browser-stage: authenticated',flush=True)
@@ -55,7 +56,7 @@ try:
   page.get_by_role('button',name='Run remaining events',exact=True).click()
   expect(page.get_by_role('heading',name='Backtest result',exact=True)).to_be_visible(timeout=30000)
   print('browser-stage: backtest complete',flush=True)
-  page.goto(origin+'/Automation-page');page.get_by_role('button',name='Paper bots',exact=True).click()
+  page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible()
   page.get_by_role('combobox',name='Synthetic broker',exact=True).select_option('synthetic-primary')
   page.get_by_role('combobox',name='Virtual PAPER account',exact=True).select_option(index=1)
   page.get_by_role('combobox',name='Instrument',exact=True).select_option('fixture.btc.paper.1')
@@ -66,7 +67,7 @@ try:
   for _ in range(100):
    if (work/'control').read_text()=='ready':break
    time.sleep(.2)
-  page.reload();page.get_by_role('button',name='Paper bots',exact=True).click();expect(page.locator('.bot-card')).to_have_count(1)
+  page.reload();expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible();expect(page.locator('.bot-card')).to_have_count(1)
   page.goto(origin+'/expert-picks');expect(page.get_by_role('heading',name='Expert Picks',exact=True)).to_be_visible();page.get_by_role('button',name='Run synthetic analysis',exact=True).click();expect(page.get_by_role('link',name='View chart',exact=True).first).to_be_visible();page.screenshot(path=str(work/'normal-desktop.jpg'),full_page=True)
   page.set_viewport_size({'width':390,'height':844});page.screenshot(path=str(work/'normal-mobile.jpg'),full_page=True)
   page.get_by_role('link',name='View chart',exact=True).first.click()
@@ -76,7 +77,7 @@ try:
   renderer.select_option('classic');expect(page.get_by_label('Synthetic high, low and close chart',exact=True)).to_be_visible()
   page.get_by_role('button',name='Sign out',exact=True).click();expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
   identity=1;page.get_by_role('link',name='Sign in',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
-  page.goto(origin+'/Automation-page');page.get_by_role('button',name='Paper bots',exact=True).click();expect(page.locator('.bot-card')).to_have_count(0)
+  page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible();expect(page.locator('.bot-card')).to_have_count(0)
   denied=page.evaluate("""async id=>{const s=await(await fetch('/api/v1/session')).json();return (await fetch('/api/v1/continuous?profile=broker-selection-v1',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':s.csrfToken,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({action:'start',id,revision:'1'})})).status}""",wallet)
   assert denied==404
   (work/'control').write_text('expire');time.sleep(.3)

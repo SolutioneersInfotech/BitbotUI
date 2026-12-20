@@ -4,15 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev-standard.mjs",
     "dev:lab": "vite --mode lab",
     "dev:prod": "vite --mode production",
     "build": "vite build",
     "build:lab": "vite build --mode lab",
     "build:prod": "vite build --mode production",
     "preview": "vite preview",
-    "dev:standard": "vite --mode standard",
-    "build:standard": "vite build --mode standard"
+    "dev:standard": "node scripts/dev-standard.mjs",
+    "build:standard": "vite build --mode standard",
+    "dev:legacy": "vite --mode legacy --host 127.0.0.1",
+    "tls:setup": "node scripts/local-tls.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

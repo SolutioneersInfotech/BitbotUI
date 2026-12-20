@@ -26,14 +26,14 @@ const items = [
 ];
 
 export function TerminalShell({ profile, analysisHref, actions, children }: {
-  profile: "legacy" | "session" | "demo";
+  profile: "legacy" | "session" | "demo" | "standard";
   analysisHref?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
   const [path] = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const routes=profile==="demo"?[
+  const routes=profile==="demo"||profile==="standard"?[
     items[0],{path:"/alpha-lab",name:"Alpha Lab",icon:Compass},
     {path:"/Automation-page",name:"Automation Studio",icon:Bot},
     {path:"/portfolio",name:"Portfolio Intelligence",icon:Wallet},

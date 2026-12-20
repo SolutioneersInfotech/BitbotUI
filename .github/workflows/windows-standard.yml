@@ -1,0 +1,26 @@
+name: Windows standard startup
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  trusted-local-runtime:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+      - run: npm ci --ignore-scripts --no-audit
+      - name: Install pinned mkcert in ephemeral runner
+        shell: pwsh
+        run: |
+          $p = Join-Path $env:RUNNER_TEMP 'mkcert.exe'
+          Invoke-WebRequest 'https://github.com/FiloSottile/mkcert/releases/download/v1.4.4/mkcert-v1.4.4-windows-amd64.exe' -OutFile $p
+          if ((Get-FileHash $p -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'd2660b50a9ed59eada480750561c96abc2ed4c9a38c6a24d93e30e0977631398') { throw 'mkcert artifact digest mismatch' }
+          "TA_MKCERT_BIN=$p" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Verify Windows trusted HTTPS and proxy
+        shell: pwsh
+        run: ./tests/windows/standard-startup.ps1
