@@ -29,7 +29,7 @@ function harden(p,env,platform,run){
  }
 }
 export function setupTls(env=process.env,{trust=false,run=execFileSync,platform=process.platform}={}){
- const p=tlsPaths(env);outside(p.key);outside(p.cert);
+ const p=tlsPaths(env);outside(p.key);outside(p.cert);if(env.CAROOT)outside(env.CAROOT);
  if(!p.managed){if(!validPair(p.key,p.cert))throw Error('Configured TLS pair is missing, expired, mismatched or lacks 127.0.0.1 SAN. Replace it outside Git or unset both paths and run npm run tls:setup.');return p;}
  const valid=validPair(p.key,p.cert);
  if(valid&&!trust){harden(p,env,platform,run);return p;}

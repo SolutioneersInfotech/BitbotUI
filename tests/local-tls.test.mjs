@@ -10,6 +10,7 @@ test('managed TLS is generated outside checkout, validated and reused; missing m
  assert.throws(()=>tlsPaths({TA_DEV_TLS_KEY_FILE:pair.key}),/both/);
  assert.throws(()=>setupTls({TA_DEV_TLS_KEY_FILE:pair.key,TA_DEV_TLS_CERT_FILE:join(root,'absent.pem')},{run}),/missing, expired/);
  assert.throws(()=>setupTls({LOCALAPPDATA:process.cwd()},{run}),/outside Git/);
+ assert.throws(()=>setupTls({...env,CAROOT:process.cwd()},{run}),/outside Git/);
  writeFileSync(pair.cert,'invalid');assert.equal(validPair(pair.key,pair.cert),false);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
