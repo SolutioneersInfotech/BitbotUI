@@ -36,7 +36,7 @@
 //   },
 // });
 import { defineConfig,loadEnv } from "vite";
-import {standardServer} from "./scripts/standard-server.mjs";
+import {standardServer,profileDefines} from "./scripts/standard-server.mjs";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
@@ -65,7 +65,7 @@ export default defineConfig(async ({mode,command}) => {
   const normal=mode==="standard";
   const env={...loadEnv(mode,process.cwd(),""),...process.env};
   return {
-    ...(normal?{define:{"import.meta.env.VITE_B04_SESSION_API":JSON.stringify("1"),"import.meta.env.VITE_B15_STANDARD":JSON.stringify("1"),"import.meta.env.VITE_B11_DEMO":JSON.stringify("0"),"import.meta.env.VITE_B14_STAGING":JSON.stringify("0")}}:{}),
+    define:profileDefines(mode),
     plugins: [
       react(),
       ...(await getDevPlugins()), // ✅ only load dev plugins locally
