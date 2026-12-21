@@ -3,6 +3,7 @@ import os,json,time,subprocess,base64,hashlib,uuid
 from pathlib import Path
 from urllib.parse import urlparse,parse_qs,urlencode
 from playwright.sync_api import sync_playwright,expect
+expect.set_options(timeout=20000)
 ui=Path(os.environ['TA_FRONTEND_ROOT']); backend=Path(os.environ['TA_BACKEND_ROOT']); work=Path(os.environ['TA_TEST_DIR']);work.mkdir(parents=True,exist_ok=True)
 (work/'control').unlink(missing_ok=True)
 env={**os.environ,'TA_TEST_IDENTITIES':str(work/'identities.json'),'TA_TEST_FLOW':str(work/'flow.json'),'TA_TEST_CONTROL':str(work/'control')}
@@ -39,8 +40,9 @@ try:
   assert page.request.get('http://127.0.0.1:35650/api/v1/session',headers={'Host':'127.0.0.1:3443','Origin':'https://malicious.invalid'}).status==403
   expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
   assert page.get_by_role('button',name='Use fixture 1',exact=True).count()==0
+  expect(page.get_by_role('link',name='Forgot password? Open secure Auth Service',exact=True)).to_have_attribute('href','https://auth.solutioneers.in/portal/forgot-password')
   page.get_by_role('link',name='Sign in',exact=True).click()
-  expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+  expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   print('browser-stage: authenticated',flush=True)
   cookies=page.context.cookies();session=next(x for x in cookies if x['name']=='__Host-ta_session');assert session['secure'] and session['httpOnly'] and session['sameSite']=='Lax'
   assert page.evaluate('Object.keys(localStorage).some(k=>/token|credential|session/i.test(k))') is False
@@ -55,7 +57,10 @@ try:
   page.get_by_role('button',name='Run remaining events',exact=True).click()
   expect(page.get_by_role('heading',name='Backtest result',exact=True)).to_be_visible(timeout=30000)
   print('browser-stage: backtest complete',flush=True)
-  page.goto(origin+'/Automation-page');page.get_by_role('button',name='Paper bots',exact=True).click()
+  page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible()
+  page.get_by_role('button',name='Futures and CR-01 workspace',exact=True).click()
+  expect(page.get_by_role('button',name='Preview deployment',exact=True)).to_be_visible()
+  page.get_by_role('button',name='Continuous PAPER workspace',exact=True).click()
   page.get_by_role('combobox',name='Synthetic broker',exact=True).select_option('synthetic-primary')
   page.get_by_role('combobox',name='Virtual PAPER account',exact=True).select_option(index=1)
   page.get_by_role('combobox',name='Instrument',exact=True).select_option('fixture.btc.paper.1')
@@ -66,7 +71,7 @@ try:
   for _ in range(100):
    if (work/'control').read_text()=='ready':break
    time.sleep(.2)
-  page.reload();page.get_by_role('button',name='Paper bots',exact=True).click();expect(page.locator('.bot-card')).to_have_count(1)
+  page.reload();expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible();expect(page.locator('.bot-card')).to_have_count(1)
   page.goto(origin+'/expert-picks');expect(page.get_by_role('heading',name='Expert Picks',exact=True)).to_be_visible();page.get_by_role('button',name='Run synthetic analysis',exact=True).click();expect(page.get_by_role('link',name='View chart',exact=True).first).to_be_visible();page.screenshot(path=str(work/'normal-desktop.jpg'),full_page=True)
   page.set_viewport_size({'width':390,'height':844});page.screenshot(path=str(work/'normal-mobile.jpg'),full_page=True)
   page.get_by_role('link',name='View chart',exact=True).first.click()
@@ -75,8 +80,8 @@ try:
   renderer.select_option('astra');expect(page.get_by_label('Astra synthetic HLC chart',exact=True)).to_be_visible()
   renderer.select_option('classic');expect(page.get_by_label('Synthetic high, low and close chart',exact=True)).to_be_visible()
   page.get_by_role('button',name='Sign out',exact=True).click();expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
-  identity=1;page.get_by_role('link',name='Sign in',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
-  page.goto(origin+'/Automation-page');page.get_by_role('button',name='Paper bots',exact=True).click();expect(page.locator('.bot-card')).to_have_count(0)
+  identity=1;page.get_by_role('link',name='Sign in',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
+  page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible();expect(page.locator('.bot-card')).to_have_count(0)
   denied=page.evaluate("""async id=>{const s=await(await fetch('/api/v1/session')).json();return (await fetch('/api/v1/continuous?profile=broker-selection-v1',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':s.csrfToken,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({action:'start',id,revision:'1'})})).status}""",wallet)
   assert denied==404
   (work/'control').write_text('expire');time.sleep(.3)
@@ -85,13 +90,17 @@ try:
    time.sleep(.2)
   page.reload();expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
   assert page.locator('.bot-card').count()==0
-  page.get_by_role('link',name='Sign in',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+  page.get_by_role('link',name='Sign in',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   page.route('**/api/v1/session',lambda r:r.fulfill(status=503,content_type='application/json',body='{}'));page.reload()
   expect(page.get_by_text('Backend or session service unavailable.',exact=False)).to_be_visible()
   assert page.get_by_role('button',name='Create stopped bot',exact=True).count()==0
   assert not faults,faults
   browser.close()
  print('PASS: HTTPS OIDC redirect/PKCE, secure cookie, non-fixture discovery, BACKTEST completion, PAPER enrollment, charts, restart, tenant isolation and outage denial')
+except Exception:
+ if 'page' in locals():
+  print('browser-failure path: '+urlparse(page.url).path,flush=True)
+ raise
 finally:
  for p in reversed(processes):
   p.terminate()

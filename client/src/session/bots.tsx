@@ -108,7 +108,7 @@ function Configure({board:all,busy,submit}:{board:Board;busy:boolean;submit:(c:C
     </form>;
 }
 
-function Dashboard({board,refresh,stale}:{board:Board;refresh:()=>void;stale:boolean}){
+function Dashboard({board,refresh,stale,title="Paper bots",manage=true}:{board:Board;refresh:()=>void;stale:boolean;title?:string;manage?:boolean}){
     const action=useFuturesAction();
     const [adding,setAdding]=useState(!board.items.length);
     const [open,setOpen]=useState("");
@@ -119,15 +119,15 @@ function Dashboard({board,refresh,stale}:{board:Board;refresh:()=>void;stale:boo
         if(command.action==="create")setAdding(false);
     });
     return <>
-        <Header title="Paper bots" description="Automation Studio · Simulated executions only. No live market performance.">
+        <Header title={title} description="Scoped PAPER wallets · Simulated executions only. No live market performance.">
             <div className="futures-actions">
                 <button className="terminal-button" aria-label="Refresh bots" onClick={refresh}><RefreshCw size={15}/></button>
-                <Button primary onClick={()=>setAdding(!adding)}>{adding?"Close setup":<><Plus size={15}/>New bot</>}</Button>
+                {manage&&<Button primary onClick={()=>setAdding(!adding)}>{adding?"Close setup":<><Plus size={15}/>New bot</>}</Button>}
             </div>
         </Header>
         {stale&&<DataState state="stale">Discovery is stale. Refresh before sending commands.</DataState>}
         {action.problem&&<DataState state="error">{action.problem}</DataState>}
-        {adding&&<Configure board={board} submit={submit} busy={busy}/>}
+        {manage&&adding&&<Configure board={board} submit={submit} busy={busy}/>}
         <div className="futures-section-title"><h2>Wallet comparison · USD</h2>
             <span>{board.items.filter(b=>b.state==="running").length} running / {board.items.length} configured</span></div>
         {!board.items.length&&<DataState state="empty">Create a bot to compare isolated PAPER wallets.</DataState>}
@@ -155,8 +155,8 @@ function Dashboard({board,refresh,stale}:{board:Board;refresh:()=>void;stale:boo
                 {b.lots!==0&&(b.feed!=="fresh"||!b.stop||!["leased","recent"].includes(b.health))&&
                     <p className="loss">Protection degraded. Check the worker, feed and stop.</p>}
                 <div className="futures-actions">
-                    {control(b.state==="running"?"pause":b.state==="paused"?"resume":"start")}
-                    {b.state!=="stopped"&&control("stop")}
+                    {manage&&control(b.state==="running"?"pause":b.state==="paused"?"resume":"start")}
+                    {manage&&b.state!=="stopped"&&control("stop")}
                     <button className="terminal-button bot-more" aria-expanded={expanded} onClick={()=>setOpen(expanded?"":b.id)}>
                         Details {expanded?<ChevronUp size={14}/>:<ChevronDown size={14}/>}</button>
                 </div>
@@ -173,7 +173,7 @@ function Dashboard({board,refresh,stale}:{board:Board;refresh:()=>void;stale:boo
     </>;
 }
 
-export default function Bots(){
+export default function Bots({title,manage=true}:{title?:string;manage?:boolean}){
     const query=useFuturesQuery("PAPER","bots",api=>api.botBoard());
     const {refetch}=query;
     const [now,setNow]=useState(()=>Date.now());
@@ -183,6 +183,6 @@ export default function Bots(){
     },[refetch]);
     if(query.isError&&query.error instanceof DemoRequestError&&[401,403].includes(query.error.status))return <DataState state="unavailable">PAPER bot access is unauthorized. Refresh your session or account grants.</DataState>;
     return <div className="futures-terminal futures-stack bots">
-        <FuturesData query={query}>{data=><Dashboard board={data} stale={now-query.dataUpdatedAt>10000} refresh={()=>void refetch()}/>}</FuturesData>
+        <FuturesData query={query}>{data=><Dashboard title={title} manage={manage} board={data} stale={now-query.dataUpdatedAt>10000} refresh={()=>void refetch()}/>}</FuturesData>
     </div>;
 }

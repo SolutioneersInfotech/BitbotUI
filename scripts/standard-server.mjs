@@ -9,3 +9,8 @@ export function standardServer(env){
  return {host:'127.0.0.1',port,strictPort:true,https:{key:readFileSync(env.TA_DEV_TLS_KEY_FILE),cert:readFileSync(env.TA_DEV_TLS_CERT_FILE)},
  proxy:{'/api':{target:upstream.origin,changeOrigin:false,xfwd:false},'/ws':{target:upstream.origin,changeOrigin:false,xfwd:false,ws:true}}};
 }
+
+export function profileDefines(mode){
+ if(mode!=='standard'&&mode!=='legacy')return {};
+ return Object.fromEntries(Object.entries({VITE_B04_SESSION_API:mode==='standard'?'1':'0',VITE_B15_STANDARD:mode==='standard'?'1':'0',VITE_B11_DEMO:'0',VITE_B14_STAGING:'0'}).map(([k,v])=>['import.meta.env.'+k,JSON.stringify(v)]));
+}
