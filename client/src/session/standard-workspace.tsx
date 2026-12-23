@@ -1,7 +1,7 @@
 import {lazy,Suspense,useSyncExternalStore,useState} from 'react';import {useLocation,Link} from 'wouter';
 import {useSessionFoundation} from './provider';import {standardRoute} from './standard-routes';
 import {DataState} from '@/components/terminal/states';import {useFuturesQuery,FuturesData} from './futures/shared';
-const Bots=lazy(()=>import('./bots'));const Picks=lazy(()=>import('./expert-picks'));
+const Bots=lazy(()=>import('./bots'));const TestnetBots=lazy(()=>import('./testnet-bots'));const Integrations=lazy(()=>import('./integrations'));const Picks=lazy(()=>import('./expert-picks'));
 const PickChart=lazy(()=>import('./expert-picks').then(m=>({default:m.PickChartHandoff})));
 const Research=lazy(()=>import('./demo/workspace').then(m=>({default:m.DemoWorkspace})));
 const titles:Record<string,string>={'/':'Command Center','/portfolio':'Portfolio Intelligence','/risk':'Risk Guardian','/profit':'Profit Manager','/flight-recorder':'Flight Recorder','/Automation-page':'Automation Studio'};
@@ -25,15 +25,25 @@ function Analysis(){return <section className="terminal-page"><h1>Technical Anal
  <p>Classic candlestick charts, header indicators and timeframe controls remain preserved in explicit legacy mode; they require a qualified standard feed before activation here.</p></section>;}
 export default function StandardWorkspace(){
  const [route]=useLocation(),{workspace}=useSessionFoundation();const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
- const [researchView,setResearchView]=useState(false);
+ const [profileView,setProfileView]=useState<'paper'|'testnet'|'research'>('paper');
  const surface=standardRoute(route,state.session?.permissions??[],new URLSearchParams(location.search).has('pickId'));
- const choice=['bots','catalogue'].includes(surface)&&state.session?.permissions.includes('research.read');
- return <>{choice&&<div className="terminal-page flex gap-2" aria-label="Workspace profile"><button className="terminal-button" aria-pressed={!researchView} onClick={()=>setResearchView(false)}>Continuous PAPER workspace</button><button className="terminal-button" aria-pressed={researchView} onClick={()=>setResearchView(true)}>Futures and CR-01 workspace</button></div>}<Suspense fallback={<DataState state="loading">Loading authorized workspace…</DataState>}>
- {choice&&researchView?<Research/>:surface==='bots'?<div className="terminal-page"><Bots title={titles[route]} manage={route==='/Automation-page'}/></div>:
+ const hasResearch=Boolean(state.session?.permissions.includes('research.read'));
+ const hasTestnetAccess=Boolean(state.session?.permissions.includes('bot.manage')&&state.session?.permissions.includes('account.read')&&state.session?.permissions.includes('audit.read'));
+ const choice=['bots','catalogue'].includes(surface);
+ return <>{choice&&<div className="terminal-page flex flex-wrap items-center gap-2" aria-label="Execution mode">
+  <button className="terminal-button" aria-pressed={profileView==='paper'} onClick={()=>setProfileView('paper')}>PAPER (Synthetic)</button>
+  {hasTestnetAccess&&<button className="terminal-button" aria-pressed={profileView==='testnet'} onClick={()=>setProfileView('testnet')}>TESTNET (Delta India)</button>}
+  {hasResearch&&<button className="terminal-button" aria-pressed={profileView==='research'} onClick={()=>setProfileView('research')}>Futures and CR-01 (Research)</button>}
+  <span className="terminal-mode" aria-label="LIVE execution status">LIVE: Disabled</span>
+ </div>}<Suspense fallback={<DataState state="loading">Loading authorized workspace…</DataState>}>
+ {choice&&profileView==='research'&&hasResearch?<Research/>:
+ choice&&profileView==='testnet'&&hasTestnetAccess?<div className="terminal-page"><TestnetBots title={titles[route]??'Delta TESTNET'} manage={route==='/Automation-page'||route==='/'}/></div>:
+ surface==='bots'?<div className="terminal-page"><Bots title={titles[route]} manage={route==='/Automation-page'}/></div>:
  surface==='catalogue'?<Catalogue route={route}/>:
+ surface==='integrations'?(hasTestnetAccess?<div className="terminal-page"><Integrations/></div>:<section className="terminal-page"><h1>Integrations</h1><DataState state="error">Unauthorized: TESTNET broker integrations require bot, account, and audit permissions.</DataState></section>):
  surface==='research'?<Research/>:surface==='picks'?<Picks/>:surface==='pick-chart'?<PickChart/>:
  surface==='analysis'?<Analysis/>:
- <section className="terminal-page"><h1>{surface==='integrations'?'Integrations':surface==='picks-denied'?'Expert Picks':'Workspace capability'}</h1><DataState state="unavailable">
- {surface==='picks-denied'?'This account has no Expert Picks grant. No private feed was requested.':surface==='research-denied'?'Historical research requires an approved research grant. PAPER automation is available separately.':surface==='integrations'?'Authorized synthetic broker/account selection is available in Automation. Credential-backed broker connection is not mounted in the standard runtime.':'This route has no implemented authorized service in the standard runtime.'}</DataState><Link className="terminal-button" href="/Automation-page">Open PAPER automation</Link></section>}
+ <section className="terminal-page"><h1>{surface==='picks-denied'?'Expert Picks':'Workspace capability'}</h1><DataState state="unavailable">
+ {surface==='picks-denied'?'This account has no Expert Picks grant. No private feed was requested.':surface==='research-denied'?'Historical research requires an approved research grant. PAPER automation is available separately.':'This route has no implemented authorized service in the standard runtime.'}</DataState><Link className="terminal-button" href="/Automation-page">Open PAPER automation</Link></section>}
  </Suspense></>;
 }

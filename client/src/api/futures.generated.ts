@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "ac65b52bea8293adbef89f2647c48df0583a28ca41403560c4435c645b0612bf" as const;
+export const futuresContractDigest = "a25c64e9a3221775da9d76bd315a458b3f96913e031488103c553bb7ced530bf" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -369,6 +369,86 @@ export interface paths {
         get: operations["expertPickBoard"];
         put?: never;
         post: operations["expertPickAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/broker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTestnetBrokerStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/broker/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrollTestnetBroker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/broker/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refreshTestnetBroker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/broker/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectTestnetBroker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTestnetBotBoard"];
+        put?: never;
+        post: operations["postTestnetBotCommand"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1207,6 +1287,189 @@ export interface components {
             /** @constant */
             profile: "broker-selection-v1";
             brokers: components["schemas"]["PaperBrokerProfile"][];
+        };
+        TestnetEnrollRequest: {
+            /** @enum {string} */
+            provider: "delta-india";
+            /** @enum {string} */
+            environment: "india-testnet";
+            apiKey: string;
+            apiSecret: string;
+            accountId?: string;
+        };
+        TestnetBrokerStatus: {
+            /** @enum {string} */
+            provider: "delta-india";
+            /** @enum {string} */
+            environment: "india-testnet";
+            /** @enum {string} */
+            mode: "TESTNET";
+            /** @enum {string} */
+            state: "disconnected" | "connected" | "error" | "unauthorized";
+            enrolled: boolean;
+            accountHint: string | null;
+            lastVerifiedAt: string | null;
+            lastError: string | null;
+            balances: {
+                asset: string;
+                balance: string;
+                available: string;
+                blockedMargin: string;
+            }[];
+            positions: {
+                productId: string;
+                symbol: string;
+                size: string;
+                entryPrice: string | null;
+                markPrice: string | null;
+                margin: string | null;
+                liquidationPrice: string | null;
+                unrealizedPnl: string | null;
+            }[];
+            orders: {
+                id: string;
+                productId: string;
+                symbol: string;
+                /** @enum {string|null} */
+                side: "buy" | "sell" | null;
+                size: string;
+                remaining: string;
+                limitPrice: string | null;
+                state: string;
+                reduceOnly: boolean;
+            }[];
+            fills: {
+                id: string;
+                productId: string;
+                symbol: string;
+                /** @enum {string|null} */
+                side: "buy" | "sell" | null;
+                size: string;
+                price: string;
+                fee: string | null;
+                createdAt: string | null;
+            }[];
+            instruments: {
+                id: string;
+                symbol: string;
+                kind: string;
+                tick: string;
+                lot: string;
+                settlementCurrency: string | null;
+                markPrice: string | null;
+                maxLeverage: string | null;
+            }[];
+            pnl: {
+                unrealized: string | null;
+                realized: string | null;
+                currency: string | null;
+            };
+        };
+        TestnetBotReport: {
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            /** @enum {string} */
+            state: "stopped" | "running" | "paused" | "emergency_stopped";
+            instrumentId: string;
+            symbol: string;
+            strategyId: string;
+            frame: string;
+            positionSize: string;
+            maxPositionSize: string;
+            maxDailyLoss: string;
+            stopLossPct: string;
+            takeProfitPct: string;
+            leverage: string;
+            lastSignal: {
+                action: string;
+                reason: string;
+                at: string;
+            } | null;
+            lastError: string | null;
+            activity: {
+                at: string;
+                event: string;
+                detail: string;
+            }[];
+            orders: {
+                id: string;
+                productId: string;
+                symbol: string;
+                /** @enum {string|null} */
+                side: "buy" | "sell" | null;
+                size: string;
+                remaining: string;
+                limitPrice: string | null;
+                state: string;
+                reduceOnly: boolean;
+            }[];
+            fills: {
+                id: string;
+                productId: string;
+                symbol: string;
+                /** @enum {string|null} */
+                side: "buy" | "sell" | null;
+                size: string;
+                price: string;
+                fee: string | null;
+                createdAt: string | null;
+            }[];
+            pnl: {
+                realized: string | null;
+                unrealized: string | null;
+            };
+        };
+        TestnetBotBoard: {
+            /** @enum {string} */
+            mode: "TESTNET";
+            /** @enum {string} */
+            brokerState: "disconnected" | "connected" | "error" | "unauthorized";
+            strategies: {
+                id: string;
+                label: string;
+            }[];
+            frames: string[];
+            instruments: {
+                id: string;
+                symbol: string;
+                kind: string;
+                tick: string;
+                lot: string;
+                settlementCurrency: string | null;
+                markPrice: string | null;
+                maxLeverage: string | null;
+            }[];
+            items: components["schemas"]["TestnetBotReport"][];
+        };
+        TestnetBotCommand: {
+            /** @enum {string} */
+            action: "create";
+            instrumentId: string;
+            strategyId: string;
+            frame: string;
+            positionSize: string;
+            maxPositionSize: string;
+            maxDailyLoss: string;
+            stopLossPct: string;
+            takeProfitPct: string;
+            leverage?: string;
+        } | {
+            /** @enum {string} */
+            action: "start" | "pause" | "resume" | "stop";
+            /** Format: uuid */
+            id: string;
+            revision: string;
+        } | {
+            /** @enum {string} */
+            action: "emergency_stop";
+            /** Format: uuid */
+            id?: string;
+            revision?: string;
+        };
+        TestnetBotReply: {
+            bot: components["schemas"]["TestnetBotReport"] | null;
+            board: components["schemas"]["TestnetBotBoard"];
         };
     };
     responses: never;
@@ -2065,6 +2328,196 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpertPickBoard"];
+                };
+            };
+        };
+    };
+    getTestnetBrokerStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized TESTNET response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetBrokerStatus"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    enrollTestnetBroker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestnetEnrollRequest"];
+            };
+        };
+        responses: {
+            /** @description Authorized TESTNET response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetBrokerStatus"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refreshTestnetBroker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Empty"];
+            };
+        };
+        responses: {
+            /** @description Authorized TESTNET response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetBrokerStatus"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    disconnectTestnetBroker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Empty"];
+            };
+        };
+        responses: {
+            /** @description Authorized TESTNET response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetBrokerStatus"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getTestnetBotBoard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized TESTNET response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetBotBoard"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postTestnetBotCommand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestnetBotCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized TESTNET response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetBotReply"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

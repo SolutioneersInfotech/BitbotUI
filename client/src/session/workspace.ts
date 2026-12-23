@@ -10,8 +10,9 @@ import * as validate from "./validated.generated.js";
 type Models = components["schemas"];
 export type Scope = Models["Scope"];
 export type Mode = "PAPER" | "BACKTEST";
-type State = {phase:"pending"|"anonymous"|"ready"|"unavailable"; session?: Models["Session"]; scope?: Scope; accountDenied?:boolean};
+type State = {phase:"pending"|"anonymous"|"ready"|"forbidden"|"unavailable"; session?: Models["Session"]; scope?: Scope; accountDenied?:boolean};
 type Check<T> = (value:unknown)=>value is T;
+export class WorkspaceAuthError extends Error {readonly status:number; constructor(status:number){super("Session or grant unavailable");this.status=status;}}
 export class DemoRequestError extends Error {readonly status:number; constructor(status:number){super("Demo request unavailable");this.status=status;}}
 type Result = {response:Response;data?:unknown};
 const sameScope = (a:Scope,b:Scope)=>a.tenantId===b.tenantId && a.accountId===b.accountId && a.mode===b.mode;
@@ -68,7 +69,8 @@ export class Workspace {
         let result:Result;
         try{result=await call;}catch{throw Error("Workspace request unavailable");}
         if(generation!==this.generation)throw Error("Scope changed");
-        if(result.response.status===401 || result.response.status===403){this.dispose();throw Error("Session or grant unavailable");}
+        if(result.response.status===401){this.dispose();throw new WorkspaceAuthError(401);}
+        if(result.response.status===403){this.reset({phase:"forbidden"});throw new WorkspaceAuthError(403);}
         if(demo&&!result.response.ok) throw new DemoRequestError(result.response.status);
         if(!result.response.ok || !check(result.data))throw Error("Invalid workspace response");
         return result.data;
@@ -139,7 +141,11 @@ export class Workspace {
         this.reset({phase:"pending"});
         const generation=this.generation;
         try{const session=await this.checked(this.client.GET("/session",this.options()),validate.Session);if(generation===this.generation)this.install(session);}
-        catch{if(generation===this.generation)this.reset({phase:"unavailable"});}
+        catch(error){
+            if(generation!==this.generation)return;
+            if(error instanceof WorkspaceAuthError)return;
+            this.reset({phase:"unavailable"});
+        }
     }
     async switchTenant(tenantId:string){
         const header=this.headers();

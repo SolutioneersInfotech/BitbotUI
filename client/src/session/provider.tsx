@@ -1,10 +1,11 @@
 import {recoveryLink} from './standard-routes';
+import {canAutoRedirect,clearAuthStorage,clearRedirectGuard,consumeReturnTo,LOGIN_PATH,readAuthError,recordAutoRedirect,saveReturnTo} from './auth-guard';
 import {createContext,lazy,Suspense,useContext,useEffect,useState,useSyncExternalStore} from "react";
 import {QueryClientProvider,useQuery} from "@tanstack/react-query";
 import {demoEnabled,stagingEnabled,standardEnabled,standardRequested} from "./demo-gate";
 import {Workspace} from "./workspace";
 import {RiskStream} from "./risk-stream";
-import {TerminalShell} from "@/components/terminal/shell";
+import {TerminalShell,TradeAstraMark} from "@/components/terminal/shell";
 import {DataState} from "@/components/terminal/states";
 import {useLocation} from "wouter";
 
@@ -35,7 +36,7 @@ function SessionRuntime(){
         return ()=>{channel?.close();runtime.workspace.notifySessionChanges();runtime.stream.dispose();runtime.workspace.dispose();};
     },[runtime]);
     return <Context.Provider value={runtime}><QueryClientProvider client={runtime.workspace.queries}>
-        {stagingEnabled?<ReviewerSession/>:demoEnabled?<DemoSession/>:<ScopedWorkspace/>}
+        {stagingEnabled?<ReviewerSession/>:demoEnabled?<DemoSession/>:standardEnabled?<StandardSessionGate/>:<ScopedWorkspace/>}
     </QueryClientProvider></Context.Provider>;
 }
 
@@ -90,7 +91,102 @@ function DemoSession(){
     </TerminalShell>;
 }
 
-function ScopedWorkspace(){
+function AuthGateFrame({children}:{children:React.ReactNode}){
+    return <main className="terminal-auth flex min-h-dvh items-center justify-center p-6">
+        <section className="terminal-panel w-full max-w-md space-y-4" aria-label="Workspace authentication">
+            <TradeAstraMark/>
+            {children}
+        </section>
+    </main>;
+}
+
+function StandardSessionGate(){
+    const {workspace}=useSessionFoundation();
+    const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
+    const [,setLocation]=useLocation();
+    const [signingOut,setSigningOut]=useState(false);
+    const [loopBlocked,setLoopBlocked]=useState(false);
+    const authError=readAuthError(typeof window!=="undefined"?window.location.search:"");
+    const recovery=recoveryLink(import.meta.env.VITE_OIDC_ISSUER);
+
+    useEffect(()=>{
+        if(signingOut)return;
+        if(state.phase==="ready"&&state.session){
+            clearRedirectGuard();
+            const returnTo=consumeReturnTo();
+            const current=window.location.pathname+window.location.search+window.location.hash;
+            if(returnTo&&returnTo!==current){
+                setLocation(returnTo,{replace:true});
+            }
+            return;
+        }
+        if(state.phase==="anonymous"){
+            if(authError){
+                setLoopBlocked(true);
+                return;
+            }
+            if(!canAutoRedirect()){
+                setLoopBlocked(true);
+                return;
+            }
+            setLoopBlocked(false);
+            saveReturnTo(window.location.pathname+window.location.search+window.location.hash);
+            recordAutoRedirect();
+            window.location.assign(LOGIN_PATH);
+        }
+    },[state.phase,state.session,signingOut,authError,setLocation]);
+
+    async function handleSignOut(){
+        setSigningOut(true);
+        try{
+            await workspace.revoke();
+        }finally{
+            clearAuthStorage();
+            window.location.assign(LOGIN_PATH);
+        }
+    }
+
+    if(signingOut){
+        return <AuthGateFrame><DataState state="loading">Signing out…</DataState></AuthGateFrame>;
+    }
+    if(state.phase==="pending"){
+        return <AuthGateFrame><DataState state="loading">Checking session…</DataState></AuthGateFrame>;
+    }
+    if(state.phase==="forbidden"){
+        return <AuthGateFrame>
+            <DataState state="error">Access denied. Your account is not authorized to access this workspace.</DataState>
+            <div className="flex flex-wrap gap-2">
+                <a className="terminal-button" href={LOGIN_PATH} onClick={()=>clearAuthStorage()}>Sign in with a different account</a>
+                <button type="button" className="terminal-button" onClick={()=>void workspace.refresh()}>Retry</button>
+                {recovery&&<a className="terminal-button" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password? Open secure Auth Service</a>}
+            </div>
+        </AuthGateFrame>;
+    }
+    if(state.phase==="unavailable"){
+        return <AuthGateFrame>
+            <DataState state="error">Backend or session service unavailable. Retry before signing in.</DataState>
+            <div className="flex flex-wrap gap-2">
+                <button type="button" className="terminal-button" onClick={()=>void workspace.refresh()}>Retry connection</button>
+            </div>
+        </AuthGateFrame>;
+    }
+    if(state.phase==="anonymous"){
+        if(!loopBlocked&&!authError){
+            return <AuthGateFrame><DataState state="loading">Redirecting to sign in…</DataState></AuthGateFrame>;
+        }
+        return <AuthGateFrame>
+            <DataState state={authError?"error":"unavailable"}>{authError??"Automatic sign-in did not complete. Sign in to continue."}</DataState>
+            <div className="flex flex-wrap gap-2">
+                <a className="terminal-button" href={LOGIN_PATH} onClick={()=>clearRedirectGuard()}>Sign in</a>
+                <button type="button" className="terminal-button" onClick={()=>{clearRedirectGuard();setLoopBlocked(false);void workspace.refresh();}}>Retry</button>
+                {recovery&&<a className="terminal-button" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password? Open secure Auth Service</a>}
+            </div>
+        </AuthGateFrame>;
+    }
+    return <ScopedWorkspace onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>;
+}
+
+function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signingOut?:boolean}={}){
     const {workspace}=useSessionFoundation();
     const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
     const [error,setError]=useState("");
@@ -102,7 +198,7 @@ function ScopedWorkspace(){
     const act=(call:Promise<unknown>)=>{setError("");void call.catch(()=>setError("Workspace operation unavailable."));};
     const [path] = useLocation();
     return <TerminalShell profile={standardEnabled?"standard":"session"} actions={ready && (
-        <button className="terminal-button" type="button" onClick={()=>act(workspace.revoke())}>Sign out</button>
+        <button className="terminal-button" type="button" disabled={signingOut} onClick={()=>onSignOut?onSignOut():act(workspace.revoke())}>Sign out</button>
     )}>
         <div className="terminal-page space-y-5">
             <header>{standardEnabled&&path!=="/"?<p>Authenticated workspace · Synthetic PAPER / BACKTEST</p>:<><h1>Workspace</h1><p>{standardEnabled?"Authenticated PAPER / BACKTEST account directory":"Paper account access"}</p></>}</header>

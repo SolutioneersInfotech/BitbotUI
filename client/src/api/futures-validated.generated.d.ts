@@ -18,3 +18,9 @@ export function BrokerCatalogue(value: unknown): value is components["schemas"][
 export function BrokerStatus(value: unknown): value is components["schemas"]["BrokerStatus"];
 export function Preview(value: unknown): value is components["schemas"]["Preview"];
 export function Receipt(value: unknown): value is components["schemas"]["Receipt"];
+export function TestnetEnrollRequest(value: unknown): value is components["schemas"]["TestnetEnrollRequest"];
+export function TestnetBrokerStatus(value: unknown): value is components["schemas"]["TestnetBrokerStatus"];
+export function TestnetBotReport(value: unknown): value is components["schemas"]["TestnetBotReport"];
+export function TestnetBotBoard(value: unknown): value is components["schemas"]["TestnetBotBoard"];
+export function TestnetBotCommand(value: unknown): value is components["schemas"]["TestnetBotCommand"];
+export function TestnetBotReply(value: unknown): value is components["schemas"]["TestnetBotReply"];

@@ -54,6 +54,20 @@ test("malformed session and expired scope clear private state",async t=>{
     assert.equal(workspace.snapshot().session,undefined);
 });
 
+test("refresh distinguishes 401 anonymous, 403 forbidden, and 503 unavailable",async t=>{
+    let status=401;
+    const workspace=new Workspace("https://workspace.invalid",async()=>new Response("{}",{status,headers:{"content-type":"application/json"}}));
+    t.after(()=>workspace.dispose());
+    await workspace.refresh();
+    assert.equal(workspace.snapshot().phase,"anonymous");
+    status=403;
+    await workspace.refresh();
+    assert.equal(workspace.snapshot().phase,"forbidden");
+    status=503;
+    await workspace.refresh();
+    assert.equal(workspace.snapshot().phase,"unavailable");
+});
+
 test("two consumers share one connection; reset fences delayed ticket and last unsubscribe closes socket",async()=>{
     const scope={tenantId:org,mode:"PAPER",accountId:wallet};
     let reset,release;
