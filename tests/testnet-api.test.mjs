@@ -85,3 +85,58 @@ test("TESTNET futuresApi methods validate contracts, send CSRF/Idempotency-Key, 
     validStatus = { invalid: true };
     await assert.rejects(() => api.testnetBrokerStatus());
 });
+
+test("deriveTestnetBotDisplay distinguishes all states and communicates open vs flat positions", async () => {
+    const { deriveTestnetBotDisplay } = await import("../client/src/session/testnet-state.ts");
+    const baseBot = {
+        id: randomUUID(),
+        revision: "1",
+        state: "stopped",
+        instrumentId: "27",
+        symbol: "BTCUSD",
+        strategyId: "TA-001.futures@1",
+        frame: "5m",
+        positionSize: "1",
+        maxPositionSize: "1",
+        maxDailyLoss: "100",
+        stopLossPct: "2",
+        takeProfitPct: "4",
+        leverage: "1",
+        lastSignal: null,
+        lastError: null,
+        activity: [],
+        orders: [],
+        fills: [],
+        pnl: { realized: "0", unrealized: null },
+    };
+    const connected = {
+        provider: "delta-india",
+        environment: "india-testnet",
+        mode: "TESTNET",
+        state: "connected",
+        enrolled: true,
+        accountHint: "****1234",
+        lastVerifiedAt: new Date().toISOString(),
+        lastError: null,
+        balances: [],
+        positions: [{ productId: "27", symbol: "BTCUSD", size: "1", entryPrice: "95000", markPrice: "95100", margin: "10", liquidationPrice: null, unrealizedPnl: "0.1" }],
+        orders: [],
+        fills: [],
+        instruments: [],
+        pnl: { unrealized: "0.1", realized: null, currency: "USD" },
+    };
+
+    assert.equal(deriveTestnetBotDisplay(baseBot, "disconnected").status, "disconnected");
+    const stoppedOpen = deriveTestnetBotDisplay(baseBot, "connected", connected);
+    assert.equal(stoppedOpen.status, "stopped");
+    assert.equal(stoppedOpen.hasOpenPosition, true);
+    assert.match(stoppedOpen.positionNote, /Open exchange position: 1 contracts/);
+
+    const flat = { ...connected, positions: [] };
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "running" }, "connected", flat).status, "running");
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "paused" }, "connected", flat).status, "paused");
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "emergency_stopped" }, "connected", flat).status, "emergency_stopped");
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "paused", lastError: "Cumulative daily loss limit breached." }, "connected", flat).status, "risk_halted");
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "paused", lastError: "Order submission uncertain; reconciliation required." }, "connected", flat).status, "reconciliation_pending");
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "stopped" }, "connected", flat).hasOpenPosition, false);
+});
