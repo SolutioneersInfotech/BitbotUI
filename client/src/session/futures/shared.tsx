@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
-import {useQuery,type UseQueryResult} from "@tanstack/react-query";
+import {useQuery,type UseQueryResult,type UseQueryOptions} from "@tanstack/react-query";
 import type {components} from "@/api/futures.generated";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
@@ -10,9 +10,10 @@ import type {futuresApi} from "../futures-api";
 export type Models=components["schemas"];
 type API=ReturnType<typeof futuresApi>;
 
-export function useFuturesQuery<T>(mode:Mode,key:string,read:(api:API)=>Promise<T>,enabled=true) {
+export function useFuturesQuery<T>(mode:Mode,key:string,read:(api:API)=>Promise<T>,enabled=true,
+    freshness?:Pick<UseQueryOptions<T>,"staleTime"|"refetchOnMount">) {
     const {workspace}=useSessionFoundation();
-    return useQuery({queryKey:workspace.viewKey("futures:"+mode+":"+key),enabled,
+    return useQuery({...freshness,queryKey:workspace.viewKey("futures:"+mode+":"+key),enabled,
         queryFn:async({signal})=>read(await workspace.futures(signal))});
 }
 
