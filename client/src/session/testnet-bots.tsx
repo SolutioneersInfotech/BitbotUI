@@ -4,7 +4,7 @@ import {Activity,ChevronDown,ChevronUp,OctagonAlert,Plus,RefreshCw} from "lucide
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
-import {deriveTestnetBotDisplay} from "./testnet-state";
+import {deriveTestnetBotDisplay,isCurrentTestnetBrokerQuery,isTestnetStopReconciled,testnetBrokerStaleTime,testnetCommandIntent} from "./testnet-state";
 import {Button,FuturesData,Header,Metrics,Table,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
 import "./futures/terminal.css";
 import "./bots.css";
@@ -128,9 +128,10 @@ function CreateTestnetBot({board, busy, submit}: {board: Board; busy: boolean; s
     </form>;
 }
 
-function TestnetDashboard({board, brokerStatus, refresh, title, manage}: {
+function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, manage}: {
     board: Board;
     brokerStatus?: BrokerStatus;
+    brokerCurrent: boolean;
     refresh: () => void;
     title: string;
     manage: boolean;
@@ -144,9 +145,7 @@ function TestnetDashboard({board, brokerStatus, refresh, title, manage}: {
     const key = workspace.viewKey("futures:PAPER:testnet-bots");
     const submit = (cmd: Command) => {
         if (busy) return;
-        const dedupeKey = cmd.action === "create"
-            ? `create:${cmd.instrumentId}:${cmd.strategyId}:${cmd.frame}`
-            : `${cmd.action}:${cmd.id ?? "all"}:${cmd.revision ?? "0"}`;
+        const dedupeKey = testnetCommandIntent(cmd);
         action.run(cmd.action, async (api, signal, idempKey) => {
             const reply = await api.testnetBotCommand(cmd, idempKey(dedupeKey));
             signal.throwIfAborted();
@@ -188,7 +187,7 @@ function TestnetDashboard({board, brokerStatus, refresh, title, manage}: {
 
         {board.items.map((bot) => {
             const expanded = open === bot.id;
-            const display = deriveTestnetBotDisplay(bot, board.brokerState, brokerStatus);
+            const display = deriveTestnetBotDisplay(bot, board.brokerState, {snapshot:brokerStatus,current:brokerCurrent});
             const dataState =
                 display.status === "running" ? "running"
                 : display.status === "paused" || display.status === "reconciliation_pending" ? "paused"
@@ -199,14 +198,13 @@ function TestnetDashboard({board, brokerStatus, refresh, title, manage}: {
                         <span className="bot-state" data-state={dataState}>{display.label}</span>
                         <h2>{bot.symbol} · {strategyLabel(board, bot.strategyId)} · {bot.frame}</h2>
                         <p className="futures-caption">Mode: TESTNET · Size {bot.positionSize}/{bot.maxPositionSize} · SL {bot.stopLossPct}% / TP {bot.takeProfitPct}% · {display.evidenceNote}</p>
-                        {(bot.state !== "running" || display.hasOpenPosition) && <p className="futures-caption">{display.positionNote}</p>}
+                        {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
                     </div>
                     <div className="bot-actions">
                         {manage && bot.state === "stopped" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}>Start</Button>}
                         {manage && bot.state === "running" && <Button disabled={busy} onClick={() => submit({action: "pause", id: bot.id, revision: bot.revision})}>Pause</Button>}
                         {manage && bot.state === "paused" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}>Resume</Button>}
                         {manage && (bot.state === "running" || bot.state === "paused") && <Button disabled={busy} onClick={() => submit({action: "stop", id: bot.id, revision: bot.revision})}>Stop</Button>}
-                        {manage && bot.state === "emergency_stopped" && <Button disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}>Restart</Button>}
                         {manage && <Button disabled={busy} onClick={() => submit({action: "emergency_stop", id: bot.id, revision: bot.revision})}>Emergency stop</Button>}
                         <button type="button" className="terminal-button" aria-expanded={expanded} onClick={() => setOpen(expanded ? "" : bot.id)}>
                             <Activity size={14}/>{expanded ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}
@@ -222,8 +220,12 @@ function TestnetDashboard({board, brokerStatus, refresh, title, manage}: {
 
 export default function TestnetBots({title = "Delta TESTNET Automation", manage = true}: {title?: string; manage?: boolean}) {
     const query = useFuturesQuery("PAPER", "testnet-bots", (api) => api.testnetBotBoard());
-    const brokerQuery = useFuturesQuery("PAPER", "testnet-broker", (api) => api.testnetBrokerStatus());
-    const running = query.data?.items.some((b) => b.state === "running");
+    const brokerQuery = useFuturesQuery("PAPER", "testnet-broker", (api) => api.testnetBrokerStatus(), true, {
+        staleTime: (query) => testnetBrokerStaleTime(query.state.data,query.state.dataUpdatedAt),
+        refetchOnMount: "always",
+    });
+    const brokerCurrent = isCurrentTestnetBrokerQuery(brokerQuery);
+    const running = query.data?.items.some((b) => b.state === "running" || (b.state === "emergency_stopped" && !isTestnetStopReconciled(b)));
 
     useEffect(() => {
         if (!running) return;
@@ -236,5 +238,5 @@ export default function TestnetBots({title = "Delta TESTNET Automation", manage 
         return () => clearInterval(timer);
     }, [running, query, brokerQuery]);
 
-    return <FuturesData query={query}>{(board) => <TestnetDashboard board={board} brokerStatus={brokerQuery.data} refresh={() => { void query.refetch(); void brokerQuery.refetch(); }} title={title} manage={manage}/>}</FuturesData>;
+    return <FuturesData query={query}>{(board) => <TestnetDashboard board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent} refresh={() => { void query.refetch(); void brokerQuery.refetch(); }} title={title} manage={manage}/>}</FuturesData>;
 }

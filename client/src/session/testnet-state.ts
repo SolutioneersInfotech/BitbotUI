@@ -4,6 +4,36 @@ type Bot = components["schemas"]["TestnetBotReport"];
 type BrokerStatus = components["schemas"]["TestnetBrokerStatus"];
 type BrokerState = components["schemas"]["TestnetBotBoard"]["brokerState"];
 
+type Command = components["schemas"]["TestnetBotCommand"];
+
+export function testnetCommandIntent(command: Command): string {
+    // Use the normalized request sent to the API, independent of property order.
+    return JSON.stringify(Object.entries(command).sort(([left], [right]) => left.localeCompare(right)));
+}
+
+export const testnetBrokerFreshnessMs = 15_000;
+
+export function testnetBrokerStaleTime(snapshot: BrokerStatus | undefined, receivedAt: number): number {
+    const verifiedAt = Date.parse(snapshot?.lastVerifiedAt ?? "");
+    return Math.max(0, Math.min(testnetBrokerFreshnessMs, verifiedAt + testnetBrokerFreshnessMs - receivedAt) || 0);
+}
+
+export function isCurrentTestnetBrokerQuery(query: {
+    isSuccess: boolean;
+    isFetchedAfterMount: boolean;
+    isStale: boolean;
+    fetchStatus: string;
+    isPlaceholderData: boolean;
+}): boolean {
+    return query.isSuccess && query.isFetchedAfterMount && !query.isStale &&
+        query.fetchStatus === "idle" && !query.isPlaceholderData;
+}
+
+type BrokerObservation = {
+    snapshot?: BrokerStatus;
+    current: boolean;
+};
+
 export type DerivedBotStatus =
     | "running"
     | "paused"
@@ -21,10 +51,17 @@ export interface TestnetBotDisplay {
     evidenceNote: string;
 }
 
+export function isTestnetStopReconciled(bot: Bot): boolean {
+    const completion = "Bot orders reconciled. No residual account position observed for this instrument.";
+    return bot.lastError === completion &&
+        bot.activity.some(item => item.event === "emergency_reconciled" && item.detail === completion);
+}
+
 export function deriveTestnetBotDisplay(
     bot: Bot,
     brokerState: BrokerState,
-    brokerStatus?: BrokerStatus,
+    broker?: BrokerObservation,
+    now = Date.now(),
 ): TestnetBotDisplay {
     const err = (bot.lastError ?? "").toLowerCase();
     const recentEvents = bot.activity.slice(-3).map((a) => a.event);
@@ -64,17 +101,35 @@ export function deriveTestnetBotDisplay(
         label = "Stopped";
     }
 
+    const snapshot = broker?.snapshot;
+    const observedAt = Date.parse(snapshot?.lastVerifiedAt ?? "");
+    const fresh = brokerState === "connected" && broker?.current && snapshot?.state === "connected" && snapshot.enrolled &&
+        snapshot.lastError === null && observedAt <= now && now - observedAt < testnetBrokerFreshnessMs;
     let hasOpenPosition: boolean | null = null;
-    let positionNote = "Exchange position unverified (refresh broker snapshot before assuming flat).";
-    if (brokerStatus && brokerStatus.state === "connected") {
-        const pos = brokerStatus.positions.find((p) => p.productId === bot.instrumentId);
-        const sizeNum = pos ? Number(pos.size) : 0;
-        if (pos && Number.isFinite(sizeNum) && sizeNum !== 0) {
-            hasOpenPosition = true;
-            positionNote = `Open exchange position: ${pos.size} contracts (${bot.symbol}). Stopping a bot does not close open positions; use Emergency stop to flatten.`;
+    let positionNote = "Exchange position unverified. A fresh broker snapshot is required.";
+    if (fresh && Array.isArray(snapshot.positions)) {
+        const positions = snapshot.positions;
+        const valid = positions.every(position => position && typeof position.productId === "string" &&
+            position.productId.length > 0 && typeof position.size === "string" && /^-?\d+(?:\.\d+)?$/.test(position.size));
+        const matching = valid ? positions.filter(position => position.productId === bot.instrumentId) : [];
+        if (valid && matching.length <= 1) {
+            const position = matching[0];
+            hasOpenPosition = Boolean(position && !/^-?0+(?:\.0+)?$/.test(position.size));
+            positionNote = hasOpenPosition
+                ? `Open exchange position: ${position.size} contracts (${bot.symbol}). Emergency stop does not flatten account exposure.`
+                : "Exchange position verified flat (0 open contracts).";
+        }
+    }
+
+    if (bot.state === "emergency_stopped" && brokerState !== "disconnected") {
+        if (!isTestnetStopReconciled(bot)) {
+            label = "Emergency stop pending reconciliation";
+            if (hasOpenPosition === false) positionNote = "Latest snapshot shows 0 contracts. Emergency stop reconciliation is pending.";
+        } else if (hasOpenPosition === false && Array.isArray(snapshot?.orders) &&
+            snapshot.orders.every(order => order && typeof order.productId === "string" && order.productId.length > 0 && order.productId !== bot.instrumentId)) {
+            label = "Emergency stop reconciled · position flat";
         } else {
-            hasOpenPosition = false;
-            positionNote = "Exchange position verified flat (0 open contracts).";
+            label = "Emergency stop recorded · closure unverified";
         }
     }
 

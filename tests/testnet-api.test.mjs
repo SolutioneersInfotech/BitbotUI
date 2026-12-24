@@ -127,16 +127,83 @@ test("deriveTestnetBotDisplay distinguishes all states and communicates open vs 
     };
 
     assert.equal(deriveTestnetBotDisplay(baseBot, "disconnected").status, "disconnected");
-    const stoppedOpen = deriveTestnetBotDisplay(baseBot, "connected", connected);
+    const observation = snapshot => ({snapshot, current:true});
+    const stoppedOpen = deriveTestnetBotDisplay(baseBot, "connected", observation(connected));
     assert.equal(stoppedOpen.status, "stopped");
     assert.equal(stoppedOpen.hasOpenPosition, true);
     assert.match(stoppedOpen.positionNote, /Open exchange position: 1 contracts/);
 
     const flat = { ...connected, positions: [] };
-    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "running" }, "connected", flat).status, "running");
-    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "paused" }, "connected", flat).status, "paused");
-    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "emergency_stopped" }, "connected", flat).status, "emergency_stopped");
-    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "paused", lastError: "Cumulative daily loss limit breached." }, "connected", flat).status, "risk_halted");
-    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "paused", lastError: "Order submission uncertain; reconciliation required." }, "connected", flat).status, "reconciliation_pending");
-    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "stopped" }, "connected", flat).hasOpenPosition, false);
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "running" }, "connected", observation(flat)).status, "running");
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "paused" }, "connected", observation(flat)).status, "paused");
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "emergency_stopped" }, "connected", observation(flat)).status, "emergency_stopped");
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "paused", lastError: "Cumulative daily loss limit breached." }, "connected", observation(flat)).status, "risk_halted");
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "paused", lastError: "Order submission uncertain; reconciliation required." }, "connected", observation(flat)).status, "reconciliation_pending");
+    assert.equal(deriveTestnetBotDisplay({ ...baseBot, state: "stopped" }, "connected", observation(flat)).hasOpenPosition, false);
+
+    const { QueryClient, QueryObserver } = await import("@tanstack/react-query");
+    const { isCurrentTestnetBrokerQuery, testnetBrokerStaleTime } = await import("../client/src/session/testnet-state.ts");
+    const queryClient = new QueryClient();
+    let fail = false;
+    const queryKey = ["testnet-broker"];
+    queryClient.setQueryData(queryKey, flat);
+    const observer = new QueryObserver(queryClient,{
+        queryKey,retry:false,refetchOnMount:"always",
+        staleTime:query => testnetBrokerStaleTime(query.state.data,query.state.dataUpdatedAt),
+        queryFn:async()=>{if(fail)throw Error("broker offline");return flat;},
+    });
+    assert.equal(isCurrentTestnetBrokerQuery(observer.getCurrentResult()),false,"cache on mount");
+    const unsubscribe = observer.subscribe(()=>{});
+    try {
+        assert.equal(isCurrentTestnetBrokerQuery(await observer.refetch()),true);
+        fail = true;
+        const failed = await observer.refetch();
+        assert.deepEqual(failed.data,flat,"React Query retains the previous flat snapshot");
+        const display = deriveTestnetBotDisplay(baseBot,"connected",{
+            snapshot:failed.data,current:isCurrentTestnetBrokerQuery(failed),
+        });
+        assert.equal(display.hasOpenPosition,null);
+        assert.match(display.positionNote,/unverified/);
+    } finally {
+        unsubscribe();
+        queryClient.clear();
+    }
+
+    // Refetch failure, pending refresh, and cache on remount all use current=false.
+    for (const snapshot of [flat, connected]) {
+        const display = deriveTestnetBotDisplay(baseBot,"connected",{snapshot,current:false});
+        assert.equal(display.hasOpenPosition,null);
+        assert.match(display.positionNote,/unverified/);
+    }
+    for (const lastVerifiedAt of [null,"invalid",new Date(Date.now()-16_000).toISOString(),new Date(Date.now()+60_000).toISOString()]) {
+        assert.equal(deriveTestnetBotDisplay(baseBot,"connected",observation({...flat,lastVerifiedAt})).hasOpenPosition,null);
+    }
+    for (const positions of [null,[null],[{...connected.positions[0],size:""}],
+        [{...connected.positions[0],size:"NaN"}],[connected.positions[0],connected.positions[0]]]) {
+        assert.equal(deriveTestnetBotDisplay(baseBot,"connected",observation({...flat,positions})).hasOpenPosition,null);
+    }
+
+    const stopped = {...baseBot,state:"emergency_stopped"};
+    assert.match(deriveTestnetBotDisplay(stopped,"connected",observation(flat)).label,/pending/);
+    const note = "Bot orders reconciled. No residual account position observed for this instrument.";
+    const reconciled = {...stopped,lastError:note,activity:[{event:"emergency_reconciled",detail:note,at:flat.lastVerifiedAt}]};
+    assert.match(deriveTestnetBotDisplay(reconciled,"connected",observation(flat)).label,/reconciled · position flat/);
+    assert.match(deriveTestnetBotDisplay(reconciled,"connected",{snapshot:flat,current:false}).label,/closure unverified/);
+    assert.match(deriveTestnetBotDisplay(reconciled,"connected",observation({...flat,orders:[{productId:"27"}]})).label,/closure unverified/);
+
+});
+
+test("create intent covers every submitted bot field and reuses an identical retry key", async () => {
+    const {testnetCommandIntent} = await import("../client/src/session/testnet-state.ts");
+    const payload = {action:"create",instrumentId:"27",strategyId:"TA-001.futures@1",frame:"5m",
+        positionSize:"1",maxPositionSize:"2",maxDailyLoss:"100",stopLossPct:"2",takeProfitPct:"4",leverage:"1"};
+    const intent = testnetCommandIntent(payload);
+    const retryKey = randomUUID();
+    const keys = new Map([[intent,retryKey]]);
+    assert.equal(keys.get(testnetCommandIntent(Object.fromEntries(Object.entries(payload).reverse()))),retryKey);
+    for (const [field, value] of Object.entries(payload)) {
+        if (field !== "action") assert.notEqual(testnetCommandIntent({...payload,[field]:value+"x"}),intent,field);
+    }
+    const {leverage,...withoutLeverage} = payload;
+    assert.notEqual(testnetCommandIntent(withoutLeverage),intent);
 });
