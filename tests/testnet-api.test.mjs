@@ -207,3 +207,13 @@ test("create intent covers every submitted bot field and reuses an identical ret
     const {leverage,...withoutLeverage} = payload;
     assert.notEqual(testnetCommandIntent(withoutLeverage),intent);
 });
+
+test("renewal follows venue verification time even without bots and stops on failure",async()=>{
+ const {refreshDelay}=await import("../client/src/session/testnet-state.ts");
+ const s={enrolled:true,state:"connected",lastVerifiedAt:new Date(10000).toISOString(),instruments:[{id:"84"}]};
+ assert.equal(refreshDelay(s,23000),2000);
+ assert.equal(refreshDelay(s,25000),0);
+ assert.equal(refreshDelay({...s,instruments:[]},11000),0);
+ assert.equal(refreshDelay({...s,state:"error"},30000),null);
+ assert.equal(refreshDelay({...s,enrolled:false},30000),null);
+});

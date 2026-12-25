@@ -1,3 +1,4 @@
+import {quotes,candles} from "./market.ts";
 import * as picksValidate from "../api/futures-validated.generated.js";
 import {type PickCommand,type PickFilters} from "./picks-api.ts";
 import {QueryClient} from "@tanstack/react-query";
@@ -113,6 +114,12 @@ export class Workspace {
                     {...this.headers(),"Content-Type":"application/json"},body),check,true);
             }
         });
+    }
+    marketQuotes(){return this.checked(this.local("/market","GET",{}),quotes,true);}
+    marketBars(symbol:string,frame:string){return this.checked(this.local("/market?"+new URLSearchParams({symbol,frame}),"GET",{}),candles(symbol,frame),true);}
+    async executionStatus(){
+        return this.checked(this.local("/testnet/execution","GET",this.headers()),
+            (v):v is {armed:boolean}=>typeof (v as {armed?:unknown})?.armed==="boolean",true);
     }
     async expertPicks(filters:PickFilters={},command?:PickCommand){
         if(!this.state.session?.permissions.includes("audit.read"))throw Error("Expert Picks unavailable.");

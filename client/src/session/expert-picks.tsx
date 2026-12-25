@@ -26,7 +26,7 @@ function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean
     return <article className="terminal-panel pick-card" aria-label={pick.symbol+" "+pick.strategyId}>
         <header><div><p className="pick-eyebrow">{pick.category} · {pick.timeframe} · SIMULATED</p>
             <h2>{pick.symbol??pick.instrumentId} <span className={pick.direction==="BUY"?"pick-buy":"pick-sell"}>{pick.direction}</span></h2>
-            <p>{pick.strategyId} · Revision {pick.revision} · {pick.status}</p></div>
+            <p>Signal {when(pick.effectiveAt)} · {pick.strategyId} · Revision {pick.revision} · {pick.status}</p></div>
             <div className="pick-score"><strong>{pick.score.points}/100</strong><span>Heuristic score</span></div></header>
         <dl className="pick-levels">
             <div className="pick-entry"><dt>Entry range · USD</dt><dd>{formatDecimal(pick.entryRange.low)} – {formatDecimal(pick.entryRange.high)}</dd></div>
@@ -77,7 +77,7 @@ export default function ExpertPicks(){
     async function command(value:PickCommand):Promise<boolean>{
         if(busy)return false;
         setBusy(true);setProblem("");
-        try{const result=await workspace.expertPicks({},value);if(value.action==="preview")setPreview(result.preview);await query.refetch();return true;}
+        try{const result=await workspace.expertPicks({},value);if(value.action==="publish"){workspace.queries.setQueryData([...workspace.viewKey("expert-picks"),{}],result);setFilters({});return true;}if(value.action==="preview")setPreview(result.preview);await query.refetch();return true;}
         catch{setProblem("The operation is unavailable. Refresh the pick and check your current scope.");return false;}
         finally{setBusy(false);}
     }
@@ -92,7 +92,7 @@ export default function ExpertPicks(){
     }
     return <section className="expert-picks terminal-page">
         <header className="picks-heading"><div><h1>Expert Picks</h1><p>Strategy-generated synthetic opportunities · PAPER observation plans</p></div>
-            <button type="button" className="terminal-button" disabled={busy||query.isPending} onClick={()=>void command({action:"publish"})}>Run synthetic analysis</button></header>
+            <button type="button" className="terminal-button" disabled={busy||query.isPending} onClick={()=>void command({action:"publish"})}>{busy?"Working…":"Run synthetic analysis"}</button></header>
         <div className="terminal-panel picks-filters">
             <label>Market category<select value={filters.category??""} onChange={e=>filter("category",e.target.value)}>
                 <option value="">All categories</option>{categories.map(x=><option key={x}>{x}</option>)}</select></label>

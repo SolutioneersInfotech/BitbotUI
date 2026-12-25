@@ -1,3 +1,4 @@
+import "./terminal-standard.css";
 import {recoveryLink} from './standard-routes';
 import {canAutoRedirect,clearAuthStorage,clearRedirectGuard,consumeReturnTo,LOGIN_PATH,readAuthError,recordAutoRedirect,saveReturnTo} from './auth-guard';
 import {createContext,lazy,Suspense,useContext,useEffect,useState,useSyncExternalStore} from "react";
@@ -200,8 +201,8 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
     return <TerminalShell profile={standardEnabled?"standard":"session"} actions={ready && (
         <button className="terminal-button" type="button" disabled={signingOut} onClick={()=>onSignOut?onSignOut():act(workspace.revoke())}>Sign out</button>
     )}>
-        <div className="terminal-page space-y-5">
-            <header>{standardEnabled&&path!=="/"?<p>Authenticated workspace · Synthetic PAPER / BACKTEST</p>:<><h1>Workspace</h1><p>{standardEnabled?"Authenticated PAPER / BACKTEST account directory":"Paper account access"}</p></>}</header>
+        <div className={standardEnabled&&ready?"b16-directory":"terminal-page space-y-5"}>
+            {!standardEnabled&&<header><h1>Workspace</h1><p>Paper account access</p></header>}
             {path !== "/"&&!standardEnabled ? <div className="terminal-panel">
                 <DataState state="unavailable">This route requires a capability that is unavailable in the session profile.</DataState>
             </div> : !ready ? <section className="terminal-panel space-y-4">
@@ -211,7 +212,7 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
                 {state.phase!=="pending" && <a className="terminal-button" href="/api/v1/auth/login">Sign in</a>}
                 {standardEnabled&&recoveryLink(import.meta.env.VITE_OIDC_ISSUER)&&<a className="terminal-button" href={recoveryLink(import.meta.env.VITE_OIDC_ISSUER)} referrerPolicy="no-referrer" rel="noreferrer">Forgot password? Open secure Auth Service</a>}
                 {state.phase==="unavailable"&&<button className="terminal-button" onClick={()=>void workspace.refresh()}>Retry connection</button>}
-            </section> : standardEnabled&&path!=="/"?<section className="terminal-panel"><a className="terminal-button" href="/">Manage authorized accounts</a></section>:<section className="terminal-panel space-y-4" aria-label="Account scope">
+            </section> : <section className={standardEnabled?"b16-tools":"terminal-panel space-y-4"} aria-label="Account scope">
                 <label className="grid max-w-sm gap-2">Organization
                     <select className="terminal-button" value={state.session!.tenantId} onChange={e=>act(workspace.switchTenant(e.target.value))}>
                         {(tenants.data?.items??[]).map(t=><option key={t.tenantId} value={t.tenantId}>{t.displayName}</option>)}
@@ -233,7 +234,7 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
                     : capabilities.isError ? <DataState state="error">Capabilities unavailable.</DataState>
                     : capabilities.data.items.length === 0 ? <DataState state="empty">{standardEnabled?"No scoped spot/data capability grants. Futures availability is discovered separately.":"No enabled capabilities."}</DataState>
                     : <p>{capabilities.data.items.length} available capabilities</p>)}
-                {standardEnabled&&<p>Synthetic financial profiles only. Directory selection does not change server-configured trading anchors. Use authorized broker/account selection in Bots. LIVE disabled.</p>}
+                {standardEnabled&&<small>Directory only · Bot accounts are selected in Automation Studio</small>}
                 {(error||tenants.isError||accounts.isError) && <DataState state="error">{error||"Workspace data unavailable."}</DataState>}
             </section>}
         </div>

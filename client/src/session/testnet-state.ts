@@ -140,3 +140,10 @@ export function deriveTestnetBotDisplay(
 
     return { status, label, hasOpenPosition, positionNote, evidenceNote };
 }
+
+export function refreshDelay(snapshot: BrokerStatus | undefined, now: number) {
+    if (!snapshot?.enrolled || snapshot.state !== "connected" || snapshot.lastError) return null;
+    const verified = Date.parse(snapshot.lastVerifiedAt ?? "");
+    if (!snapshot.instruments.length || !Number.isFinite(verified) || verified > now) return 0;
+    return Math.max(0,verified + testnetBrokerFreshnessMs - now);
+}
