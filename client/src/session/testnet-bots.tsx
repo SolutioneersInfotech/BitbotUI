@@ -70,6 +70,9 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
     const [stopLossPct, setStopLossPct] = useState("2");
     const [takeProfitPct, setTakeProfitPct] = useState("4");
     const [leverage, setLeverage] = useState("1");
+    useEffect(() => {
+        if (!board.instruments.some(i => i.id === instrumentId)) setInstrumentId(board.instruments[0]?.id ?? "");
+    }, [board.instruments, instrumentId]);
 
     const valid = Boolean(eligible && board.instruments.some(i => i.id === instrumentId) && instrumentId && strategyId && frame && Number.isInteger(Number(positionSize)) && Number(positionSize) >= 1 && Number.isInteger(Number(maxPositionSize)) && Number(maxPositionSize) >= Number(positionSize) && Number(maxDailyLoss) > 0 && Number(stopLossPct) > 0 && Number(takeProfitPct) > 0 && Number(leverage) >= 1);
 
