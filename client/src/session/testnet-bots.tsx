@@ -247,8 +247,7 @@ export default function TestnetBots({title = "Delta TESTNET Automation", manage 
         if (!status?.enrolled || status.state === "disconnected" || brokerQuery.isFetching || manualBusy) return;
         if (status.instruments.length && testnetBrokerStaleTime(status, brokerQuery.dataUpdatedAt) > 0) return;
         if (autoAttempt.current) return;
-        autoAttempt.current = true;
-        const timer = setTimeout(refreshBroker, 500);
+        const timer = setTimeout(() => { autoAttempt.current = true; refreshBroker(); }, 500);
         return () => clearTimeout(timer);
     }, [brokerQuery.dataUpdatedAt, brokerQuery.data?.enrolled]);
     const running = query.data?.items.some((b) => b.state === "running" || (b.state === "emergency_stopped" && !isTestnetStopReconciled(b)));
