@@ -1,0 +1,26 @@
+.terminal-shell:has(.b16-directory){--astra-space:clamp(12px,1.4vw,22px);font-variant-numeric:tabular-nums;font-size:14px}
+.b16-directory,.b16-strip{padding:10px var(--astra-space);background:var(--astra-nav);border-bottom:1px solid var(--astra-line)}
+.b16-tools,.b16-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.b16-strip{flex-wrap:nowrap;white-space:nowrap;overflow:auto;scrollbar-width:thin;gap:22px;font-size:12px}
+.b16-strip strong,.b16-tools strong{font-size:11px;letter-spacing:.09em;color:var(--astra-accent)}
+.b16-strip em{color:var(--astra-negative);font-style:normal}
+.b16-strip em[data-up=true]{color:var(--astra-positive)}
+.b16-tools label{display:flex;align-items:center;color:var(--astra-muted);font-size:12px}
+.b16-tools :is(button,select),.b16-directory~* :is(.bot-config,.picks-filters) select{padding:7px 10px;max-width:100%;border:1px solid var(--astra-line);background:var(--astra-raised);color:var(--astra-ink);border-radius:6px}
+.b16-directory~* [aria-pressed=true],.b16-tools button:hover{background:var(--astra-active);border-color:var(--astra-accent);color:var(--astra-accent)}
+.b16-directory small,.b16-market small,.b16-market p{color:var(--astra-muted);font-size:12px}
+.b16-market{display:grid;gap:10px;margin-block:12px;grid-template-columns:minmax(0,1fr)}
+.b16-market h2{font-size:22px;letter-spacing:-.03em}
+.b16-directory~.terminal-page+.terminal-page{padding-top:0}
+.b16-directory~* .bot-config{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:16px}
+.b16-directory~* .bot-config label{max-width:none}
+.b16-directory~* .bot-config :is(input,select){width:100%;min-height:40px}
+.b16-directory~* .bot-config small{grid-column:1/-1}
+.b16-directory~* :is(.bot-card,.pick-card){border-top:2px solid var(--astra-accent)}
+.b16-directory~* th{font-size:11px;letter-spacing:.04em;color:var(--astra-muted)}
+.b16-directory~* td{font-variant-numeric:tabular-nums}
+@media(max-width:720px){.b16-directory .b16-tools label{width:100%;justify-content:space-between}.b16-directory select{max-width:56vw}.b16-tools{gap:6px}}
+.b16-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.b16-summary svg{width:100%}
+.b16-advanced{grid-column:1/-1}
+.b16-advanced summary,.bot-blocks summary{cursor:pointer;color:var(--astra-accent);padding:8px 0}

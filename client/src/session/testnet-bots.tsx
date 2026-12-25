@@ -1,6 +1,6 @@
 import MarketView from "./market-view";
 import {useQuery} from "@tanstack/react-query";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {Link} from "wouter";
 import {Activity,ChevronDown,ChevronUp,OctagonAlert,Plus,RefreshCw} from "lucide-react";
 import {DataState} from "@/components/terminal/states";
@@ -114,6 +114,7 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
         <label>Position size (integer contracts)
             <input inputMode="numeric" required value={positionSize} onChange={(e) => setPositionSize(e.target.value)}/>
         </label>
+        <details className="b16-advanced"><summary>Exposure limits, protection and leverage</summary><div className="bot-config">
         <label>Max position limit (contracts)
             <input inputMode="numeric" required value={maxPositionSize} onChange={(e) => setMaxPositionSize(e.target.value)}/>
         </label>
@@ -129,17 +130,20 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
         <label>Leverage
             <input inputMode="decimal" required value={leverage} onChange={(e) => setLeverage(e.target.value)}/>
         </label>
+        </div></details>
         <button type="submit" className="terminal-button futures-primary" disabled={busy || !valid}>Create stopped TESTNET bot</button>
+        <small>Max {maxPositionSize} contracts · Loss limit {maxDailyLoss} · SL {stopLossPct}% · TP {takeProfitPct}% · {leverage}×</small>
         {!board.instruments.length && <DataState state="empty">No eligible TESTNET instruments. Refresh the broker snapshot.</DataState>}
     </form>;
 }
 
-function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, manage, refreshBusy}: {
+function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, manage, refreshBusy,formChange}: {
     board: Board;
     brokerStatus?: BrokerStatus;
     brokerCurrent: boolean;
     refresh: () => void;
     refreshBusy?: boolean;
+    formChange:(open:boolean)=>void;
 
     title: string;
     manage: boolean;
@@ -149,6 +153,7 @@ function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, m
     const [adding, setAdding] = useState(manage && !board.items.length);
     const execution = useQuery({queryKey:workspace.viewKey("testnet-execution"),queryFn:()=>workspace.executionStatus(),refetchInterval:15000,retry:false});
     const armed = execution.isSuccess ? execution.data.armed : undefined;
+    useEffect(()=>formChange(adding),[adding,formChange]);
     const [open, setOpen] = useState("");
     const busy = Boolean(action.busy);
 
@@ -192,7 +197,7 @@ function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, m
             </div>
         </Header>
 
-        <p role="status">{armed===undefined?"Execution status unavailable":armed?"TESTNET API armed":"Signal only · TESTNET disarmed"} · LIVE disabled</p>
+        <p role="status">{armed===undefined?"Execution status unavailable":armed?"TESTNET API armed":"TESTNET API disarmed · See worker activity for signal outcomes"} · LIVE disabled</p>
         {manage && adding && !brokerCurrent && <p role="status">{refreshBusy?"Refreshing Delta snapshot…":"Snapshot stale or unavailable. Refresh before creating a bot."}</p>}
         {action.problem && <DataState state="error">{action.problem}</DataState>}
         {manage && adding && <CreateTestnetBot board={board} busy={busy} eligible={brokerCurrent && brokerStatus?.state === "connected" && !brokerStatus.lastError && board.instruments.every(i => brokerStatus.instruments.some(j => j.id === i.id))} submit={submit}/>}
@@ -208,7 +213,7 @@ function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, m
             return <article className="futures-panel bot-card" key={bot.id}>
                 <div className="bot-head">
                     <div>
-                        <span className="bot-state" data-state={dataState}>{display.status==="running" && armed===false?"Running · Signal only":display.label}</span>
+                        <span className="bot-state" data-state={dataState}>{display.status==="running" && bot.activity.at(-1)?.event==="signal_only"?"Running · Signal only":display.label}</span>
                         <h2>{bot.symbol} · {strategyLabel(board, bot.strategyId)} · {bot.frame}</h2>
                         <p className="futures-caption">Mode: TESTNET · Size {bot.positionSize}/{bot.maxPositionSize} · SL {bot.stopLossPct}% / TP {bot.takeProfitPct}% · {display.evidenceNote}</p>
                         {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
@@ -241,6 +246,8 @@ export default function TestnetBots({title = "Delta TESTNET Automation", manage 
     const {workspace} = useSessionFoundation();
     const refreshAction = useFuturesAction();
 
+    const [creating,setCreating]=useState(false);
+    const attempts=useRef(0);
     const manualBusy = Boolean(refreshAction.busy);
     const refreshBroker = () => {
         if (manualBusy || brokerQuery.isFetching) return;
@@ -252,12 +259,14 @@ export default function TestnetBots({title = "Delta TESTNET Automation", manage 
         });
     };
     useEffect(() => {
-        if (!manage || !brokerQuery.isFetchedAfterMount || !brokerQuery.isSuccess || brokerQuery.isFetching || manualBusy || refreshAction.problem) return;
+        if (!manage || !creating || !brokerQuery.isFetchedAfterMount || !brokerQuery.isSuccess || brokerQuery.isFetching || manualBusy || refreshAction.problem) return;
         const delay = refreshDelay(brokerQuery.data, Date.now());
         if (delay === null) return;
-        const timer = setTimeout(refreshBroker, Math.max(1000,delay));
+        if (delay>0) attempts.current=0;
+        if (attempts.current>=2) return;
+        const timer = setTimeout(()=>{attempts.current++;refreshBroker()}, Math.max(1500,delay));
         return () => clearTimeout(timer);
-    }, [manage,brokerQuery.dataUpdatedAt,brokerQuery.isFetchedAfterMount,brokerQuery.isFetching,brokerQuery.isSuccess,manualBusy,refreshAction.problem]);
+    }, [manage,creating,brokerQuery.dataUpdatedAt,brokerQuery.isFetchedAfterMount,brokerQuery.isFetching,brokerQuery.isSuccess,manualBusy,refreshAction.problem]);
     const running = query.data?.items.some((b) => b.state === "running" || (b.state === "emergency_stopped" && !isTestnetStopReconciled(b)));
 
     useEffect(() => {
@@ -271,5 +280,5 @@ export default function TestnetBots({title = "Delta TESTNET Automation", manage 
         return () => clearInterval(timer);
     }, [running, query, brokerQuery]);
 
-    return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}{brokerQuery.data?.lastError && <DataState state="error">{brokerQuery.data.lastError}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent && !manualBusy && !refreshAction.problem} refresh={refreshBroker} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
+    return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}{brokerQuery.data?.lastError && <DataState state="error">{brokerQuery.data.lastError}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent && !manualBusy && !refreshAction.problem} formChange={setCreating} refresh={()=>{attempts.current=0;refreshBroker()}} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
 }

@@ -147,6 +147,7 @@ function DeltaTestnetIntegration() {
                     {label:"Verified at",value:status.lastVerifiedAt?new Date(status.lastVerifiedAt).toLocaleString():"—"},
                     {label:"Unrealized P&L",value:status.pnl.unrealized?`${formatDecimal(status.pnl.unrealized)} ${status.pnl.currency??""}`:"—"},
                 ]}/>
+                {status.enrolled&&status.state==="connected"&&<p role="status">Enrollment verified · Account history includes activity outside TradeAstra bots.</p>}
                 {status.state==="disconnected"&&<DataState state="unavailable">Broker disconnected. Submit Delta Exchange India TESTNET API credentials to verify connectivity.</DataState>}
                 {status.state==="unauthorized"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET rejected the credentials."}</DataState>}
                 {status.state==="error"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET unreachable."}</DataState>}
@@ -161,7 +162,7 @@ function DeltaTestnetIntegration() {
                 }}>
                     <label>TESTNET API Key<input className="terminal-button" type="password" autoComplete="off" required minLength={8} value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label>
                     <label>TESTNET API Secret<input className="terminal-button" type="password" autoComplete="off" required minLength={8} value={apiSecret} onChange={e=>setApiSecret(e.target.value)}/></label>
-                    <label>Account label (optional)<input className="terminal-button" type="text" autoComplete="off" value={accountId} onChange={e=>setAccountId(e.target.value)}/></label>
+                    <label>Numeric TESTNET user ID (optional)<input className="terminal-button" type="text" autoComplete="off" value={accountId} onChange={e=>setAccountId(e.target.value)}/></label>
                     <button className="terminal-button futures-primary" type="submit" disabled={Boolean(action.busy)||apiKey.trim().length<8||apiSecret.trim().length<8}>
                         {action.busy==="enroll"?"Verifying…":"Verify & connect TESTNET"}
                     </button>

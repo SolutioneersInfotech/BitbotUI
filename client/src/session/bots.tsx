@@ -102,7 +102,7 @@ function Configure({board:all,busy,submit}:{board:Board;busy:boolean;submit:(c:C
         <label>Virtual capital · {spec?.capital.currency??"Unavailable"}<input inputMode="decimal" value={selection.capital} required maxLength={24}
             onChange={e=>update("capital",e.target.value)}/></label>
         <button type="submit" className="terminal-button futures-primary" disabled={busy||!valid}>Create stopped bot</button>
-        {!board.instruments.length&&<DataState state="empty">No eligible instruments advertised.</DataState>}
+        {!board.instruments.length&&<DataState state="empty">{account?"No eligible instruments advertised.":"Choose a broker and virtual account to discover instruments."}</DataState>}
         {!valid&&<p role="status">Select currently supported parameters within the advertised capital limits.</p>}
         <small>{spec?.source??"Unavailable"} · {spec?spec.capital.min+"–"+spec.capital.max+" "+spec.capital.currency:"Capital unavailable"} · Isolated wallet. Starting requires a separate action.</small>
     </form>;
@@ -128,6 +128,14 @@ function Dashboard({board,refresh,stale,title="Paper bots",manage=true}:{board:B
         {stale&&<DataState state="stale">Discovery is stale. Refresh before sending commands.</DataState>}
         {action.problem&&<DataState state="error">{action.problem}</DataState>}
         {manage&&adding&&<Configure board={board} submit={submit} busy={busy}/>}
+        {!manage&&board.items.length>0&&<div className="b16-summary" aria-label="Wallet overview">
+            {board.items.map(b=><div key={b.id} className="terminal-panel">
+                <small>{family(board,b.variant)} · {b.id.slice(0,6)} · PAPER</small>
+                <h2>{title==="Risk Guardian"?"Drawdown "+ratio(b.metrics.drawdown):title==="Profit Manager"?"Realized USD "+value(b.realized):"Equity USD "+value(b.equity)}</h2>
+                <Curve bot={b}/>
+                <small>Equity by event · {b.feed} feed · Stop {value(b.stop)}</small>
+            </div>)}
+        </div>}
         <div className="futures-section-title"><h2>Wallet comparison · USD</h2>
             <span>{board.items.filter(b=>b.state==="running").length} running / {board.items.length} configured</span></div>
         {!board.items.length&&<DataState state="empty">Create a bot to compare isolated PAPER wallets.</DataState>}
@@ -167,9 +175,9 @@ function Dashboard({board,refresh,stale,title="Paper bots",manage=true}:{board:B
         <p className="futures-caption">Equity by event · last 120 observations, independent scales. A dash means unavailable.
             Win rate and profit factor use closed reductions after fees. Net includes funding. Pause and stop block entries.
             A separate worker supervises open positions while observations are available.</p>
-        <section className="futures-panel bot-blocks"><h2>Unavailable modes</h2>
+        <details className="futures-panel bot-blocks"><summary>Unavailable modes and qualification requirements</summary>
             {board.blocked.map(x=><p key={x.mode}><b>{x.mode}</b> {x.reason}</p>)}
-        </section>
+        </details>
     </>;
 }
 

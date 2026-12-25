@@ -77,7 +77,7 @@ export default function ExpertPicks(){
     async function command(value:PickCommand):Promise<boolean>{
         if(busy)return false;
         setBusy(true);setProblem("");
-        try{const result=await workspace.expertPicks({},value);if(value.action==="publish")setFilters({});if(value.action==="preview")setPreview(result.preview);await query.refetch();return true;}
+        try{const result=await workspace.expertPicks({},value);if(value.action==="publish"){workspace.queries.setQueryData([...workspace.viewKey("expert-picks"),{}],result);setFilters({});return true;}if(value.action==="preview")setPreview(result.preview);await query.refetch();return true;}
         catch{setProblem("The operation is unavailable. Refresh the pick and check your current scope.");return false;}
         finally{setBusy(false);}
     }
