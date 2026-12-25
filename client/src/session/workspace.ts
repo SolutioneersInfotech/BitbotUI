@@ -114,6 +114,10 @@ export class Workspace {
             }
         });
     }
+    async executionStatus(){
+        return this.checked(this.local("/testnet/execution","GET",this.headers()),
+            (v):v is {armed:boolean}=>typeof (v as {armed?:unknown})?.armed==="boolean",true);
+    }
     async expertPicks(filters:PickFilters={},command?:PickCommand){
         if(!this.state.session?.permissions.includes("audit.read"))throw Error("Expert Picks unavailable.");
         const generation=this.generation;
