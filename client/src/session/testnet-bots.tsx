@@ -1,3 +1,4 @@
+import MarketView from "./market-view";
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
 import {Link} from "wouter";
@@ -30,6 +31,7 @@ function BotDetails({bot, display}: {bot: Bot; display: ReturnType<typeof derive
             {label: "Realized P&L", value: bot.pnl.realized ? formatDecimal(bot.pnl.realized) : "—"},
             {label: "Unrealized P&L", value: bot.pnl.unrealized ? formatDecimal(bot.pnl.unrealized) : "—"},
         ]}/>
+        <MarketView fixed={bot.symbol}/>
         <p role="status">{display.evidenceNote}</p>
         <p role="status">{display.positionNote}</p>
         {bot.lastSignal && <p>Last signal: <strong>{bot.lastSignal.action}</strong> — {bot.lastSignal.reason} ({new Date(bot.lastSignal.at).toLocaleTimeString()})</p>}
