@@ -36,8 +36,8 @@ test('stream responses are passed through without buffering and errors are sanit
  const failed=await onRequest({env,request:new Request(root+'/api/v1/session')});
  assert.equal(failed.status,502);assert.equal(await failed.text(),'');
 });
-test('Functions invocation is scoped to API paths',()=>{
- assert.deepEqual(JSON.parse(readFileSync('client/public/_routes.json')),{version:1,include:['/api/v1/*'],exclude:[]});
+test('Functions invocation is scoped to API and exact RiskStream paths',()=>{
+ assert.deepEqual(JSON.parse(readFileSync('client/public/_routes.json')),{version:1,include:['/api/v1/*','/ws/v1'],exclude:[]});
 });
 
 test('upgrade preserves the socket while removing echoed ingress metadata',async t=>{
