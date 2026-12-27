@@ -1,0 +1,95 @@
+import {useEffect,useState} from "react";
+import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
+import {Button,useFuturesAction} from "./futures/shared";
+import {LifecycleError,fresh,reasonText,permitted,label,type Filter,type Life,type Operation,type Preview} from "./retirement-state";
+
+export function LifecycleFilters({value,change}:{value:Filter;change:(f:Filter)=>void}){
+    return <div className="flex flex-wrap gap-2" role="group" aria-label="TESTNET bot visibility">
+        {(["active","archived","all"] as const).map(f=><button key={f} type="button" aria-pressed={value===f}
+            className={"terminal-button capitalize "+(value===f?"futures-primary":"")} onClick={()=>change(f)}>{f}</button>)}
+    </div>;
+}
+export function ArchiveCard({row,children}:{row:Life;children?:React.ReactNode}){
+    return <article className="futures-panel bot-card space-y-2">
+        <div className="bot-head flex flex-wrap items-center justify-between gap-3"><h2>{row.symbol} · TESTNET</h2><span className="bot-state">Archived{row.quarantined?" · Quarantined":""}</span></div>
+        <p className="futures-caption break-all">{row.id} · Revision {row.revision}</p>
+        <p>Archived {row.archivedAt??"date unavailable"} · Historical inventory {row.confirmedLots===null?"unavailable":row.confirmedLots+" lots"}</p>
+        {row.disposition&&<p>{row.disposition.replaceAll("_"," ")}</p>}
+        {children??<p className="futures-caption">Trades, fills, P&amp;L and audit details are unavailable in the archived API. Records are retained.</p>}
+    </article>;
+}
+const names={archive:"Archive",delete:"Delete",preview:"Reconcile"};
+export function RetirementActions({row,current,choose}:{row:Life;current:boolean;choose:(op:Operation)=>void}){
+    return <>{permitted(row,current).map(op=><Button key={op} onClick={()=>choose(op)}>{names[op]}</Button>)}</>;
+}
+export function RetirementDialog({row,op,close,current,onArchive}:{onArchive:()=>void;row:Life;op:Operation;close:()=>void;current:boolean}){
+    const action=useFuturesAction();
+    const [order,setOrder]=useState("");
+    const [quarantine,setQuarantine]=useState(false);
+    const [approved,setApproved]=useState(false);
+    const [preview,setPreview]=useState<Preview>();
+    const [now,setNow]=useState(Date.now);
+    useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(t);},[]);
+    const expired=!!preview&&now>=preview.expiresAt;
+    const reconcile=op==="preview";
+    const allowed=permitted(row,current).includes(op);
+    const blocked=(!!preview&&preview.confirmedLots!==row.confirmedLots)||!!action.busy||!allowed||expired||(reconcile&&!quarantine&&!/^[1-9]\d{0,14}$/.test(order))||
+        (reconcile&&!!preview&&!approved);
+    function submit(){
+        if(blocked||!row.generation||!fresh(row)||(preview&&preview.expiresAt<=Date.now()))return;
+        const base={id:row.id,generation:row.generation,revision:row.revision};
+        const input=quarantine?base:{...base,orderId:order};
+        action.run(op,async(api,signal,key)=>{
+            const request=key(JSON.stringify([op,input,preview?.expiresAt]));
+            if(op==="archive")await api.testnetArchive({...base,confirmation:"archive"},request);
+            else if(op==="delete")await api.testnetDelete({...base,confirmation:"delete"},request);
+            else if(!preview){
+                const verified=await api.testnetPreview(input,request);
+                signal.throwIfAborted();
+                if(verified.confirmedLots!==row.confirmedLots)throw new LifecycleError("Inventory changed. Close and review the updated quantities.");
+                setPreview(verified);
+                return;
+            }else{
+                const {token,expiresAt,disposition}=preview;
+                await api.testnetConfirm({...input,token,expiresAt,disposition,confirmation:disposition},request);
+            }
+            signal.throwIfAborted();
+            if(op==="archive")onArchive();
+            close();
+        });
+    }
+    return <Dialog open onOpenChange={v=>{if(!v&&!action.busy)close();}}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto w-[94vw]">
+            <DialogHeader><DialogTitle>{names[op]} {row.symbol} · TESTNET</DialogTitle>
+                <DialogDescription className="break-all">{label(row)} · {row.id} · Revision {row.revision}</DialogDescription>
+            </DialogHeader>
+            {op==="archive"?<p>This permanently prevents restart and moves the bot to Archived. Execution history and any quarantine restrictions remain intact.</p>:
+             op==="delete"?<p>Remove this unused bot from every list permanently. Only unused configurations qualify. The audit record is retained.</p>:
+             <>
+                <p>{reasonText(row.reason)}</p>
+                <div className="rounded-md border p-3 space-y-1">
+                    <p>Confirmed bot inventory · {preview?.confirmedLots??row.confirmedLots??"Unavailable"} lots</p>
+                    <p>Exchange position · {fresh(row)&&row.reason==="inventory_mismatch"?"Flat at verification":"Unverified"}</p>
+                    <p>Snapshot · {fresh(row)?"Fresh":"Stale"} · {row.verifiedAt??"Unavailable"}</p>
+                    <p>Evidence · {!preview?"Awaiting review":preview.disposition==="manual_close"?"Closing order and fills verified":"Closure unattributed"}</p>
+                </div>
+                {!preview?<fieldset disabled={!!action.busy} className="space-y-3">
+                    <label className="block">External reduce-only closing order ID
+                        <input className="mt-1 block w-full rounded border bg-transparent p-2" inputMode="numeric" maxLength={15}
+                            disabled={quarantine} value={order} onChange={e=>setOrder(e.target.value)}/></label>
+                    <label><input type="checkbox" checked={quarantine} onChange={e=>setQuarantine(e.target.checked)}/> Request permanent quarantine instead (administrative authorization required)</label>
+                </fieldset>:<>
+                    <p>{quarantine?"Permanent quarantine blocks this instrument even after archival or re-enrollment. Attribution remains unresolved.":"Attribute order "+order+" to this bot’s external closure. The bot cannot restart. No fill or P&L will be created."}</p>
+                    <label><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/> I confirm this {quarantine?"permanent quarantine":"manual closure"} as the owner.</label>
+                    <p>{expired?"Preview expired. Close and preview again.":"Preview expires in "+Math.ceil((preview.expiresAt-now)/1000)+"s"}</p>
+                </>}
+             </>}
+            {!allowed&&!action.busy&&<p role="status">Eligibility changed or expired. Close, refresh and review again.</p>}
+            {action.problem&&<p role="alert">{action.problem}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+                <Button disabled={!!action.busy} onClick={close}>Cancel</Button>
+                <Button primary disabled={blocked} onClick={submit}>{action.busy?"Checking…":reconcile?!preview?"Preview":quarantine?"Confirm permanent quarantine":"Confirm manual closure":"Confirm "+op}</Button>
+            </div>
+        </DialogContent>
+    </Dialog>;
+}

@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "a25c64e9a3221775da9d76bd315a458b3f96913e031488103c553bb7ced530bf" as const;
+export const futuresContractDigest = "f9e2ae00c3c523dd852ba4600990649e391ed936c40f9386d1cbec574b069317" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -449,6 +449,86 @@ export interface paths {
         get: operations["getTestnetBotBoard"];
         put?: never;
         post: operations["postTestnetBotCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/bots/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTestnetLifecycle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/bots/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archiveTestnetBot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/bots/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteUnusedTestnetBot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/bots/reconciliation/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewTestnetReconciliation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/bots/reconciliation/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmTestnetReconciliation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1470,6 +1550,79 @@ export interface components {
         TestnetBotReply: {
             bot: components["schemas"]["TestnetBotReport"] | null;
             board: components["schemas"]["TestnetBotBoard"];
+        };
+        TestnetLifecycle: {
+            /** @enum {string} */
+            mode: "TESTNET";
+            items: {
+                /** Format: uuid */
+                id: string;
+                revision: string;
+                generation: string | null;
+                symbol: string;
+                instrumentId: string;
+                /** @enum {string} */
+                lifecycle: "running" | "paused" | "stopped" | "emergency_stopped" | "archived" | "quarantined" | "reconciled";
+                quarantined: boolean;
+                archivedAt: string | null;
+                disposition: string | null;
+                confirmedLots: string | null;
+                reason: string;
+                actions: ("archive" | "delete" | "preview")[];
+                snapshotFresh: boolean;
+                verifiedAt: string | null;
+            }[];
+        };
+        TestnetArchiveRequest: {
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            generation: string;
+            /** @enum {string} */
+            confirmation: "archive";
+        };
+        TestnetDeleteRequest: {
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            generation: string;
+            /** @enum {string} */
+            confirmation: "delete";
+        };
+        TestnetPreviewRequest: {
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            generation: string;
+            orderId?: string;
+        };
+        TestnetConfirmRequest: {
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            generation: string;
+            orderId?: string;
+            token: string;
+            expiresAt: number;
+            /** @enum {string} */
+            disposition: "manual_close" | "quarantine";
+            /** @enum {string} */
+            confirmation: "manual_close" | "quarantine";
+        };
+        TestnetReconciliationPreview: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            disposition: "manual_close" | "quarantine";
+            token: string;
+            expiresAt: number;
+            confirmedLots: string;
+        };
+        TestnetRetirementReceipt: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            disposition: "archive" | "delete" | "manual_close" | "quarantine";
         };
     };
     responses: never;
@@ -2512,6 +2665,181 @@ export interface operations {
                 };
             };
             /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listTestnetLifecycle: {
+        parameters: {
+            query?: {
+                filter?: "active" | "archived" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped TESTNET lifecycle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetLifecycle"];
+                };
+            };
+            /** @description Sanitized rejection */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    archiveTestnetBot: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestnetArchiveRequest"];
+            };
+        };
+        responses: {
+            /** @description Scoped TESTNET lifecycle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetRetirementReceipt"];
+                };
+            };
+            /** @description Sanitized rejection */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteUnusedTestnetBot: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestnetDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Scoped TESTNET lifecycle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetRetirementReceipt"];
+                };
+            };
+            /** @description Sanitized rejection */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewTestnetReconciliation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestnetPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Scoped TESTNET lifecycle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetReconciliationPreview"];
+                };
+            };
+            /** @description Sanitized rejection */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirmTestnetReconciliation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestnetConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Scoped TESTNET lifecycle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetRetirementReceipt"];
+                };
+            };
+            /** @description Sanitized rejection */
             default: {
                 headers: {
                     [name: string]: unknown;

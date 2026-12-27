@@ -24,3 +24,10 @@ export function TestnetBotReport(value: unknown): value is components["schemas"]
 export function TestnetBotBoard(value: unknown): value is components["schemas"]["TestnetBotBoard"];
 export function TestnetBotCommand(value: unknown): value is components["schemas"]["TestnetBotCommand"];
 export function TestnetBotReply(value: unknown): value is components["schemas"]["TestnetBotReply"];
+export function TestnetLifecycle(value: unknown): value is components["schemas"]["TestnetLifecycle"];
+export function TestnetReconciliationPreview(value: unknown): value is components["schemas"]["TestnetReconciliationPreview"];
+export function TestnetRetirementReceipt(value: unknown): value is components["schemas"]["TestnetRetirementReceipt"];
+export function TestnetArchiveRequest(value: unknown): value is components["schemas"]["TestnetArchiveRequest"];
+export function TestnetDeleteRequest(value: unknown): value is components["schemas"]["TestnetDeleteRequest"];
+export function TestnetPreviewRequest(value: unknown): value is components["schemas"]["TestnetPreviewRequest"];
+export function TestnetConfirmRequest(value: unknown): value is components["schemas"]["TestnetConfirmRequest"];

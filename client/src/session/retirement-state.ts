@@ -1,0 +1,65 @@
+import type {components} from "../api/futures.generated.ts";
+
+type Schema=components["schemas"];
+export type Life=Schema["TestnetLifecycle"]["items"][number];
+export type Filter="active"|"archived"|"all";
+export type Operation=Life["actions"][number];
+export type Preview=Schema["TestnetReconciliationPreview"];
+
+const reasons:Record<string,string>={
+    inventory_mismatch:"Confirmed bot inventory differs from the flat exchange account. Review closure evidence.",
+    incomplete_inventory:"Incomplete fill history. Resolve missing execution evidence before retiring.",
+    pending_execution:"Reconcile outstanding account orders and intents first.",
+    account_busy:"Stop running bots and complete pending stops before retiring.",
+    account_not_flat:"Resolve open orders and positions on the TESTNET account.",
+    administrative_grant_required:"An administrator must authorize this owner before proceeding.",
+    invalid_disposition:"Ownership or quarantine evidence changed. Request an administrative review.",
+    revision_or_state:"Bot state changed. Refresh and review its latest revision.",
+    account_changed:"Account binding changed. Refresh and verify the account.",
+    evidence_changed:"Inventory changed. Refresh and preview again.",
+    manual_order_unverified:"Check the external order ID. A complete reduce-only closure is required.",
+    preview_expired_or_changed:"Evidence changed or expired. Request another preview.",
+    refresh_required:"Refresh the exchange snapshot to check eligibility.",
+    intervening_fills:"Other fills prevent unique attribution. Review account history.",
+    incomplete_close_history:"Fill history cannot prove the entire closure. Check the order and fills.",
+    history_conflict:"Exchange and local fill records conflict. Review execution evidence.",
+    quarantined:"Attribution permanently frozen. This instrument cannot be reused.",
+    manual_close:"External closure recorded. Historical fills remain unchanged.",
+};
+export const reasonText=(code:string)=>Object.hasOwn(reasons,code)?reasons[code]:"";
+export function lifecycleError(status:number,code?:unknown){
+    return (typeof code==="string"&&reasonText(code))||
+        ({401:"Sign in again to manage TESTNET bots.",403:"Verify account access and session permissions.",
+          404:"Check this bot’s visibility and the deployed lifecycle API version.",
+          409:"Refresh account and bot state. Check flatness, open orders and the selected revision.",
+          422:"Check the order ID and confirmation fields.",429:"Wait for the TESTNET request limit to reset."} as Record<number,string>)[status]||
+        "Check TESTNET connectivity and refresh the bot list before retrying.";
+}
+export class LifecycleError extends Error {}
+export function fresh(row:Life,now=Date.now()){
+    const age=now-Date.parse(row.verifiedAt??"");
+    return row.snapshotFresh&&age>=0&&age<15000;
+}
+export function label(r:Life){
+    if(r.lifecycle==="archived")return "Archived";
+    if(r.quarantined||r.lifecycle==="quarantined")return "Quarantined";
+    if(r.lifecycle==="reconciled")return "Stopped · Reconciled";
+    if(["inventory_mismatch","incomplete_inventory","pending_execution","invalid_disposition"].includes(r.reason))return "Reconciliation Required";
+    return {running:"Running",paused:"Paused",stopped:"Stopped",emergency_stopped:"Emergency stopped"}[r.lifecycle];
+}
+export function canActivate(row:Life|undefined,bot:Pick<Schema["TestnetBotReport"],"id"|"revision"|"state"|"instrumentId">,current:boolean){
+    return !!row&&current&&fresh(row)&&!!row.generation&&!row.quarantined&&!row.archivedAt&&!row.disposition&&
+        row.id===bot.id&&row.instrumentId===bot.instrumentId&&row.revision===bot.revision&&row.lifecycle===bot.state&&
+        ((bot.state==="stopped"&&row.confirmedLots==="0"&&["flat","account_busy","account_not_flat"].includes(row.reason))||(bot.state==="paused"&&row.reason==="not_stopped"));
+}
+export function permitted(row:Life,current:boolean):Operation[]{
+    if(!["stopped","reconciled","quarantined"].includes(row.lifecycle)||!current||!row.generation||!fresh(row)||row.lifecycle==="archived"||row.archivedAt)return [];
+    return row.actions.filter(action=>action==="archive"||(!row.quarantined&&row.lifecycle==="stopped"&&!row.disposition));
+}
+
+export function badge(row:Life|undefined,display:{status:string;label:string}){
+    if(display.status==="emergency_stopped"||display.status==="risk_halted")return display.label;
+    if(row&&(row.quarantined||row.disposition||row.lifecycle==="archived"))return label(row);
+    if(display.status==="reconciliation_pending")return "Reconciliation Required";
+    return row&&row.lifecycle===display.status?label(row):display.label;
+}
