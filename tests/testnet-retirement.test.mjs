@@ -1,0 +1,56 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {createFuturesClient} from "../client/src/api/futures.generated.ts";
+import * as validate from "../client/src/api/futures-validated.generated.js";
+import {futuresApi} from "../client/src/session/futures-api.ts";
+import {label,badge,canActivate,permitted,lifecycleError} from "../client/src/session/retirement-state.ts";
+import {deriveTestnetBotDisplay} from "../client/src/session/testnet-state.ts";
+
+const id=randomUUID(),base={id,revision:"3",generation:"2"};
+const row={...base,symbol:"BTCUSD",instrumentId:"84",lifecycle:"stopped",quarantined:false,archivedAt:null,
+    disposition:null,confirmedLots:"0",reason:"flat",actions:["archive"],snapshotFresh:true,verifiedAt:new Date().toISOString()};
+const bot={...row,state:"stopped",activity:[],orders:[],fills:[]};
+
+test("activation requires a matching current lifecycle, independent from account-wide retirement",()=>{
+    assert.ok(canActivate(row,bot,true));
+    assert.ok(canActivate({...row,reason:"account_busy",actions:[]},bot,true));
+    assert.ok(canActivate({...row,lifecycle:"paused",reason:"not_stopped"},{...bot,state:"paused"},true));
+    for(const changes of [{quarantined:true},{lifecycle:"archived"},{revision:"4"},{generation:null},{disposition:"manual_close"},
+        {reason:"inventory_mismatch"},{confirmedLots:null},{snapshotFresh:false},{verifiedAt:"invalid"}])
+        assert.equal(canActivate({...row,...changes},bot,true),false);
+    assert.equal(canActivate({...row,lifecycle:"paused",reason:"not_stopped",quarantined:true},{...bot,state:"paused"},true),false);
+    assert.deepEqual(permitted(row,false),[]);
+    assert.deepEqual(permitted({...row,quarantined:true,actions:["archive","delete","preview"]},true),["archive"]);
+    assert.deepEqual(permitted({...row,lifecycle:"archived"},true),[]);
+    assert.equal(label({...row,reason:"inventory_mismatch"}),"Reconciliation Required");
+    const emergency=deriveTestnetBotDisplay({...bot,state:"emergency_stopped"},"connected");
+    assert.match(badge({...row,lifecycle:"emergency_stopped"},emergency),/pending reconciliation/);
+});
+
+test("generated lifecycle reads and rejected mutations preserve filters, CSRF, keys and safe diagnostics",async()=>{
+    const csrf=randomUUID(),seen=[];
+    const client=createFuturesClient(async req=>{
+        const url=new URL(req.url);
+        if(req.method==="GET"){
+            assert.equal(url.search,"?filter=all");
+            return Response.json({mode:"TESTNET",items:[row]});
+        }
+        assert.equal(req.headers.get("X-CSRF-Token"),csrf);
+        seen.push([url.pathname,req.headers.get("Idempotency-Key"),await req.json()]);
+        return Response.json({code:"manual_order_unverified",message:"sensitive raw text"},{status:409});
+    });
+    const api=futuresApi({client,headers:()=>({"X-CSRF-Token":csrf}),options:{baseUrl:"https://workspace.invalid/api/v1",signal:new AbortController().signal},
+        checked:async(send,valid)=>{const result=await send();assert.ok(result.response.ok&&valid(result.data));return result.data;}});
+    assert.deepEqual((await api.testnetLifecycle("all")).items,[row]);
+    for(const [method,path,input] of [["Archive","archive",{confirmation:"archive"}],["Delete","delete",{confirmation:"delete"}],
+        ["Preview","reconciliation/preview",{orderId:"123"}],["Confirm","reconciliation/confirm",{disposition:"quarantine",confirmation:"quarantine",expiresAt:Date.now()+60000,token:"a".repeat(64)}]]){
+        const body={...base,...input},key=randomUUID();
+        assert.ok(validate["Testnet"+method+"Request"](body));
+        await assert.rejects(api["testnet"+method](body,key),/reduce-only/);
+        assert.deepEqual(seen.at(-1),["/api/v1/testnet/bots/"+path,key,body]);
+    }
+    assert.match(lifecycleError(403),/permissions/);
+    assert.doesNotMatch(lifecycleError(409,"sensitive raw text"),/sensitive/);
+    assert.equal(validate.TestnetLifecycle({mode:"TESTNET",items:[{...row,actions:["start"]}]}),false);
+});

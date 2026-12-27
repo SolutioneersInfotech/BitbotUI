@@ -1,3 +1,4 @@
+import {LifecycleError,lifecycleError,type Filter} from "./retirement-state.ts";
 import type {components,createFuturesClient} from "../api/futures.generated.ts";
 import * as validate from "../api/futures-validated.generated.js";
 
@@ -19,7 +20,30 @@ export function futuresApi(ctx:Context) {
     const {client,options,checked}=ctx;
     const headers=(key:string)=>({...ctx.headers(),"Idempotency-Key":key});
     const revision=(r:string)=>({"If-Match":'"'+r+'"'});
+    async function lifecycle<T>(send:()=>Promise<{response:Response;data?:unknown;error?:unknown}>,
+        validate:(v:unknown)=>v is T,id?:string,expected?:string){
+        let failure:LifecycleError|undefined;
+        try {
+            const value=await checked(async()=>{
+                const result=await send();
+                if(!result.response.ok)failure=new LifecycleError(lifecycleError(result.response.status,(result.error as {code?:unknown})?.code));
+                return result;
+            },validate);
+            const receipt=value as {id?:string;disposition?:string};
+            if(id&&(receipt.id!==id||receipt.disposition!==expected))throw new LifecycleError("Response differs from the requested operation. Refresh before retrying.");
+            return value;
+        }catch(error){throw failure??error;}
+    }
     return {
+        testnetLifecycle:(filter:Filter)=>lifecycle(()=>client.GET("/testnet/bots/lifecycle",{...options,params:{query:{filter}}}),validate.TestnetLifecycle),
+        testnetArchive:(body:Models["TestnetArchiveRequest"],key:string)=>lifecycle(
+            ()=>client.POST("/testnet/bots/archive",{...options,params:{header:headers(key)},body}),validate.TestnetRetirementReceipt,body.id,"archive"),
+        testnetDelete:(body:Models["TestnetDeleteRequest"],key:string)=>lifecycle(
+            ()=>client.POST("/testnet/bots/delete",{...options,params:{header:headers(key)},body}),validate.TestnetRetirementReceipt,body.id,"delete"),
+        testnetPreview:(body:Models["TestnetPreviewRequest"],key:string)=>lifecycle(
+            ()=>client.POST("/testnet/bots/reconciliation/preview",{...options,params:{header:headers(key)},body}),validate.TestnetReconciliationPreview,body.id,body.orderId?"manual_close":"quarantine"),
+        testnetConfirm:(body:Models["TestnetConfirmRequest"],key:string)=>lifecycle(
+            ()=>client.POST("/testnet/bots/reconciliation/confirm",{...options,params:{header:headers(key)},body}),validate.TestnetRetirementReceipt,body.id,body.disposition),
         botBoard:()=>checked(()=>client.GET("/continuous",{...options,params:{header:ctx.headers(),query:{profile:"broker-selection-v1"}}}),validate.BrokerBotBoard),
         botCommand:(body:Models["BrokerBotCommand"],key:string)=>checked(
             ()=>client.POST("/continuous",{...options,params:{header:headers(key),query:{profile:"broker-selection-v1"}},body}),validate.BotReply),
@@ -30,8 +54,8 @@ export function futuresApi(ctx:Context) {
             ()=>client.POST("/testnet/broker/refresh",{...options,headers:ctx.headers(),body:{}}),validate.TestnetBrokerStatus),
         testnetDisconnect:()=>checked(
             ()=>client.POST("/testnet/broker/disconnect",{...options,headers:ctx.headers(),body:{}}),validate.TestnetBrokerStatus),
-        testnetBotBoard:()=>checked(()=>client.GET("/testnet/bots",options),validate.TestnetBotBoard),
-        testnetBotCommand:(body:Models["TestnetBotCommand"],key:string)=>checked(
+        testnetBotBoard:()=>lifecycle(()=>client.GET("/testnet/bots",options),validate.TestnetBotBoard),
+        testnetBotCommand:(body:Models["TestnetBotCommand"],key:string)=>lifecycle(
             ()=>client.POST("/testnet/bots",{...options,headers:headers(key),body}),validate.TestnetBotReply),
         brokerCatalogue:()=>checked(()=>client.GET("/integrations",options),validate.BrokerCatalogue),
         brokerStatus:(provider:Models["BrokerCatalogue"]["items"][number]["provider"])=>checked(

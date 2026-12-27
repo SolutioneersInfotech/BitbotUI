@@ -1,3 +1,5 @@
+import {ArchiveCard,LifecycleFilters,RetirementActions,RetirementDialog} from "./retirement";
+import {canActivate,badge,reasonText,LifecycleError,type Filter,type Operation} from "./retirement-state";
 import MarketView from "./market-view";
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useRef,useState} from "react";
@@ -18,10 +20,10 @@ type BrokerStatus = Models["TestnetBrokerStatus"];
 
 const strategyLabel = (board: Board, id: string) => board.strategies.find((s) => s.id === id)?.label ?? id;
 
-function BotDetails({bot, display}: {bot: Bot; display: ReturnType<typeof deriveTestnetBotDisplay>}) {
+function BotDetails({bot, display,historical=false}: {historical?:boolean;bot: Bot; display: ReturnType<typeof deriveTestnetBotDisplay>}) {
     return <div className="bot-details space-y-3">
         <Metrics items={[
-            {label: "Status", value: display.label},
+            {label: "Status", value: historical?"Pre-archive snapshot":display.label},
             {label: "Position size", value: bot.positionSize},
             {label: "Max position", value: bot.maxPositionSize},
             {label: "Max daily loss", value: bot.maxDailyLoss},
@@ -31,9 +33,9 @@ function BotDetails({bot, display}: {bot: Bot; display: ReturnType<typeof derive
             {label: "Realized P&L", value: bot.pnl.realized ? formatDecimal(bot.pnl.realized) : "—"},
             {label: "Unrealized P&L", value: bot.pnl.unrealized ? formatDecimal(bot.pnl.unrealized) : "—"},
         ]}/>
-        <MarketView fixed={bot.symbol}/>
+        {!historical&&<MarketView fixed={bot.symbol}/>}
         <p role="status">{display.evidenceNote}</p>
-        <p role="status">{display.positionNote}</p>
+        {!historical&&<p role="status">{display.positionNote}</p>}
         {bot.lastSignal && <p>Last signal: <strong>{bot.lastSignal.action}</strong> — {bot.lastSignal.reason} ({new Date(bot.lastSignal.at).toLocaleTimeString()})</p>}
         {bot.lastError && <DataState state="error">{bot.lastError}</DataState>}
 
@@ -170,61 +172,76 @@ function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, m
         });
     };
 
-    if (board.brokerState !== "connected") {
-        return <div className="futures-terminal bots-shell">
-            <Header title={title} description="Explicit TESTNET mode · Delta Exchange India TESTNET (distinct from synthetic PAPER and disabled LIVE)."/>
-            <div className="futures-panel space-y-3">
-                {brokerStatus?.enrolled && <Button disabled={!!refreshBusy} onClick={refresh}>Retry snapshot</Button>}
-                <DataState state={board.brokerState === "disconnected" ? "unavailable" : "error"}>
-                    {board.brokerState === "unauthorized"
-                        ? "Delta Exchange India TESTNET credentials were rejected. Re-enroll before starting TESTNET bots."
-                        : board.brokerState === "error"
-                        ? "Delta Exchange India TESTNET connectivity error. Verify connection in Integrations."
-                        : "Delta Exchange India TESTNET is disconnected. Enroll and verify your TESTNET credentials first."}
-                </DataState>
-                <Link className="terminal-button" href="/integrations">Configure Delta Exchange India TESTNET</Link>
-            </div>
-        </div>;
-    }
+    const [filter,setFilter]=useState<Filter>("active");
+    const [dialog,setDialog]=useState<{id:string;op:Operation;revision:string;generation:string|null}>();
+    const lifecycle=useFuturesQuery("PAPER","testnet-lifecycle",api=>api.testnetLifecycle("all"),true,{refetchOnMount:"always"});
+    const connected=board.brokerState==="connected";
+    const rows=lifecycle.isSuccess&&lifecycle.isFetchedAfterMount?lifecycle.data.items:[];
+    const archived=rows.filter(r=>r.lifecycle==="archived");
+    const active=board.items.filter(b=>!archived.some(r=>r.id===b.id));
+    const selected=rows.find(r=>r.id===dialog?.id&&r.generation===dialog.generation&&r.revision===dialog.revision&&r.lifecycle!=="archived");
+    const historyKey=(id:string,revision:string,generation:string|null)=>workspace.viewKey("retired:"+id+":"+revision+":"+generation);
+    const current=connected&&brokerCurrent&&!busy&&!lifecycle.isFetching&&brokerStatus?.lastError===null;
+    useEffect(()=>{
+        if(!board.items.some(b=>b.state==="running"||b.state==="emergency_stopped"&&!isTestnetStopReconciled(b)))return;
+        const t=setInterval(()=>{if(!document.hidden)void lifecycle.refetch();},4000);
+        return ()=>clearInterval(t);
+    },[board.items,lifecycle.refetch]);
 
-    return <div className="futures-terminal bots-shell">
+    return <div className="futures-terminal bots-shell bots futures-stack">
         <Header title={title} description="Explicit TESTNET execution · Delta Exchange India TESTNET · LIVE disabled.">
-            <div className="bots-toolbar">
+            <div className="bots-toolbar flex flex-wrap gap-2">
                 <button type="button" className="terminal-button" aria-label="Refresh TESTNET bots" onClick={refresh} disabled={refreshBusy}><RefreshCw size={15}/></button>
-                {manage && <button type="button" className="terminal-button futures-primary" onClick={() => setAdding((x) => !x)}><Plus size={15}/>{adding ? "Close" : "New TESTNET bot"}</button>}
+                {manage && connected && <button type="button" className="terminal-button futures-primary" onClick={() => {if(filter==="archived"){setFilter("active");setAdding(true);}else setAdding(x=>!x);}}><Plus size={15}/>{adding && filter!=="archived" ? "Close" : "New TESTNET bot"}</button>}
                 {board.items.length > 0 && <button type="button" className="terminal-button" disabled={busy}
                     onClick={() => submit({action: "emergency_stop"})}><OctagonAlert size={15}/>Emergency stop all</button>}
             </div>
         </Header>
 
         <p role="status">{armed===undefined?"Execution status unavailable":armed?"TESTNET API armed":"TESTNET API disarmed · See worker activity for signal outcomes"} · LIVE disabled</p>
-        {manage && adding && !brokerCurrent && <p role="status">{refreshBusy?"Refreshing Delta snapshot…":"Snapshot stale or unavailable. Refresh before creating a bot."}</p>}
+        <LifecycleFilters value={filter} change={setFilter}/>
+        {!connected&&<p role="status">Exchange unavailable. <Link href="/integrations">Review TESTNET enrollment and connectivity</Link> before starting bots.</p>}
+        {lifecycle.isPending&&<p role="status">Checking lifecycle permissions…</p>}
+        {lifecycle.isError&&<p role="alert">{lifecycle.error instanceof LifecycleError?lifecycle.error.message:"Check the deployed TESTNET lifecycle API and retry."} <Button onClick={()=>void lifecycle.refetch()}>Retry</Button></p>}
+        {dialog&&selected&&manage&&<RetirementDialog row={selected} current={current} onArchive={()=>{
+            const report=active.find(b=>b.id===selected.id&&b.revision===selected.revision);
+            if(report)workspace.queries.setQueryData(historyKey(report.id,report.revision,selected.generation),report);
+        }} op={dialog.op} close={()=>setDialog(undefined)}/>}
+        {connected&&!brokerCurrent&&!adding&&<p role="status">Refresh TESTNET to verify snapshot freshness and available actions.</p>}
+        {filter!=="archived" && manage && connected && adding && !brokerCurrent && <p role="status">{refreshBusy?"Refreshing Delta snapshot…":"Snapshot stale or unavailable. Refresh before creating a bot."}</p>}
         {action.problem && <DataState state="error">{action.problem}</DataState>}
-        {manage && adding && <CreateTestnetBot board={board} busy={busy} eligible={brokerCurrent && brokerStatus?.state === "connected" && !brokerStatus.lastError && board.instruments.every(i => brokerStatus.instruments.some(j => j.id === i.id))} submit={submit}/>}
-        {!board.items.length && !adding && <DataState state="empty">No TESTNET bots configured yet. Create one to start automated Delta Exchange India TESTNET execution.</DataState>}
-
-        {board.items.map((bot) => {
+        {filter!=="archived" && manage && connected && adding && <CreateTestnetBot board={board} busy={busy} eligible={brokerCurrent && brokerStatus?.state === "connected" && !brokerStatus.lastError && board.instruments.every(i => brokerStatus.instruments.some(j => j.id === i.id))} submit={submit}/>}
+        {lifecycle.isSuccess&&!(filter!=="active"&&archived.length)&&!(filter!=="archived"&&active.length)&&
+            <DataState state="empty">No {filter==="all"?"":filter} TESTNET bots.</DataState>}
+        {filter!=="archived"&&active.map((bot) => {
+            const row=rows.find(r=>r.id===bot.id&&r.revision===bot.revision&&r.instrumentId===bot.instrumentId);
+            const frozen=row?.quarantined||row?.disposition||row?.lifecycle==="quarantined";
+            const activate=canActivate(row,bot,current)&&brokerStatus?.instruments.some(i=>i.id===bot.instrumentId&&i.symbol===bot.symbol)&&
+                !active.some(b=>b.id!==bot.id&&b.instrumentId===bot.instrumentId&&["running","paused"].includes(b.state))&&
+                !rows.some(r=>r.quarantined&&(r.symbol===bot.symbol||r.instrumentId===bot.instrumentId));
             const expanded = open === bot.id;
             const display = deriveTestnetBotDisplay(bot, board.brokerState, {snapshot:brokerStatus,current:brokerCurrent});
             const dataState =
                 display.status === "running" ? "running"
                 : display.status === "paused" || display.status === "reconciliation_pending" ? "paused"
                 : "stopped";
-            return <article className="futures-panel bot-card" key={bot.id}>
-                <div className="bot-head">
+            return <article className="futures-panel bot-card space-y-2" key={bot.id}>
+                <div className="bot-head flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <span className="bot-state" data-state={dataState}>{display.status==="running" && bot.activity.at(-1)?.event==="signal_only"?"Running · Signal only":display.label}</span>
+                        <span className="bot-state" data-state={dataState}>{display.status==="running" && bot.activity.at(-1)?.event==="signal_only"?"Running · Signal only":badge(row,display)}</span>
+                        {row&&reasonText(row.reason)&&<p className="futures-caption">{reasonText(row.reason)}</p>}
                         <h2>{bot.symbol} · {strategyLabel(board, bot.strategyId)} · {bot.frame}</h2>
                         <p className="futures-caption">Mode: TESTNET · Size {bot.positionSize}/{bot.maxPositionSize} · SL {bot.stopLossPct}% / TP {bot.takeProfitPct}% · {display.evidenceNote}</p>
                         {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
                     </div>
-                    <div className="bot-actions">
-                        {manage && bot.state === "stopped" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}>Start</Button>}
+                    <div className="bot-actions flex flex-wrap items-center gap-2">
+                        {manage&&row&&<RetirementActions row={row} current={current} choose={op=>setDialog({id:bot.id,revision:row.revision,generation:row.generation,op})}/>}
+                        {manage && activate && bot.state === "stopped" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}>Start</Button>}
                         {manage && bot.state === "running" && <Button disabled={busy} onClick={() => submit({action: "pause", id: bot.id, revision: bot.revision})}>Pause</Button>}
-                        {manage && bot.state === "paused" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}>Resume</Button>}
+                        {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}>Resume</Button>}
                         {manage && (bot.state === "running" || bot.state === "paused") && <Button disabled={busy} onClick={() => submit({action: "stop", id: bot.id, revision: bot.revision})}>Stop</Button>}
-                        {manage && <Button disabled={busy} onClick={() => submit({action: "emergency_stop", id: bot.id, revision: bot.revision})}>Emergency stop</Button>}
-                        <button type="button" className="terminal-button" aria-expanded={expanded} onClick={() => setOpen(expanded ? "" : bot.id)}>
+                        {manage && !frozen && <Button disabled={busy} onClick={() => submit({action: "emergency_stop", id: bot.id, revision: bot.revision})}>Emergency stop</Button>}
+                        <button type="button" className="terminal-button" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={() => setOpen(expanded ? "" : bot.id)}>
                             <Activity size={14}/>{expanded ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}
                         </button>
                     </div>
@@ -232,6 +249,13 @@ function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, m
                 {bot.lastError && <DataState state="error">{bot.lastError}</DataState>}
                 {expanded && <BotDetails bot={bot} display={display}/>}
             </article>;
+        })}
+        {filter!=="active"&&archived.map(row=>{
+            const report=workspace.queries.getQueryData<Bot>(historyKey(row.id,row.revision,row.generation));
+            return <ArchiveCard key={row.id} row={row}>{report&&<details>
+                <summary>Last authorized report before archival · session only</summary>
+                <BotDetails historical bot={report} display={deriveTestnetBotDisplay(report,"disconnected")}/>
+            </details>}</ArchiveCard>;
         })}
     </div>;
 }
@@ -280,5 +304,6 @@ export default function TestnetBots({title = "Delta TESTNET Automation", manage 
         return () => clearInterval(timer);
     }, [running, query, brokerQuery]);
 
-    return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}{brokerQuery.data?.lastError && <DataState state="error">{brokerQuery.data.lastError}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent && !manualBusy && !refreshAction.problem} formChange={setCreating} refresh={()=>{attempts.current=0;refreshBroker()}} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
+    if(query.isError)return <DataState state="error" retry={()=>void query.refetch()}>{query.error instanceof LifecycleError?query.error.message:"Unable to read TESTNET bots. Check your session and broker connection, then retry."}</DataState>;
+    return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}{brokerQuery.data?.lastError && <DataState state="error">{brokerQuery.data.lastError}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent && !manualBusy && !refreshAction.problem} formChange={setCreating} refresh={()=>{attempts.current=0;refreshBroker()}} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
 }

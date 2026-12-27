@@ -1,3 +1,4 @@
+import {LifecycleError} from "../retirement-state";
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {useQuery,type UseQueryResult,type UseQueryOptions} from "@tanstack/react-query";
 import type {components} from "@/api/futures.generated";
@@ -54,7 +55,7 @@ export function useFuturesAction() {
                 await work(await workspace.futures(controller.signal),controller.signal,commandKey);
                 keys.current.clear();
             } catch(error) {
-                if(!controller.signal.aborted&&mounted.current) setProblem(error instanceof DemoRequestError
+                if(!controller.signal.aborted&&mounted.current) setProblem(error instanceof LifecycleError?error.message:error instanceof DemoRequestError
                     ? ({409:"That operation is unavailable in the current state.",412:"State changed. Review the updated workspace before retrying.",
                         429:"The synthetic workspace limit was reached."}[error.status]??"The request could not be completed.")
                     :"The request did not finish. Refresh the authoritative state before continuing.");
