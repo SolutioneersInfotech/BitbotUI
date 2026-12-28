@@ -1,11 +1,19 @@
 import {workspaceAccess} from './runtime-profile.ts';
+export const destinations={
+ "/":"Command Center", "/Automation-page":"Automation Studio", "/markets":"Markets",
+ "/strategies":"Strategies", "/portfolio":"Portfolio Intelligence", "/risk":"Risk Guardian",
+ "/profit":"Profit Manager", "/flight-recorder":"Flight Recorder"
+} as const;
+export type Destination=keyof typeof destinations;
+export function isDestination(route:string):route is Destination{
+ return Object.hasOwn(destinations,route);
+}
 export function standardRoute(route:string,permissions:readonly string[],pick=false){
  const a=workspaceAccess(permissions);
  if(route==='/analysis')return pick?(a.picks?'pick-chart':'picks-denied'):'analysis';
  if(route==='/expert-picks')return a.picks?'picks':'picks-denied';
  if(route==='/Automation-page'&&!permissions.includes('bot.manage'))return 'unavailable';
- if(['/','/portfolio','/risk','/profit','/flight-recorder','/Automation-page'].includes(route))return a.bots?'bots':a.research?'research':'unavailable';
- if(['/markets','/strategies'].includes(route))return a.bots?'catalogue':a.research?'research':'unavailable';
+ if(isDestination(route))return a.bots?route:a.research?'research':'unavailable';
  if(route==='/alpha-lab')return a.research&&permissions.includes('research.run')?'research':'research-denied';
  if(route==='/integrations')return 'integrations';
  return 'unavailable';

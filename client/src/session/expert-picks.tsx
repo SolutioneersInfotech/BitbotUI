@@ -17,6 +17,7 @@ function Outcome({value}:{value:unknown}){
     return <li>{text(row.kind)} · {text(row.quality)} · {text(row.basis)}{typeof row.observedAt==="string"?" · "+when(row.observedAt):""}</li>;
 }
 function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean;onAlert:()=>void;onPreview:()=>void}){
+    const mode=new URLSearchParams(useSearch()).get("mode");
     const [copied,setCopied]=useState(false),[showCopy,setShowCopy]=useState(false);
     const parameters=JSON.stringify(publicPickParameters(pick),null,2);
     async function copy(){
@@ -40,7 +41,7 @@ function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean
         <p className="pick-reason">{pick.reason}</p>
         <p className="pick-caption">Valid until {when(pick.expiresAt)} · Published cut {when(pick.effectiveAt)}</p>
         <div className="pick-actions">
-            <Link className="terminal-button" href={"/analysis?pickId="+encodeURIComponent(pick.pickId)+"&revision="+encodeURIComponent(pick.revision)}>View chart</Link>
+            <Link className="terminal-button" href={"/analysis?pickId="+encodeURIComponent(pick.pickId)+"&revision="+encodeURIComponent(pick.revision)+(mode==="testnet"||mode==="research"?"&mode="+mode:"")}>View chart</Link>
             <button className="terminal-button" type="button" onClick={()=>void copy()}>{copied?"Parameters copied":"Copy Parameters"}</button>
             <button className="terminal-button" type="button" disabled={busy} onClick={onAlert}>Set Alert</button>
             <button className="terminal-button" type="button" disabled={busy} onClick={onPreview}>PAPER preview</button>
@@ -61,6 +62,7 @@ function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean
 
 export default function ExpertPicks(){
     const {workspace}=useSessionFoundation();
+    const canWrite=workspace.snapshot().session?.permissions.includes("notifications.manageOwn");
     const search=useSearch();
     const [filters,setFilters]=useState<PickFilters>({}),[busy,setBusy]=useState(false),[problem,setProblem]=useState("");
     const [alert,setAlert]=useState(false),[alertPick,setAlertPick]=useState<ExpertPick|null>(null),[consent,setConsent]=useState(false),[preview,setPreview]=useState<unknown>();
@@ -75,7 +77,7 @@ export default function ExpertPicks(){
     }),[workspace]);
     useEffect(()=>{const timer=setInterval(()=>{if(!document.hidden)void query.refetch({cancelRefetch:false});},10000);return()=>clearInterval(timer);},[query.refetch]);
     async function command(value:PickCommand):Promise<boolean>{
-        if(busy)return false;
+        if(busy||!canWrite)return false;
         setBusy(true);setProblem("");
         try{const result=await workspace.expertPicks({},value);if(value.action==="publish"){workspace.queries.setQueryData([...workspace.viewKey("expert-picks"),{}],result);setFilters({});return true;}if(value.action==="preview")setPreview(result.preview);await query.refetch();return true;}
         catch{setProblem("The operation is unavailable. Refresh the pick and check your current scope.");return false;}
@@ -92,7 +94,8 @@ export default function ExpertPicks(){
     }
     return <section className="expert-picks terminal-page">
         <header className="picks-heading"><div><h1>Expert Picks</h1><p>Strategy-generated synthetic opportunities · PAPER observation plans</p></div>
-            <button type="button" className="terminal-button" disabled={busy||query.isPending} onClick={()=>void command({action:"publish"})}>{busy?"Working…":"Run synthetic analysis"}</button></header>
+            <button type="button" className="terminal-button" disabled={!canWrite||busy||query.isPending} onClick={()=>void command({action:"publish"})}>{busy?"Working…":"Run synthetic analysis"}</button></header>
+        {!canWrite&&<p>Read-only access. Ask your administrator for notification management permission to publish, preview or manage alerts.</p>}
         <div className="terminal-panel picks-filters">
             <label>Market category<select value={filters.category??""} onChange={e=>filter("category",e.target.value)}>
                 <option value="">All categories</option>{categories.map(x=><option key={x}>{x}</option>)}</select></label>
@@ -108,17 +111,17 @@ export default function ExpertPicks(){
             data&&<>
                 <p className="pick-caption">{data.count} matching opportunities · Simulation · No qualified probability or expected-return model{typeof data.asOf==="string"?" · As of "+when(data.asOf):""}</p>
                 {!data.items.length?<DataState state="empty">No picks match this authorized view. Run synthetic analysis or change the filters.</DataState>:
-                    <div className="picks-grid">{data.items.map(pick=><Opportunity key={pick.pickId+pick.revision} pick={pick} busy={busy}
+                    <div className="picks-grid">{data.items.map(pick=><Opportunity key={pick.pickId+pick.revision} pick={pick} busy={busy||!canWrite}
                         onAlert={()=>{setConsent(false);setAlertPick(pick);setAlert(true);}} onPreview={()=>void command({action:"preview",id:pick.pickId,revision:pick.revision})}/>)}</div>}
                 <div className="pick-actions"><button className="terminal-button" type="button" disabled={!filters.cursor} onClick={()=>setFilters(({cursor:_,...rest})=>rest)}>First page</button>
                     <button className="terminal-button" type="button" disabled={!data.nextCursor} onClick={()=>setFilters(previous=>({...previous,cursor:data.nextCursor!}))}>Next page</button></div>
                 <section className="terminal-panel pick-inbox" aria-label="In-app notifications"><header><h2>In-app inbox</h2>
-                    <button className="terminal-button" onClick={()=>{setConsent(false);setAlertPick(null);setAlert(true);}}>Notification preferences</button></header>
+                    <button className="terminal-button" disabled={!canWrite} onClick={()=>{setConsent(false);setAlertPick(null);setAlert(true);}}>Notification preferences</button></header>
                     <p>{data.subscribed?"In-app alerts enabled for the saved subscription":"Pick notifications are off"}. External channels are unavailable.</p>
                     {!data.notifications.length?<p>No notifications in this scope.</p>:<ul>{data.notifications.map(n=><li key={n.id}>
                         {typeof n.pickId==="string"?<Link href={"/expert-picks?pickId="+encodeURIComponent(n.pickId)}>Synthetic pick update</Link>:<span>Workspace event</span>}
                         {Array.isArray(n.reasons)&&<span>{n.reasons.filter((r):r is string=>typeof r==="string").join(", ")}</span>}
-                        <span>{n.read?"Read":"Unread"}</span><button className="terminal-button" disabled={busy||n.read} onClick={()=>void command({action:"read",id:n.id})}>Mark read</button>
+                        <span>{n.read?"Read":"Unread"}</span><button className="terminal-button" disabled={!canWrite||busy||n.read} onClick={()=>void command({action:"read",id:n.id})}>Mark read</button>
                     </li>)}</ul>}
                     <div className="pick-actions"><button type="button" className="terminal-button" disabled={!filters.noticeCursor} onClick={()=>setFilters(({noticeCursor:_,...rest})=>rest)}>First inbox page</button>
                         <button type="button" className="terminal-button" disabled={typeof data.notificationNextCursor!=="string"} onClick={()=>setFilters(previous=>({...previous,noticeCursor:String(data.notificationNextCursor)}))}>Next inbox page</button></div>

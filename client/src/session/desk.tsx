@@ -1,27 +1,33 @@
-import {useState,type ReactNode} from "react";
+import {Children,useState,type ReactNode} from "react";
 import {LayoutGrid,Rows3,Search} from "lucide-react";
 import {Dialog,DialogTitle,DialogContent,DialogDescription,DialogFooter} from "@/components/ui/dialog";
 import {DataState} from "@/components/terminal/states";
 import {Button} from "./futures/shared";
 
-export type Row={id:string;instrument:string;strategy:string;broker:string;state:string;frame:string;issue?:boolean};
+export type Row={id:string;instrument:string;strategy:string;broker:string;state:string;frame:string;issue?:boolean;fault?:boolean};
 const needsReview=(row:Row)=>row.issue || row.state==="Reconciliation Required";
+export function priority(row:Row){
+    if(row.issue||row.state==="Risk halted")return 1;
+    if(needsReview(row))return 2;
+    if(row.state==="Quarantined")return 3;
+    return row.fault?4:0;
+}
 const fields=["instrument","strategy","broker","state"] as const;
 export function useDesk(rows:Row[]){
     const [search,find]=useState("");
     const [sort,order]=useState("");
     const [compact,toggle]=useState(false);
     const [choices,set]=useState<Record<string,string>>({});
-    const results=rows.filter(r=>fields.every(k=>!choices[k]||choices[k]===r[k]||(k==="state"&&choices[k]==="Reconciliation Required"&&needsReview(r)))&&
+    const results=rows.filter(r=>fields.every(k=>!choices[k]||choices[k]===r[k]||(k==="state"&&choices[k]==="Attention required"&&priority(r)>0)||(k==="state"&&choices[k]==="Reconciliation Required"&&needsReview(r)))&&
         [r.id,r.instrument,r.strategy,r.frame,r.broker,r.state].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
-    if(sort) results.sort((a,b)=>a[sort as keyof Omit<Row,"issue">].localeCompare(b[sort as keyof Omit<Row,"issue">]));
+    if(sort) results.sort((a,b)=>a[sort as typeof fields[number]|"frame"].localeCompare(b[sort as typeof fields[number]|"frame"]));
     const ids=new Map(results.map((r,i)=>[r.id,i]));
     const filter=<>
         <div className="desk-filter" role="group" aria-label="Find trading bots">
             <label><Search size={15}/><input aria-label="Search bots" placeholder="Search bots or ID" type="search" value={search} onChange={e=>find(e.target.value)}/></label>
             {fields.map(k=><select key={k} aria-label={"Filter by "+k} value={choices[k]||""} onChange={e=>set({...choices,[k]:e.target.value})}>
                 <option value="">All {k==="strategy"?"strategies":k==="state"?"states":k+"s"}</option>
-                {Array.from(new Set([...rows.map(r=>r[k]),k==="state"&&rows.some(needsReview)?"Reconciliation Required":"",choices[k]].filter(Boolean))).sort().map(x=><option key={x}>{x}</option>)}
+                {Array.from(new Set([...rows.map(r=>r[k]),k==="state"&&rows.some(priority)?"Attention required":"",k==="state"&&rows.some(needsReview)?"Reconciliation Required":"",choices[k]].filter(Boolean))).sort().map(x=><option key={x}>{x}</option>)}
             </select>)}
             <select aria-label="Sort bots" value={sort} onChange={e=>order(e.target.value)}>
                 <option value="">Default order</option>
@@ -58,4 +64,21 @@ export function Confirm({name,description,disabled,run}:{name:string;description
                 <Button primary disabled={disabled} onClick={()=>{set(false);run();}}>Confirm {name.toLowerCase()}</Button></DialogFooter>
         </DialogContent>
     </Dialog>;
+}
+
+export function Wizard({children,allowed,step,move}:{children:ReactNode;allowed:boolean[];step:number;move:(step:number)=>void}){
+    const pages=Children.toArray(children);
+    return <div className="ws-wizard">
+        <div className="futures-section-title"><strong>Step {step+1} of {pages.length}</strong>
+            <progress aria-label="Setup progress" value={step+1} max={pages.length}/></div>
+        {pages[step]}
+        <div className="ws-fields">
+            {step>0&&<Button onClick={()=>move(step-1)}>Back</Button>}
+            {step<pages.length-1&&<Button primary disabled={!allowed[step]} onClick={()=>move(step+1)}>Continue</Button>}
+        </div>
+    </div>;
+}
+
+export function Problem({message}:{message:string}){
+    return <details className="ws-problem"><summary>Check bot status and review the failure before retrying</summary>{message}</details>;
 }

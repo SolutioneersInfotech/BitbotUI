@@ -108,8 +108,6 @@ function StandardSessionGate(){
     const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
     const [,setLocation]=useLocation();
     const [signingOut,setSigningOut]=useState(false);
-    // Account selection temporarily unmounts the directory. Only keep the UI choice for its owner.
-    const [selection,remember]=useState<{owner:string;view:View}>();
     const [loopBlocked,setLoopBlocked]=useState(false);
     const authError=readAuthError(typeof window!=="undefined"?window.location.search:"");
     const recovery=recoveryLink(import.meta.env.VITE_OIDC_ISSUER);
@@ -188,15 +186,12 @@ function StandardSessionGate(){
             </div>
         </AuthGateFrame>;
     }
-    const owner=JSON.stringify([state.session?.tenantId,state.session?.userId]);
-    const view=selection?.owner===owner?selection.view:
-        !selection&&new URLSearchParams(location.search).get("mode")==="testnet"?"testnet":"paper";
-    return <ScopedWorkspace execution={{view,change:view=>remember({owner,view})}} onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>;
+    return <ScopedWorkspace onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>;
 }
 
 type View="paper"|"testnet"|"research";
-export type ExecutionView={view:View;change:(view:View)=>void};
-function ScopedWorkspace({onSignOut,signingOut=false,execution}:{onSignOut?:()=>void;signingOut?:boolean;execution?:ExecutionView}={}){
+export type ExecutionView=View;
+function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signingOut?:boolean}={}){
     const {workspace}=useSessionFoundation();
     const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
     const [error,setError]=useState("");
@@ -256,7 +251,7 @@ function ScopedWorkspace({onSignOut,signingOut=false,execution}:{onSignOut?:()=>
                 <p>User ID · {state.session!.userId}</p><p>Workspace ID · {tenant}</p>
             </details></>}}
         ticker={state.session!.permissions.includes("account.read")?<Ticker key={workspace.viewKey("ticker").join(":")}/>:<span>Market access unavailable</span>}>
-        {execution&&<Suspense fallback={<Launch message="Opening your workspace…"/>}><StandardWorkspace execution={execution} key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
+        {standardEnabled&&<Suspense fallback={<Launch message="Opening your workspace…"/>}><StandardWorkspace key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
     </TerminalShell>;
 }
 

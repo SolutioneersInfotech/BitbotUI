@@ -85,6 +85,7 @@ export function TestnetProjection({status,portfolio=false}:{portfolio?:boolean;s
     const visible=(x:{symbol:string})=>!instrument||x.symbol===instrument;
     const positions=status.positions.filter(visible),orders=status.orders.filter(visible),fills=status.fills.filter(visible);
     return <div className="futures-stack">
+        {portfolio&&<>
         <label>Account activity · <select className="terminal-button" aria-label="Activity instrument" value={instrument} onChange={e=>choose(e.target.value)}>
             <option value="">All instruments</option>{Array.from(new Set([...symbols,instrument].filter(Boolean))).map(x=><option key={x}>{x}</option>)}
         </select></label>
@@ -113,6 +114,7 @@ export function TestnetProjection({status,portfolio=false}:{portfolio?:boolean;s
                     <td>{formatDecimal(f.size)}</td><td>{formatDecimal(f.price)}</td><td>{formatDecimal(f.fee)}</td></tr>)}
             </Table>:<DataState state="empty">No matching fills in this snapshot.</DataState>}
         </section>
+        </>}
         {!portfolio&&<section className="futures-panel"><h2>Discovered Delta TESTNET instruments</h2>
             {status.instruments.length?<Table label="TESTNET instruments" labels={["Symbol","Kind","Tick","Lot","Settlement","Mark","Max leverage"]}>
                 {status.instruments.map(i=><tr key={i.id}><td>{i.symbol}</td><td>{i.kind}</td><td>{formatDecimal(i.tick)}</td>
@@ -152,11 +154,11 @@ function DeltaTestnetIntegration() {
                 </div>
                 <Metrics items={[
                     {label:"Connectivity",value:status.state},
-                    {label:"Account",value:status.accountHint??"Not enrolled"},
+                    {label:"Account",value:status.accountHint?"••••"+status.accountHint.slice(-4):status.enrolled?"Masked":"Not enrolled"},
                     {label:"Verified at",value:status.lastVerifiedAt?new Date(status.lastVerifiedAt).toLocaleString():"—"},
-                    {label:"Unrealized P&L",value:isCurrentTestnetBrokerQuery(query)&&verifiedSnapshot(status)&&status.pnl.unrealized?`${formatDecimal(status.pnl.unrealized)} ${status.pnl.currency??""}`:"—"},
+                    {label:"Synchronization",value:isCurrentTestnetBrokerQuery(query)&&verifiedSnapshot(status)?"Verified":"Unverified"},
                 ]}/>
-                {status.enrolled&&status.state==="connected"&&<p role="status">Account history includes activity outside TradeAstra bots.</p>}
+                {status.enrolled&&status.state==="connected"&&<p role="status"><Link href="/portfolio?mode=testnet">View balances, positions and fills in Portfolio</Link></p>}
                 {status.state==="disconnected"&&<DataState state="unavailable">Broker disconnected. Submit Delta Exchange India TESTNET API credentials to verify connectivity.</DataState>}
                 {status.state==="unauthorized"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET rejected the credentials."}</DataState>}
                 {status.state==="error"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET unreachable."}</DataState>}
