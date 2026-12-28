@@ -4,12 +4,13 @@ const number=(v:unknown)=>typeof v==="string"&&/^-?\d+(\.\d+)?$/.test(v)&&Number
 const valid=(v:unknown)=>v!==null&&typeof v==="object"&&Reflect.get(v,"source")==="DELTA_INDIA_TESTNET";
 export function quotes(v:unknown):v is {quotes:Quote[]}{
  const data=(v as {quotes?:Quote[]})?.quotes;
- return valid(v)&&Array.isArray(data)&&data.every(q=>q&&typeof q.symbol==="string"&&number(q.price)&&Number.isSafeInteger(q.at)&&(q.volume===null||number(q.volume))&&(q.change===null||number(q.change)));
+ return valid(v)&&Array.isArray(data)&&data.every(q=>q&&typeof q.symbol==="string"&&number(q.price)&&Number.isSafeInteger(q.at)&&q.at>0&&q.at<8640000000000000&&(q.volume===null||(number(q.volume)&&+q.volume>=0))&&(q.change===null||number(q.change)));
 }
 export function candles(symbol:string,frame:string){
  return (v:unknown):v is {bars:Bar[]}=>{
  const data=v as {symbol:string;frame:string;bars:Bar[]};
- return valid(v)&&data.symbol===symbol&&data.frame===frame&&Array.isArray(data.bars)&&data.bars.every((b,i)=>b&&Number.isSafeInteger(b.time)&&b.time>(data.bars[i-1]?.time??0)&&[b.open,b.high,b.low,b.close].every(number)&&(b.volume===null||number(b.volume)));
+ return valid(v)&&data.symbol===symbol&&data.frame===frame&&Array.isArray(data.bars)&&data.bars.every((b,i)=>b&&Number.isSafeInteger(b.time)&&b.time<8640000000000&&b.time>(data.bars[i-1]?.time??0)&&[b.open,b.high,b.low,b.close].every(number)&&
+   +b.high>=Math.max(+b.open,+b.close)&&+b.low<=Math.min(+b.open,+b.close)&&(b.volume===null||(number(b.volume)&&+b.volume>=0)));
  };
 }
 

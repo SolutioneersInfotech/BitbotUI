@@ -27,6 +27,7 @@ export default function StandardWorkspace(){
   {hasResearch&&<button className="terminal-button" aria-pressed={profileView==='research'} onClick={()=>setProfileView('research')}>BACKTEST / PAPER research</button>}
 
  </div>}<Suspense fallback={<Launch message="Loading view…"/>}>
+ {surface==="/markets"&&state.session?.permissions.includes("account.read")&&<div className="terminal-page"><MarketView screen/></div>}
  {choice?<div key={surface+profileView+params.get("strategy")} className="workspace-route">
    {profileView==="research"?(hasResearch?<Research/>:<Restricted feature="Research"/>):
     profileView==="testnet"?!hasTestnetAccess?<Restricted feature="Delta India TESTNET"/>:
@@ -35,7 +36,7 @@ export default function StandardWorkspace(){
  </div>:
  surface==='integrations'?(hasTestnetAccess?<div className="terminal-page"><Integrations/></div>:<section className="terminal-page"><h1>Integrations</h1><DataState state="error">Unauthorized: TESTNET broker integrations require bot, account, and audit permissions.</DataState></section>):
  surface==='research'?<Research/>:surface==='picks'?<Picks/>:surface==='pick-chart'?<PickChart/>:
- surface==='analysis'&&state.session?.permissions.includes("account.read")?<section className="terminal-page"><h1>Technical Analysis</h1><MarketView/></section>:
+ surface==='analysis'&&state.session?.permissions.includes("account.read")?<section className="terminal-page"><h1>Technical Analysis</h1><MarketView large/></section>:
  <Restricted feature={surface==="picks-denied"?"Expert Picks":surface==="research-denied"?"Alpha Lab":route==="/analysis"?"Technical Analysis":isDestination(route)?destinations[route]:"Page unavailable"}/>}
  </Suspense></>;
 }
