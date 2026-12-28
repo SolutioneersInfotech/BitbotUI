@@ -1,0 +1,223 @@
+import { fillMarkers } from "./market-fills";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  createChart,
+  CandlestickSeries,
+  HistogramSeries,
+  LineSeries,
+  AreaSeries,
+  createSeriesMarkers,
+  CrosshairMode,
+  type UTCTimestamp,
+  type IChartApi,
+} from "lightweight-charts";
+import { useTerminalTheme } from "@/components/terminal/theme";
+import { calculate, type Study } from "./studies";
+import type { Bar } from "./market";
+import type { Models } from "./futures/shared";
+
+export type Style = "Candles" | "Line" | "Area";
+export type Report = Models["TestnetBotReport"];
+const green = "#12b39a",
+  red = "#f05c73";
+const time = (b: Bar) => b.time as UTCTimestamp;
+export default function Plot({
+  bars,
+  studies,
+  style,
+  step,
+  bot,
+  large,
+}: {
+  bars: Bar[];
+  studies: Study[];
+  style: Style;
+  step: number;
+  bot?: Report;
+  large: boolean;
+}) {
+  const host = useRef<HTMLDivElement>(null),
+    api = useRef<IChartApi | null>(null);
+  const { theme } = useTerminalTheme();
+  const [hover, setHover] = useState<number>();
+  const model = useMemo(
+    () => studies.filter((s) => s.on).map((s) => ({ ...s, lines: calculate(bars, step, s) })),
+    [bars, studies, step],
+  );
+  const update = useRef<(bars: Bar[], data: typeof model, bot?: Report) => void>();
+  const range = useRef<ReturnType<ReturnType<IChartApi["timeScale"]>["getVisibleRange"]>>(null);
+  useEffect(() => {
+    const chart = createChart(host.current!, {
+      autoSize: true,
+      crosshair: { mode: CrosshairMode.Normal },
+      timeScale: { timeVisible: true, shiftVisibleRangeOnNewBar: false },
+      grid: { vertLines: { color: "#8090aa17" }, horzLines: { color: "#8090aa17" } },
+    });
+    api.current = chart;
+    const settings = { priceLineVisible: true, lastValueVisible: true };
+    const price =
+      style === "Candles"
+        ? chart.addSeries(CandlestickSeries, {
+            ...settings,
+            upColor: green,
+            downColor: red,
+            wickUpColor: green,
+            wickDownColor: red,
+            borderVisible: false,
+          })
+        : style === "Area"
+          ? chart.addSeries(AreaSeries, {
+              ...settings,
+              lineColor: "#508bff",
+              topColor: "#508bff55",
+              bottomColor: "#508bff03",
+            })
+          : chart.addSeries(LineSeries, { ...settings, color: "#508bff", lineWidth: 2 });
+    const pins = createSeriesMarkers(price, []);
+    let pane = 0;
+    const layers = studies
+      .filter((s) => s.on)
+      .map((s) => {
+        const index = s.pane ? ++pane : 0;
+        return calculate([], step, s).map((l) => {
+          const options = {
+            color: l.color,
+            title: s.pane ? l.name : "",
+            priceLineVisible: false,
+            lastValueVisible: s.pane,
+          };
+          return l.histogram
+            ? chart.addSeries(HistogramSeries, options, index)
+            : chart.addSeries(LineSeries, { ...options, lineWidth: 1 }, index);
+        });
+      });
+    chart.panes()[0].setStretchFactor(3.5);
+    const scale = chart.timeScale();
+    update.current = (data, models, report) => {
+      const previous = scale.getVisibleRange() ?? range.current;
+      const precision = Math.min(
+        12,
+        Math.max(
+          ...data.flatMap((b) => [b.open, b.high, b.low, b.close].map((v) => v.split(".")[1]?.length ?? 0)),
+        ),
+      );
+      const priceFormat = { type: "price" as const, precision, minMove: 10 ** -precision };
+      price.applyOptions({ priceFormat });
+      price.setData(
+        data.map((b) => ({
+          time: time(b),
+          open: +b.open,
+          high: +b.high,
+          low: +b.low,
+          close: +b.close,
+          value: +b.close,
+        })),
+      );
+      pins.setMarkers(fillMarkers(report, data, step));
+      models.forEach((s, i) =>
+        s.lines.forEach((l, j) => {
+          const layer = layers[i][j];
+          if (!["ADX", "RSI", "Volume"].includes(s.name)) {
+            const digits = s.pane ? Math.min(12, precision + 2) : precision;
+            layer.applyOptions({ priceFormat: { ...priceFormat, precision: digits, minMove: 10 ** -digits } });
+          }
+          layer.setData(
+            data.map((b, k) => {
+              const value = l.values[k];
+              return value === null
+                ? { time: time(b) }
+                : {
+                    time: time(b),
+                    value,
+                    color: l.histogram && (s.name === "Volume" ? +b.close < +b.open : value < 0) ? red : l.color,
+                  };
+            }),
+          );
+        }),
+      );
+      if (
+        previous &&
+        Number(previous.from) < Number(previous.to) &&
+        Number(previous.to) > data[0].time &&
+        Number(previous.from) < data[data.length - 1].time
+      )
+        scale.setVisibleRange(previous);
+      else scale.fitContent();
+    };
+    const move = ({ time: t }: { time?: unknown }) => setHover(typeof t === "number" ? t : undefined);
+    chart.subscribeCrosshairMove(move);
+    return () => {
+      range.current = scale.getVisibleRange();
+      chart.unsubscribeCrosshairMove(move);
+      pins.detach();
+      chart.remove();
+      api.current = null;
+    };
+  }, [style, studies, step]);
+  useEffect(() => {
+    const dark = theme === "dark";
+    api.current?.applyOptions({
+      layout: { background: { color: dark ? "#101722" : "#ffffff" }, textColor: dark ? "#adbed4" : "#40516b" },
+    });
+  }, [theme, style, studies, step]);
+  useEffect(() => update.current?.(bars, model, bot), [bars, model, bot, style]);
+  const idx = bars.findIndex((b) => b.time === hover),
+    i = idx < 0 ? bars.length - 1 : idx,
+    b = bars[i];
+  function zoom(factor: number) {
+    const scale = api.current?.timeScale(),
+      r = scale?.getVisibleLogicalRange();
+    if (scale && r) scale.setVisibleLogicalRange({ from: r.to - Math.max(4, (r.to - r.from) * factor), to: r.to });
+  }
+  return (
+    <div className="ta-plot">
+      <div className="ta-row">
+        <span>
+          {idx < 0 ? "Closed" : "Cursor"} · {new Date(b.time * 1000).toISOString().slice(0, 16).replace("T", " ")}{" "}
+          UTC
+        </span>
+        <b>
+          O {b.open}　H {b.high}　L {b.low}　C {b.close}　V {b.volume ?? "—"}
+        </b>
+        <div className="ta-row ta-end">
+          <button aria-label="Zoom in" onClick={() => zoom(0.7)}>
+            +
+          </button>
+          <button aria-label="Zoom out" onClick={() => zoom(1.4)}>
+            −
+          </button>
+          <button onClick={() => api.current?.timeScale().fitContent()}>Fit</button>
+          <button
+            onClick={() => {
+              api.current?.panes().forEach((p) => p.priceScale("right").applyOptions({ autoScale: true }));
+              api.current?.timeScale().resetTimeScale();
+            }}
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+      <div className="ta-row ta-legend">
+        {model.map((s) => (
+          <span key={s.name} style={{ borderLeft: "3px solid " + s.color }}>
+            {s.name} {s.params.join("/")} ·{" "}
+            {s.lines
+              .map((l) => {
+                const v = l.values[i];
+                return v === null ? (s.name === "Volume" ? "Unavailable" : "Warm-up") : Number(v.toPrecision(8));
+              })
+              .join(" / ")}
+          </span>
+        ))}
+      </div>
+      <div
+        ref={host}
+        className="ta-canvas"
+        style={{
+          height: large ? "max(55dvh, calc(100dvh - 340px))" : 340,
+          minHeight: 240 + model.filter((s) => s.pane).length * 92,
+        }}
+      />
+    </div>
+  );
+}

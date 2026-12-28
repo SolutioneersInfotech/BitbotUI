@@ -55,6 +55,8 @@ data['/expert-picks']=dict(items=[],notifications=[],subscribed=False,nextCursor
                     levels=dict(entryRange=dict(low='99',high='101'),stop='95',targets=[dict(id='tp1',price='110',rewardPerRisk='2')])))
 calls=[]
 writes=[]
+held_market=[]
+refresh_candle=False
 def route(r):
     u=urlsplit(r.request.url)
     if r.request.method!='GET':
@@ -73,15 +75,19 @@ def route(r):
             from urllib.parse import parse_qs
             params=parse_qs(u.query)
             symbol=params['symbol'][0]
+            if '--advanced' in sys.argv and symbol=='ETHUSD' and not held_market:
+                held_market.append(r)
+                return
             price=prices[symbols.index(symbol)]
             bar=dict(time=1700000000,open=price,high=price,low=price,close=price,volume=None)
             bars=[bar]
-            if '--routes' in sys.argv and symbol=='BTCUSD':
+            if ('--routes' in sys.argv or '--advanced' in sys.argv) and symbol=='BTCUSD':
                 # Deterministic closed fixture candles for the chart viewport only.
                 closes=[94010 + 5*i + (i*23)%120 - (i*9)%100 for i in range(121)]
-                bars=[dict(time=1700000000+i*60,open=str(o),high=str(max(o,c)+14),
-                           low=str(min(o,c)-18),close=str(c),volume=None)
+                bars=[dict(time=1700000000+i*({'5m':300,'15m':900}.get(params['frame'][0],60)),open=str(o),high=str(max(o,c)+14),
+                           low=str(min(o,c)-18),close=str(c),volume=str(10+i%17))
                       for i,(o,c) in enumerate(zip(closes,closes[1:]))]
+                if refresh_candle: bars[-1]['volume']='999'
             return r.fulfill(json=dict(source='DELTA_INDIA_TESTNET',symbol=symbol,frame=params['frame'][0],bars=bars))
         if key not in data: raise AssertionError(key)
         return r.fulfill(json=data[key])
@@ -242,6 +248,114 @@ def workspaces(p,errors):
     assert not errors and not writes,(errors,writes)
     print('PASS route separation, restricted, stale, empty, quarantine, reconciliation, strategy prefill, ledger and mode isolation')
 
+def advanced(p,errors):
+    global refresh_candle
+    from playwright.sync_api import expect
+    def button(label):
+        return p.get_by_role("button",name=label,exact=True)
+    p.set_viewport_size(dict(width=1440,height=1000))
+    p.clock.install()
+    p.goto(origin+'/markets?mode=testnet')
+    p.get_by_label('Search markets').fill('ETH')
+    button('Favorite ETHUSD').click()
+    p.get_by_label('Search markets').fill('')
+    button('Favorites').click()
+    expect(p.locator('.ta-screen tbody tr')).to_have_count(1)
+    button('All').click()
+    p.locator('.ta-screen th button').nth(1).click()
+    p.locator('.ta-screen tr').filter(has_text='BTCUSD').get_by_role('link').click()
+    select=p.get_by_label('Chart instrument',exact=True)
+    expect(select).to_have_value('BTCUSD')
+    p.get_by_label('Search instruments').fill('ETH')
+    select.select_option('ETHUSD')
+    expect(p.locator('.ta-inner h2')).to_contain_text('ETHUSD')
+    expect(p.get_by_text('Loading candles…')).to_be_visible()
+    select.select_option('BTCUSD')
+    expect(p.locator('.ta-canvas canvas').first).to_be_visible()
+    held_market[0].fulfill(json=dict(source='DELTA_INDIA_TESTNET',symbol='ETHUSD',frame='5m',bars=[]))
+    expect(p.locator('.ta-inner h2')).to_contain_text('BTCUSD')
+    button('15m').click()
+    expect(button('15m')).to_have_attribute('aria-pressed','true')
+    button('5m').click()
+    button('Indicators').click()
+    period=p.get_by_label('RSI Period',exact=True)
+    check=p.get_by_role('checkbox',name='RSI',exact=True)
+    color=p.get_by_label('RSI color',exact=True)
+    editor=p.locator('.ta-settings .ta-row').filter(has=check)
+    apply=editor.get_by_role('button',name='Apply')
+    period.fill('17')
+    check.press('Space')
+    expect(check).to_be_focused()
+    expect(period).to_have_value('17')
+    color.focus()
+    color.fill('#ff2266')
+    expect(color).to_be_focused()
+    expect(period).to_have_value('17')
+    apply.press('Enter')
+    expect(apply).to_be_focused()
+    expect(p.locator('.ta-legend')).to_contain_text('RSI 17')
+    period.fill('22')
+    p.get_by_label('Search indicators').fill('MACD')
+    p.get_by_label('Search indicators').fill('')
+    expect(period).to_have_value('22')
+    editor.get_by_role('button',name='Reset').click()
+    expect(period).to_have_value('14')
+    period.fill('23')
+    button('15m').click()
+    expect(period).to_have_value('9')
+    button('5m').click()
+    expect(period).to_have_value('14')
+    period.fill('19')
+    button('Restore defaults').click()
+    expect(period).to_have_value('14')
+    print('PASS editor focus, draft retention, apply, frame switch and defaults')
+    for name in ['Bollinger Bands','Fast EMA','Slow EMA','RSI','MACD']:
+        p.get_by_role('checkbox',name=name,exact=True).check()
+    button('Indicators').click()
+    expect(p.locator('.ta-legend')).not_to_contain_text('Warm-up')
+    expect(p.locator('.ta-canvas canvas').first).to_be_visible()
+    p.wait_for_timeout(500)
+    p.screenshot(path=output/'desktop.png')
+    for kind in ['Line','Area','Candles']:
+        p.get_by_label('Chart type').select_option(kind)
+        expect(p.locator('.ta-canvas canvas').first).to_be_visible()
+    button('Zoom in').click()
+    box=p.locator('.ta-canvas').bounding_box()
+    x=box['x']+box['width']*.4
+    y=box['y']+60
+    def cursor():
+        p.mouse.move(x-10,y)
+        p.mouse.move(x,y)
+        expect(p.locator('.ta-plot span').first).to_contain_text('Cursor')
+        return p.locator('.ta-plot span').first.inner_text()
+    before=cursor()
+    refresh_candle=True
+    count=calls.count('/market')
+    p.clock.fast_forward(31000)
+    p.wait_for_timeout(400)
+    expect(p.locator('.ta-inner small')).to_contain_text('V 999')
+    assert calls.count('/market')>count
+    assert cursor()==before
+    button('Switch to light theme').click()
+    assert cursor()==before
+    button('Fit').click()
+    p.wait_for_timeout(200)
+    assert cursor()!=before
+    p.reload()
+    expect(p.locator('.ta-legend')).to_contain_text('MACD')
+    p.set_viewport_size(dict(width=390,height=844))
+    p.mouse.move(0,0)
+    p.wait_for_timeout(450)
+    assert p.evaluate('document.documentElement.scrollWidth')<=390
+    p.locator('.ta-canvas').evaluate("el=>el.scrollIntoView({block:'center'})")
+    p.wait_for_timeout(300)
+    p.screenshot(path=output/'mobile.png')
+    p.goto(origin+'/markets?mode=testnet')
+    expect(p.get_by_role('button',name='Favorite ETHUSD')).to_have_attribute('aria-pressed','true')
+    expect(p.locator('.ta-inner h2')).to_contain_text('BTCUSD')
+    assert not errors and not writes,(errors,writes)
+    print('PASS screener, favorites, symbol, frames, styles, studies, cursor, zoom, refresh, theme, mobile')
+
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
     p=b.new_page(service_workers='block')
@@ -249,6 +363,10 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    if '--advanced' in sys.argv:
+        advanced(p,errors)
+        b.close()
+        sys.exit(0)
     if '--routes' in sys.argv or '--drawer-focus' in sys.argv:
         workspaces(p,errors)
         b.close()

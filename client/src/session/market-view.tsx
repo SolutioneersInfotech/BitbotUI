@@ -1,73 +1,494 @@
-import {useEffect,useState,useRef} from "react";
-import {useSearchParams} from "wouter";
-import {useQuery} from "@tanstack/react-query";
-import {createChart,CandlestickSeries,HistogramSeries,type UTCTimestamp} from "lightweight-charts";
-import {useTerminalTheme} from "@/components/terminal/theme";
-import {useQuotes,useQuoteTime} from "./ticker";
-import {useSessionFoundation} from "./provider";
-import {quoteDelayed,signedChange,type Bar} from "./market";
+import { useEffect, useState, useRef, lazy, Suspense } from "react";
+import { Link, useSearchParams } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { useQuotes, useQuoteTime } from "./ticker";
+import { useSessionFoundation } from "./provider";
+import { quoteDelayed, signedChange, type Quote } from "./market";
+import { defaults, frames, validStudy, type Frame, type Study } from "./studies";
+import type { Style, Report } from "./market-plot";
+import "./market-view.css";
 
-const steps={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"1d":86400};
-function Plot({bars}:{bars:Bar[]}){
- const ref=useRef<HTMLDivElement>(null),{theme}=useTerminalTheme();
- const api=useRef<((data:Bar[])=>void)|null>(null);
- useEffect(()=>{
-  const chart=createChart(ref.current!,{autoSize:true,layout:{background:{color:theme==="dark"?"#101925":"#fff"},textColor:theme==="dark"?"#acbcd2":"#394960"},grid:{vertLines:{color:"#8090aa18"},horzLines:{color:"#8090aa18"}},timeScale:{timeVisible:true}});
-  const price=chart.addSeries(CandlestickSeries);
-  const vol=chart.addSeries(HistogramSeries,{priceScaleId:"vol",priceFormat:{type:"volume"}});
-  price.priceScale().applyOptions({scaleMargins:{top:.06,bottom:.26}});
-  vol.priceScale().applyOptions({scaleMargins:{top:.81,bottom:0}});
-  let initial=true;
-  api.current=data=>{
-   const precision=Math.min(12,Math.max(...data.flatMap(b=>[b.open,b.high,b.low,b.close].map(v=>v.split(".")[1]?.length??0))));
-   price.applyOptions({priceFormat:{type:"price",precision,minMove:10**-precision}});
-   price.setData(data.map(b=>({time:b.time as UTCTimestamp,open:+b.open,high:+b.high,low:+b.low,close:+b.close})));
-   vol.setData(data.flatMap(b=>b.volume===null?[]:[{time:b.time as UTCTimestamp,value:+b.volume,color:+b.close>=+b.open?"#14b8a67a":"#ef61797a"}]));
-   if(initial){chart.timeScale().fitContent();initial=false;}
-  };
-  return ()=>{api.current=null;chart.remove()};
- },[theme]);
- useEffect(()=>api.current?.(bars),[bars,theme]);
- return <div ref={ref} style={{height:340,minWidth:0}}/>;
+const Plot = lazy(() => import("./market-plot"));
+const styles: Style[] = ["Candles", "Line", "Area"];
+type Pref = { symbol: string; stars: string[]; frame: Frame; style: Style };
+function read<T>(key: string, fallback: T, check: (v: T) => boolean): T {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (v && check(v)) return v;
+  } catch {}
+  return fallback;
 }
-export default function MarketView({fixed}:{fixed?:string}){
- const {workspace}=useSessionFoundation(),q=useQuotes();
- const now=useQuoteTime(q.data);
- const [params,setParams]=useSearchParams();
- const selected=params.get("symbol");
- function select(next:string){
-  if(fixed||next===selected)return;
-  const updated=new URLSearchParams(params);
-  updated.set("symbol",next);
-  setParams(updated);
- }
- const [frame,setFrame]=useState<keyof typeof steps>("5m");
- const [stars,star]=useState<string[]>([]);
- const rows=q.data?.quotes??[],symbol=fixed||selected||rows[0]?.symbol||"";
- // Pin the initial quote without adding an extra browser history entry.
- useEffect(()=>{
-  if(fixed||selected||!symbol||!q.isSuccess)return;
-  const updated=new URLSearchParams(params);
-  updated.set("symbol",symbol);
-  setParams(updated,{replace:true});
- },[fixed,selected,symbol,q.isSuccess,params,setParams]);
- const current=rows.find(x=>x.symbol===symbol);
- const history=useQuery({queryKey:workspace.viewKey("bars:"+symbol+":"+frame),queryFn:()=>workspace.marketBars(symbol,frame),enabled:!!current,retry:1,refetchInterval:30000});
- const bars=history.data?.bars??[],last=bars.at(-1);
- if(q.isPending)return <p>Loading TESTNET market…</p>;
- if(q.isError||!current)return <p role="alert">Public TESTNET quote unavailable. <button onClick={()=>void q.refetch()}>Retry</button></p>;
- return <section className="terminal-panel b16-market">
- <div className="b16-tools"><strong>Delta India · Public TESTNET</strong>
- {!fixed&&<select aria-label="Chart instrument" value={symbol} onChange={e=>select(e.target.value)}>{rows.map(x=><option key={x.symbol}>{x.symbol}</option>)}</select>}
- {Object.keys(steps).map(f=><button key={f} aria-pressed={f===frame} onClick={()=>setFrame(f as keyof typeof steps)}>{f}</button>)}</div>
- <h2>{symbol}　{current.price}</h2>
- <p>24h change {signedChange(current.change)} · Volume {current.volume??"—"} · {new Date(current.at).toLocaleString()} {quoteDelayed(current.at,now)?" · Stale quote":""}</p>
- {history.isPending?<p>Loading candles…</p>:history.isError?<p role="alert">History unavailable. Retrying automatically.</p>:!last?<p>No closed candles</p>:<>
- <Plot bars={bars} key={symbol+frame}/>
- <small>Last closed · O {last.open}　H {last.high}　L {last.low}　C {last.close}　V {last.volume??"—"} {Date.now()/1000-last.time>steps[frame]*2?" · Stale history":""} {bars.some((b,i)=>i&&b.time-bars[i-1].time!==steps[frame])?" · Gaps in history":""}</small></>}
- {!fixed&&<div className="b16-tools"><button onClick={()=>star(stars.includes(symbol)?stars.filter(s=>s!==symbol):[...stars,symbol])}>{stars.includes(symbol)?"Remove from":"Add to"} watchlist</button>{stars.map(s=>{
-   const quote=rows.find(x=>x.symbol===s);
-   return <button key={s} onClick={()=>select(s)}>{s}　{quote?.price??"—"}{quote&&quoteDelayed(quote.at,now)?" · Delayed":""}</button>;
- })}</div>}
- </section>;
+function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* Session-only controls still work. */
+  }
+}
+function settings(key: string, frame: Frame) {
+  const base = defaults(frame);
+  return read(
+    key,
+    base,
+    (v) =>
+      Array.isArray(v) &&
+      v.length === base.length &&
+      base.every((d, i) => {
+        const s = v[i];
+        return (
+          s.name === d.name &&
+          s.pane === d.pane &&
+          typeof s.on === "boolean" &&
+          /^#[0-9a-f]{6}$/i.test(s.color) &&
+          Array.isArray(s.params) &&
+          s.params.length === d.params.length &&
+          validStudy(s)
+        );
+      }),
+  );
+}
+function Editor({
+  item,
+  save,
+  reset,
+  draft,
+  edit,
+}: {
+  item: Study;
+  save: (s: Study) => void;
+  reset: () => void;
+  draft?: string[];
+  edit: (values?: string[]) => void;
+}) {
+  const values = draft ?? item.params.map(String);
+  const next = { ...item, params: values.map(Number) };
+  const fields = item.name === "MACD" ? ["Fast", "Slow", "Signal"] : ["Period", "Multiplier"];
+  return (
+    <div className="ta-row">
+      <label>
+        <input type="checkbox" checked={item.on} onChange={() => save({ ...item, on: !item.on })} /> {item.name}
+      </label>
+      {values.map((value, i) => (
+        <label key={i}>
+          {fields[i]}{" "}
+          <input
+            type="number"
+            value={value}
+            step={i === 1 && item.name === "Bollinger Bands" ? 0.1 : 1}
+            aria-label={item.name + " " + fields[i]}
+            onChange={(e) => edit(values.map((v, j) => (i === j ? e.target.value : v)))}
+          />
+        </label>
+      ))}
+      <input
+        type="color"
+        aria-label={item.name + " color"}
+        value={item.color}
+        onChange={(e) => save({ ...item, color: e.target.value })}
+      />
+      {!!values.length && (
+        <button
+          disabled={!validStudy(next)}
+          onClick={() => {
+            save(next);
+            edit();
+          }}
+        >
+          Apply
+        </button>
+      )}
+      <button
+        onClick={() => {
+          edit();
+          reset();
+        }}
+      >
+        Reset
+      </button>
+      {item.on && (
+        <button aria-label={"Remove " + item.name} onClick={() => save({ ...item, on: false })}>
+          Remove
+        </button>
+      )}
+      {!validStudy(next) && <span role="alert">Periods 2–500, fast below slow, multiplier 0.1–10.</span>}
+    </div>
+  );
+}
+type Field = "symbol" | "price" | "change" | "volume";
+function Screener({
+  rows,
+  now,
+  stars,
+  star,
+  select,
+  href,
+  symbol,
+}: {
+  rows: Quote[];
+  now: number;
+  stars: string[];
+  star: (s: string) => void;
+  select: (s: string) => void;
+  href: (s: string) => string;
+  symbol: string;
+}) {
+  const [search, find] = useState(""),
+    [group, set] = useState("All"),
+    [sort, order] = useState<Field>("symbol"),
+    [dir, reverse] = useState(1);
+  const filtered = rows.filter(
+    (q) =>
+      q.symbol.toLowerCase().includes(search.trim().toLowerCase()) &&
+      (group === "All" ||
+        (group === "Favorites"
+          ? stars.includes(q.symbol)
+          : !quoteDelayed(q.at, now) &&
+            q.change !== null &&
+            (group === "Gainers" ? +q.change > 0 : +q.change < 0))),
+  );
+  filtered.sort((a, b) => {
+    const x = a[sort],
+      y = b[sort];
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    return dir * (sort === "symbol" ? x.localeCompare(y) : Number(x) - Number(y));
+  });
+  return (
+    <div className="ta-screen">
+      <div className="ta-row">
+        <strong>Market screener</strong>
+        <input
+          type="search"
+          aria-label="Search markets"
+          placeholder="Find symbol"
+          value={search}
+          onChange={(e) => find(e.target.value)}
+        />
+        {["All", "Favorites", "Gainers", "Losers"].map((g) => (
+          <button key={g} aria-pressed={group === g} onClick={() => set(g)}>
+            {g}
+          </button>
+        ))}
+      </div>
+      <div className="ta-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>★</th>
+              {(["symbol", "price", "change", "volume"] as const).map((key, i) => (
+                <th key={key} aria-sort={sort === key ? (dir === 1 ? "ascending" : "descending") : "none"}>
+                  <button
+                    onClick={() => {
+                      order(key);
+                      reverse(sort === key ? -dir : key === "symbol" ? 1 : -1);
+                    }}
+                  >
+                    {["Instrument", "Last price", "24h change", "Volume"][i]}{" "}
+                    {sort === key ? (dir === 1 ? "↑" : "↓") : ""}
+                  </button>
+                </th>
+              ))}
+              <th>View</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((q) => (
+              <tr key={q.symbol} data-active={symbol === q.symbol}>
+                <td>
+                  <button
+                    aria-label={"Favorite " + q.symbol}
+                    aria-pressed={stars.includes(q.symbol)}
+                    onClick={() => star(q.symbol)}
+                  >
+                    ★
+                  </button>
+                </td>
+                <td>
+                  <button onClick={() => select(q.symbol)}>{q.symbol}</button>
+                  {quoteDelayed(q.at, now) && " Delayed"}
+                </td>
+                <td>{q.price}</td>
+                <td>{signedChange(q.change)}</td>
+                <td>{q.volume ?? "—"}</td>
+                <td>
+                  <Link href={href(q.symbol)}>Chart ↗</Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!filtered.length && <p>No matching markets.</p>}
+    </div>
+  );
+}
+export default function MarketView({
+  fixed,
+  bot,
+  large = false,
+  screen = false,
+}: {
+  fixed?: string;
+  bot?: Report;
+  large?: boolean;
+  screen?: boolean;
+}) {
+  const { workspace } = useSessionFoundation(),
+    q = useQuotes();
+  const now = useQuoteTime(q.data);
+  const { session, scope } = workspace.snapshot();
+  const key = "ta.chart.1." + JSON.stringify([session?.tenantId, session?.userId, scope?.accountId, scope?.mode]);
+  const [prefs, set] = useState(() =>
+    read<Pref>(
+      key,
+      { symbol: "", frame: "5m", stars: [], style: "Candles" },
+      (v) =>
+        typeof v.symbol === "string" &&
+        Array.isArray(v.stars) &&
+        v.stars.every((x) => typeof x === "string") &&
+        typeof v.frame === "string" &&
+        Object.hasOwn(frames, v.frame) &&
+        styles.includes(v.style),
+    ),
+  );
+  const { stars, frame, style } = prefs;
+  const configKey = key + "." + frame;
+  const [drafts, setDrafts] = useState<Record<string, string[] | undefined>>({});
+  const [studies, change] = useState(() => settings(configKey, frame));
+  const [params, setParams] = useSearchParams();
+  const [search, find] = useState(""),
+    [filter, query] = useState(""),
+    [menu, toggle] = useState(false),
+    [list, expand] = useState(true);
+  const panel = useRef<HTMLElement>(null);
+  const [full, fullscreen] = useState(false);
+  useEffect(() => {
+    const sync = () => fullscreen(document.fullscreenElement === panel.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  const rows = q.data?.quotes ?? [],
+    selected = params.get("symbol");
+  const symbol = fixed || selected || rows.find((r) => r.symbol === prefs.symbol)?.symbol || rows[0]?.symbol || "";
+  const current = rows.find((x) => x.symbol === symbol);
+  function patch(p: Partial<Pref>) {
+    const next = { ...prefs, ...p };
+    set(next);
+    write(key, next);
+  }
+  function save(items: Study[]) {
+    change(items);
+    write(configKey, items);
+  }
+  function star(s: string) {
+    patch({ stars: stars.includes(s) ? stars.filter((x) => x !== s) : [...stars, s] });
+  }
+  function select(next: string) {
+    find("");
+    if (fixed || next === selected) return;
+    const updated = new URLSearchParams(params);
+    updated.set("symbol", next);
+    setParams(updated);
+  }
+  useEffect(() => {
+    if (fixed || !current || !q.isSuccess) return;
+    if (symbol !== prefs.symbol) {
+      const next = { ...prefs, symbol };
+      set(next);
+      write(key, next);
+    }
+    if (!selected) {
+      const updated = new URLSearchParams(params);
+      updated.set("symbol", symbol);
+      setParams(updated, { replace: true });
+    }
+  }, [fixed, current, selected, symbol, q.isSuccess, params, setParams, prefs, key]);
+  const history = useQuery({
+    queryKey: workspace.viewKey("bars:" + symbol + ":" + frame),
+    queryFn: () => workspace.marketBars(symbol, frame),
+    enabled: !!current && q.isSuccess,
+    staleTime: 15000,
+    retry: 1,
+    refetchInterval: 30000,
+  });
+  const bars = history.data?.bars ?? [],
+    last = bars.at(-1);
+  const href = (s: string) =>
+    "/analysis?symbol=" + encodeURIComponent(s) + (params.get("mode") === "testnet" ? "&mode=testnet" : "");
+  if (q.isPending) return <p>Loading TESTNET market…</p>;
+  if (q.isError || !rows.length)
+    return (
+      <p role="alert">
+        Public TESTNET quote unavailable. <button onClick={() => void q.refetch()}>Retry</button>
+      </p>
+    );
+  const matches = rows.filter((x) => x.symbol.toLowerCase().includes(search.trim().toLowerCase()));
+  return (
+    <section ref={panel} className={"terminal-panel b16-market ta-market" + (screen ? " ta-split" : "")}>
+      {screen && <Screener {...{ rows, now, stars, star, select, href, symbol }} />}
+      <div className="ta-inner">
+        <div className="ta-row">
+          <strong>Delta India · Public TESTNET</strong>
+          {!fixed && !screen && (
+            <>
+              <input
+                type="search"
+                aria-label="Search instruments"
+                placeholder="Find instrument"
+                value={search}
+                onChange={(e) => find(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && matches.length) select(matches[0].symbol);
+                }}
+              />
+              <select aria-label="Chart instrument" value={symbol} onChange={(e) => select(e.target.value)}>
+                {(!current || !matches.includes(current)) && <option value={symbol}>{symbol}</option>}
+                {matches.map((x) => (
+                  <option key={x.symbol}>{x.symbol}</option>
+                ))}
+              </select>
+            </>
+          )}
+          {(Object.keys(frames) as Frame[]).map((f) => (
+            <button
+              key={f}
+              aria-pressed={f === frame}
+              onClick={() => {
+                if (f === frame) return;
+                setDrafts({});
+                patch({ frame: f });
+                change(settings(key + "." + f, f));
+              }}
+            >
+              {f}
+            </button>
+          ))}
+          {!large && !fixed && <Link href={href(symbol)}>Full chart ↗</Link>}
+        </div>
+        {!current ? (
+          <p role="alert">{symbol} unavailable in the authorized feed.</p>
+        ) : (
+          <>
+            <div className="ta-row">
+              <h2>
+                {symbol}　{current.price}
+              </h2>
+              <p>
+                Latest quote · {new Date(current.at).toISOString().slice(11, 19)} UTC · 24h{" "}
+                {signedChange(current.change)} · Vol {current.volume ?? "—"}{" "}
+                {quoteDelayed(current.at, now) ? " · Stale quote" : ""}
+              </p>
+            </div>
+            <div className="ta-row">
+              <select
+                aria-label="Chart type"
+                value={style}
+                onChange={(e) => patch({ style: e.target.value as Style })}
+              >
+                {styles.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+              <button aria-expanded={menu} onClick={() => toggle(!menu)}>
+                Indicators
+              </button>
+              {!fixed && (
+                <>
+                  <button onClick={() => star(symbol)}>
+                    {stars.includes(symbol) ? "Remove from" : "Add to"} watchlist
+                  </button>
+                  <button aria-expanded={list} onClick={() => expand(!list)}>
+                    Watchlist ({stars.length})
+                  </button>
+                </>
+              )}
+              {document.fullscreenEnabled && (
+                <button
+                  onClick={() =>
+                    void (full ? document.exitFullscreen() : panel.current!.requestFullscreen()).catch(() => {})
+                  }
+                >
+                  {full ? "Exit fullscreen" : "Fullscreen"}
+                </button>
+              )}
+            </div>
+            {!fixed && list && stars.length > 0 && (
+              <div className="ta-row">
+                {stars.map((s) => (
+                  <button key={s} onClick={() => select(s)}>
+                    {s}　{rows.find((x) => x.symbol === s)?.price ?? "—"}
+                    {quoteDelayed(rows.find((x) => x.symbol === s)?.at ?? 0, now) ? " · Delayed" : ""}
+                  </button>
+                ))}
+              </div>
+            )}
+            {menu && (
+              <div className="ta-settings">
+                <div className="ta-row">
+                  <input
+                    aria-label="Search indicators"
+                    placeholder="Search indicators"
+                    value={filter}
+                    onChange={(e) => query(e.target.value)}
+                  />
+                  <button
+                    onClick={() => {
+                      setDrafts({});
+                      save(defaults(frame));
+                      query("");
+                    }}
+                  >
+                    Restore defaults
+                  </button>
+                </div>
+                {studies.map(
+                  (s, i) =>
+                    s.name.toLowerCase().includes(filter.toLowerCase()) && (
+                      <Editor
+                        key={s.name}
+                        draft={drafts[s.name]}
+                        edit={(values) => setDrafts((old) => ({ ...old, [s.name]: values }))}
+                        item={s}
+                        save={(v) => save(studies.map((x) => (x === s ? v : x)))}
+                        reset={() => save(studies.map((x) => (x === s ? defaults(frame)[i] : x)))}
+                      />
+                    ),
+                )}
+              </div>
+            )}
+            {history.isPending ? (
+              <p>Loading candles…</p>
+            ) : history.isError ? (
+              <p role="alert">History unavailable. Retrying automatically.</p>
+            ) : !last ? (
+              <p>No closed candles</p>
+            ) : (
+              <>
+                <Suspense fallback={<p>Loading chart…</p>}>
+                  <Plot
+                    key={JSON.stringify([symbol, frame, bot?.id, bot?.instrumentId])}
+                    {...{ bars, studies, style, large }}
+                    bot={fixed === symbol && bot?.symbol === symbol ? bot : undefined}
+                    step={frames[frame]}
+                  />
+                </Suspense>
+                <small>
+                  Last closed · O {last.open}　H {last.high}　L {last.low}　C {last.close}　V {last.volume ?? "—"}{" "}
+                  {Math.max(Date.now(), now) / 1000 - last.time > frames[frame] * 2 ? " · Stale history" : ""}{" "}
+                  {bars.some((b, i) => i && b.time - bars[i - 1].time !== frames[frame])
+                    ? " · Gaps in history · studies restart after gaps"
+                    : ""}
+                </small>
+              </>
+            )}
+            {bot && (
+              <p>
+                Only timed journal fills matching this contract and candle window are marked. Stop and target
+                settings do not confirm active prices.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
 }

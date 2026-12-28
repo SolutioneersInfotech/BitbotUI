@@ -56,7 +56,7 @@ export function usage(part:string|null,total:string|null){
 function Markets({instruments}:{instruments:Board["instruments"]}){
  const [search,set]=useState("");
  const results=instruments.filter(i=>i.symbol.toLowerCase().includes(search.trim().toLowerCase()));
- return <><MarketView/><section className="ws-panel"><h2>TESTNET instruments</h2>
+ return <><section className="ws-panel"><h2>TESTNET instruments</h2>
   <div className="ws-fields"><input type="search" aria-label="Instrument search" placeholder="Search contracts" value={search} onChange={e=>set(e.target.value)}/></div>
   {results.length?<Table label="TESTNET catalogue" labels={["Symbol","Contract","Tick","Lot","Settlement","Mark","Max leverage"]}>
    {results.map(i=><tr key={i.id}><td><Link className="ws-link" href={"/analysis?symbol="+encodeURIComponent(i.symbol)+"&mode=testnet"}>{i.symbol}</Link></td>

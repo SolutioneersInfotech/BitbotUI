@@ -37,7 +37,7 @@ function BotDetails({bot, display,current=false,historical=false}: {current?:boo
             {label: "Realized P&L", value: bot.pnl.realized ? formatDecimal(bot.pnl.realized) : "—"},
             {label: "Unrealized P&L", value: bot.pnl.unrealized ? formatDecimal(bot.pnl.unrealized) : "—"},
         ]}/>
-        {!historical&&<MarketView fixed={bot.symbol}/>}
+        {!historical&&<MarketView bot={bot} fixed={bot.symbol}/>}
         <p role="status">{current||historical?display.evidenceNote:`${bot.fills.length} journal fills · Open orders unavailable until verified`}</p>
         {!historical&&<p role="status">{display.positionNote}</p>}
         {bot.lastSignal && <p>Last signal: <strong>{bot.lastSignal.action}</strong> — {bot.lastSignal.reason} ({new Date(bot.lastSignal.at).toLocaleTimeString()})</p>}
