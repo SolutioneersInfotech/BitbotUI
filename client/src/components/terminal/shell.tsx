@@ -1,4 +1,6 @@
-import { Activity, Bot, ChartNoAxesCombined, Compass, Menu, Moon, Plug, Sparkles, Sun, Wallet } from "lucide-react";
+import { Fragment } from "react";
+import "./desk.css";
+import { ShieldCheck,ScrollText,Target,PanelLeft,FlaskConical, Activity, Bot, ChartNoAxesCombined, Compass, Menu, Moon, Plug, Sparkles, Sun, Wallet } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -32,14 +34,15 @@ export function TerminalShell({ profile, analysisHref, actions, children }: {
   children: ReactNode;
 }) {
   const [path] = useLocation();
+  const [narrow,collapse]=useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const routes=profile==="demo"||profile==="standard"?[
-    items[0],{path:"/alpha-lab",name:"Alpha Lab",icon:Compass},
+    items[0],{path:"/alpha-lab",name:"Alpha Lab",icon:FlaskConical},
     {path:"/Automation-page",name:"Automation Studio",icon:Bot},
     {path:"/portfolio",name:"Portfolio Intelligence",icon:Wallet},
-    {path:"/risk",name:"Risk Guardian",icon:Activity},
-    {path:"/profit",name:"Profit Manager",icon:Activity},
-    {path:"/flight-recorder",name:"Flight Recorder",icon:Activity},
+    {path:"/risk",name:"Risk Guardian",icon:ShieldCheck},
+    {path:"/profit",name:"Profit Manager",icon:Target},
+    {path:"/flight-recorder",name:"Flight Recorder",icon:ScrollText},
     {path:"/integrations",name:"Integrations",icon:Plug},{path:"/markets",name:"Markets",icon:Activity},items[2],items[1],items[3],
   ].filter(item=>item!==undefined):items;
   const title = profile === "session" ? "Workspace" : routes.find(item => item.path === path)?.name;
@@ -48,16 +51,19 @@ export function TerminalShell({ profile, analysisHref, actions, children }: {
       <span className="terminal-nav-label">Workspace</span>
       {profile === "session" ? <Link href="/" aria-current="page" onClick={onSelect}><ChartNoAxesCombined size={17} aria-hidden />Workspace</Link> :
         routes.map(({ path: target, name, icon: Icon }) => (
-          <Link key={target} href={target === "/analysis" ? analysisHref ?? target : target}
+          <Fragment key={target}>
+          {profile!=="legacy"&&target==="/portfolio"&&<span className="terminal-nav-label">Account & risk</span>}
+          {profile!=="legacy"&&target==="/markets"&&<span className="terminal-nav-label">Research</span>}
+          <Link title={name} aria-label={name} href={target === "/analysis" ? analysisHref ?? target : target}
             aria-current={target === path ? "page" : undefined} onClick={onSelect}>
-            <Icon size={17} aria-hidden />{name}
-          </Link>
+            <Icon size={17} aria-hidden /><span>{name}</span>
+          </Link></Fragment>
         ))}
     </nav>
   );
 
   return (
-    <div className="terminal-shell">
+    <div className="terminal-shell" data-narrow={narrow}>
       <a className="terminal-skip" href="#terminal-content">Skip to content</a>
       <header className="terminal-header">
         <div className="terminal-header-start">
@@ -71,6 +77,7 @@ export function TerminalShell({ profile, analysisHref, actions, children }: {
               {navigation(() => setMenuOpen(false))}
             </DialogContent>
           </Dialog>
+          <button type="button" className="terminal-icon desk-collapse" aria-label="Collapse navigation" aria-pressed={narrow} onClick={()=>collapse(!narrow)}><PanelLeft size={17}/></button>
           <TradeAstraMark />
           {title && <span className="terminal-location">{title}</span>}
         </div>

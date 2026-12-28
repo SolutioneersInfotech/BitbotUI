@@ -22,16 +22,16 @@ const MarketView=lazy(()=>import("./market-view"));
 const Ticker=lazy(()=>import("./market-view").then(m=>({default:m.Ticker})));
 export default function StandardWorkspace(){
  const [route]=useLocation(),{workspace}=useSessionFoundation();const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
- const [profileView,setProfileView]=useState<'paper'|'testnet'|'research'>('paper');
+ const [profileView,setProfileView]=useState<'paper'|'testnet'|'research'>(()=>new URLSearchParams(location.search).get('mode')==='testnet'?'testnet':'paper');
  const surface=standardRoute(route,state.session?.permissions??[],new URLSearchParams(location.search).has('pickId'));
  const hasResearch=Boolean(state.session?.permissions.includes('research.read'));
  const hasTestnetAccess=Boolean(state.session?.permissions.includes('bot.manage')&&state.session?.permissions.includes('account.read')&&state.session?.permissions.includes('audit.read'));
  const choice=['bots','catalogue'].includes(surface);
- return <>{state.session?.permissions.includes("account.read")&&<Suspense fallback={null}><Ticker/>{route==="/markets"&&<MarketView/>}</Suspense>}{choice&&<div className="terminal-page flex flex-wrap items-center gap-2" aria-label="Execution mode">
+ return <>{state.session?.permissions.includes("account.read")&&<Suspense fallback={null}><Ticker/>{route==="/markets"&&<MarketView/>}</Suspense>}{choice&&<div className="terminal-page desk-modes" aria-label="Execution mode">
   <button className="terminal-button" aria-pressed={profileView==='paper'} onClick={()=>setProfileView('paper')}>PAPER (Synthetic)</button>
   {hasTestnetAccess&&<button className="terminal-button" aria-pressed={profileView==='testnet'} onClick={()=>setProfileView('testnet')}>TESTNET (Delta India)</button>}
-  {hasResearch&&<button className="terminal-button" aria-pressed={profileView==='research'} onClick={()=>setProfileView('research')}>Futures and CR-01 (Research)</button>}
-  <span className="terminal-mode" aria-label="LIVE execution status">LIVE: Disabled</span>
+  {hasResearch&&<button className="terminal-button" aria-pressed={profileView==='research'} onClick={()=>setProfileView('research')}>BACKTEST / PAPER research</button>}
+
  </div>}<Suspense fallback={<DataState state="loading">Loading authorized workspace…</DataState>}>
  {choice&&profileView==='research'&&hasResearch?<Research/>:
  choice&&profileView==='testnet'&&hasTestnetAccess?<div className="terminal-page"><TestnetBots title={titles[route]??'Delta TESTNET'} manage={route==='/Automation-page'||route==='/'}/></div>:

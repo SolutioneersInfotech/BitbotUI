@@ -1,3 +1,5 @@
+import {Step,Confirm,Counters,useDesk} from "./desk";
+import {TestnetProjection} from "./integrations";
 import {ArchiveCard,LifecycleFilters,RetirementActions,RetirementDialog} from "./retirement";
 import {canActivate,badge,reasonText,LifecycleError,type Filter,type Operation} from "./retirement-state";
 import MarketView from "./market-view";
@@ -8,7 +10,7 @@ import {Activity,ChevronDown,ChevronUp,OctagonAlert,Plus,RefreshCw} from "lucide
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
-import {refreshDelay,deriveTestnetBotDisplay,isCurrentTestnetBrokerQuery,isTestnetStopReconciled,testnetBrokerStaleTime,testnetCommandIntent} from "./testnet-state";
+import {verifiedSnapshot,refreshDelay,deriveTestnetBotDisplay,isCurrentTestnetBrokerQuery,isTestnetStopReconciled,testnetBrokerStaleTime,testnetCommandIntent} from "./testnet-state";
 import {Button,FuturesData,Header,Metrics,Table,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
 import "./futures/terminal.css";
 import "./bots.css";
@@ -76,10 +78,10 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
     const [takeProfitPct, setTakeProfitPct] = useState("4");
     const [leverage, setLeverage] = useState("1");
     useEffect(() => {
-        if (!board.instruments.some(i => i.id === instrumentId)) setInstrumentId(board.instruments[0]?.id ?? "");
+        if (!board.instruments.some(i => i.id === instrumentId)) setInstrumentId("");
     }, [board.instruments, instrumentId]);
 
-    const valid = Boolean(eligible && board.instruments.some(i => i.id === instrumentId) && instrumentId && strategyId && frame && Number.isInteger(Number(positionSize)) && Number(positionSize) >= 1 && Number.isInteger(Number(maxPositionSize)) && Number(maxPositionSize) >= Number(positionSize) && Number(maxDailyLoss) > 0 && Number(stopLossPct) > 0 && Number(takeProfitPct) > 0 && Number(leverage) >= 1);
+    const valid = Boolean(eligible && board.instruments.some(i => i.id === instrumentId) && instrumentId && board.strategies.some(s=>s.id===strategyId) && board.frames.includes(frame) && Number.isInteger(Number(positionSize)) && Number(positionSize) >= 1 && Number.isInteger(Number(maxPositionSize)) && Number(maxPositionSize) >= Number(positionSize) && Number(maxDailyLoss) > 0 && Number(stopLossPct) > 0 && Number(takeProfitPct) > 0 && Number(leverage) >= 1);
 
     return <form className="futures-panel bot-config" onSubmit={(e) => {
         e.preventDefault();
@@ -97,13 +99,14 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
             leverage: leverage.trim(),
         });
     }}>
-        <label>Delta TESTNET instrument
+        <Step n={1} title="Broker & mode">Delta India · TESTNET</Step>
+        <Step n={2} title="Market & instrument"><label>Delta TESTNET instrument
             <select value={instrumentId} onChange={(e) => setInstrumentId(e.target.value)}>
                 <option value="">Select instrument</option>
                 {board.instruments.map((i) => <option key={i.id} value={i.id}>{i.symbol} · {i.kind}</option>)}
             </select>
         </label>
-        <label>Strategy
+        </Step><Step n={3} title="Strategy"><label>Strategy
             <select value={strategyId} onChange={(e) => setStrategyId(e.target.value)}>
                 {board.strategies.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
@@ -113,15 +116,19 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
                 {board.frames.map((f) => <option key={f} value={f}>{f}</option>)}
             </select>
         </label>
-        <label>Position size (integer contracts)
+        </Step><Step n={4} title="Sizing"><label>Position size (integer contracts)
             <input inputMode="numeric" required value={positionSize} onChange={(e) => setPositionSize(e.target.value)}/>
         </label>
-        <details className="b16-advanced"><summary>Exposure limits, protection and leverage</summary><div className="bot-config">
+
         <label>Max position limit (contracts)
             <input inputMode="numeric" required value={maxPositionSize} onChange={(e) => setMaxPositionSize(e.target.value)}/>
         </label>
+        </Step><Step n={5} title="Risk controls">
         <label>Max daily loss
             <input inputMode="decimal" required value={maxDailyLoss} onChange={(e) => setMaxDailyLoss(e.target.value)}/>
+        </label>
+        <label>Leverage
+            <input inputMode="decimal" required value={leverage} onChange={(e) => setLeverage(e.target.value)}/>
         </label>
         <label>Stop-loss %
             <input inputMode="decimal" required value={stopLossPct} onChange={(e) => setStopLossPct(e.target.value)}/>
@@ -129,13 +136,13 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
         <label>Take-profit %
             <input inputMode="decimal" required value={takeProfitPct} onChange={(e) => setTakeProfitPct(e.target.value)}/>
         </label>
-        <label>Leverage
-            <input inputMode="decimal" required value={leverage} onChange={(e) => setLeverage(e.target.value)}/>
-        </label>
-        </div></details>
-        <button type="submit" className="terminal-button futures-primary" disabled={busy || !valid}>Create stopped TESTNET bot</button>
+        </Step><Step n={6} title="Review & confirm">
+        <strong>{board.instruments.find(i=>i.id===instrumentId)?.symbol} · {strategyLabel(board,strategyId)} · {frame}</strong>
+        <p>{positionSize} contracts · TESTNET only. Starting requires a separate action.</p>
         <small>Max {maxPositionSize} contracts · Loss limit {maxDailyLoss} · SL {stopLossPct}% · TP {takeProfitPct}% · {leverage}×</small>
+        <button type="submit" className="terminal-button futures-primary" disabled={busy || !valid}>Create stopped TESTNET bot</button>
         {!board.instruments.length && <DataState state="empty">No eligible TESTNET instruments. Refresh the broker snapshot.</DataState>}
+        {!valid&&<small>Verify connectivity, whole contract sizes, maximum exposure and positive risk limits.</small>}</Step>
     </form>;
 }
 
@@ -188,17 +195,46 @@ function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, m
         return ()=>clearInterval(t);
     },[board.items,lifecycle.refetch]);
 
-    return <div className="futures-terminal bots-shell bots futures-stack">
-        <Header title={title} description="Explicit TESTNET execution · Delta Exchange India TESTNET · LIVE disabled.">
+    const eligibleInstruments=board.instruments.filter(i=>!rows.some(r=>r.quarantined&&(r.symbol===i.symbol||r.instrumentId===i.id)));
+    const entries=active.map(b=>{
+        const life=rows.find(r=>r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId);
+        return {id:b.id,frame:b.frame,broker:"Delta India",instrument:b.symbol,strategy:strategyLabel(board,b.strategyId),
+            issue:b.state==="emergency_stopped"&&!isTestnetStopReconciled(b),
+            state:badge(life,deriveTestnetBotDisplay(b,board.brokerState,{snapshot:brokerStatus,current:brokerCurrent}))};
+    });
+    const desk=useDesk([...(filter==="archived"?[]:entries),...(filter==="active"?[]:archived.map(r=>({
+        id:r.id,frame:"",broker:"Delta India",instrument:r.symbol,strategy:"Unavailable",state:"Archived"
+    })))]);
+    const visible=filter==="archived"?[]:desk.select(active);
+    const account=connected&&brokerCurrent&&brokerStatus?.enrolled&&brokerStatus.state==="connected"&&!brokerStatus.lastError?brokerStatus:null;
+    const wallet=account?.balances.find(b=>b.asset==="USD");
+    const overview=title==="Command Center"||title==="Portfolio Intelligence";
+
+    return <div className={"futures-terminal bots-shell bots futures-stack "+(desk.compact?"desk-compact":"")}>
+        <Header title={title} description="Delta Exchange India · TESTNET">
             <div className="bots-toolbar flex flex-wrap gap-2">
                 <button type="button" className="terminal-button" aria-label="Refresh TESTNET bots" onClick={refresh} disabled={refreshBusy}><RefreshCw size={15}/></button>
                 {manage && connected && <button type="button" className="terminal-button futures-primary" onClick={() => {if(filter==="archived"){setFilter("active");setAdding(true);}else setAdding(x=>!x);}}><Plus size={15}/>{adding && filter!=="archived" ? "Close" : "New TESTNET bot"}</button>}
-                {board.items.length > 0 && <button type="button" className="terminal-button" disabled={busy}
-                    onClick={() => submit({action: "emergency_stop"})}><OctagonAlert size={15}/>Emergency stop all</button>}
+                {board.items.length>0&&<Confirm name="Emergency stop all" disabled={busy}
+                    description="Request an emergency stop for all TESTNET bots. Check reconciliation and residual positions before assuming closure." run={()=>submit({action:"emergency_stop"})}/>}
             </div>
         </Header>
 
-        <p role="status">{armed===undefined?"Execution status unavailable":armed?"TESTNET API armed":"TESTNET API disarmed · See worker activity for signal outcomes"} · LIVE disabled</p>
+        <div className="desk-strip" role="status"><strong>TESTNET</strong>
+            <span>{board.brokerState}</span><span>{account?"Verified "+new Date(account.lastVerifiedAt!).toLocaleTimeString():"Snapshot unverified"}</span>
+            <span>{armed===undefined?"API status unavailable":armed?"API armed":"API disarmed"}</span>
+            <Link href="/integrations">Broker settings</Link>
+        </div>
+        {overview&&<Metrics items={[
+            {label:"USD balance",value:formatDecimal(wallet?.balance)},
+            {label:"Available USD",value:formatDecimal(wallet?.available)},
+            {label:"Blocked margin USD",value:formatDecimal(wallet?.blockedMargin)},
+            {label:"Unrealized P&L",value:formatDecimal(account?.pnl.unrealized,account?.pnl.currency?" "+account.pnl.currency:"")},
+            {label:"Positions / orders",value:account?account.positions.length+" / "+account.orders.length:"Unavailable"}
+        ]}/>}
+        <Counters rows={entries} complete={lifecycle.isSuccess&&active.every(b=>rows.some(r=>r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId))} issues={()=>{setFilter("active");desk.issues();}}/>
+        {overview&&account&&<details open={title==="Portfolio Intelligence"} className="futures-panel"><summary>Exchange activity · Includes orders outside TradeAstra</summary>
+            <TestnetProjection status={account} portfolio/></details>}
         <LifecycleFilters value={filter} change={setFilter}/>
         {!connected&&<p role="status">Exchange unavailable. <Link href="/integrations">Review TESTNET enrollment and connectivity</Link> before starting bots.</p>}
         {lifecycle.isPending&&<p role="status">Checking lifecycle permissions…</p>}
@@ -210,10 +246,17 @@ function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, m
         {connected&&!brokerCurrent&&!adding&&<p role="status">Refresh TESTNET to verify snapshot freshness and available actions.</p>}
         {filter!=="archived" && manage && connected && adding && !brokerCurrent && <p role="status">{refreshBusy?"Refreshing Delta snapshot…":"Snapshot stale or unavailable. Refresh before creating a bot."}</p>}
         {action.problem && <DataState state="error">{action.problem}</DataState>}
-        {filter!=="archived" && manage && connected && adding && <CreateTestnetBot board={board} busy={busy} eligible={brokerCurrent && brokerStatus?.state === "connected" && !brokerStatus.lastError && board.instruments.every(i => brokerStatus.instruments.some(j => j.id === i.id))} submit={submit}/>}
+        {filter!=="archived" && manage && connected && adding && <CreateTestnetBot board={{...board,instruments:eligibleInstruments}} busy={busy} eligible={lifecycle.isSuccess&&lifecycle.isFetchedAfterMount&&brokerCurrent && brokerStatus?.state === "connected" && !brokerStatus.lastError && board.instruments.every(i => brokerStatus.instruments.some(j => j.id === i.id))} submit={submit}/>}
+        {desk.filter}
         {lifecycle.isSuccess&&!(filter!=="active"&&archived.length)&&!(filter!=="archived"&&active.length)&&
             <DataState state="empty">No {filter==="all"?"":filter} TESTNET bots.</DataState>}
-        {filter!=="archived"&&active.map((bot) => {
+        {desk.compact&&visible.length>0&&<Table label="TESTNET bots" labels={["Instrument","Strategy","State","Size / limit","Orders","Fills","Controls"]}>
+            {visible.map(b=><tr key={b.id}><td>{b.symbol} · {b.id.slice(0,6)}</td>
+                <td>{strategyLabel(board,b.strategyId)} · {b.frame}</td><td>{entries.find(r=>r.id===b.id)?.state}</td>
+                <td>{b.positionSize} / {b.maxPositionSize}</td><td>{b.orders.length}</td><td>{b.fills.length}</td>
+                <td><Button onClick={()=>setOpen(open===b.id?"":b.id)}>{open===b.id?"Close":"Manage & details"}</Button></td></tr>)}
+        </Table>}
+        {visible.filter(b=>!desk.compact||b.id===open).map((bot) => {
             const row=rows.find(r=>r.id===bot.id&&r.revision===bot.revision&&r.instrumentId===bot.instrumentId);
             const frozen=row?.quarantined||row?.disposition||row?.lifecycle==="quarantined";
             const activate=canActivate(row,bot,current)&&brokerStatus?.instruments.some(i=>i.id===bot.instrumentId&&i.symbol===bot.symbol)&&
@@ -228,10 +271,10 @@ function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, m
             return <article className="futures-panel bot-card space-y-2" key={bot.id}>
                 <div className="bot-head flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <span className="bot-state" data-state={dataState}>{display.status==="running" && bot.activity.at(-1)?.event==="signal_only"?"Running · Signal only":badge(row,display)}</span>
+                        <span className="bot-state" data-alert={badge(row,display)==="Reconciliation Required"} data-state={dataState}>{display.status==="running" && bot.activity.at(-1)?.event==="signal_only"?"Running · Signal only":badge(row,display)}</span>
                         {row&&reasonText(row.reason)&&<p className="futures-caption">{reasonText(row.reason)}</p>}
                         <h2>{bot.symbol} · {strategyLabel(board, bot.strategyId)} · {bot.frame}</h2>
-                        <p className="futures-caption">Mode: TESTNET · Size {bot.positionSize}/{bot.maxPositionSize} · SL {bot.stopLossPct}% / TP {bot.takeProfitPct}% · {display.evidenceNote}</p>
+                        <p className="futures-caption">#{bot.id.slice(0,6)} · Size {bot.positionSize}/{bot.maxPositionSize} · SL {bot.stopLossPct}% / TP {bot.takeProfitPct}% · {display.evidenceNote}</p>
                         {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
                     </div>
                     <div className="bot-actions flex flex-wrap items-center gap-2">
@@ -239,18 +282,18 @@ function TestnetDashboard({board, brokerStatus, brokerCurrent, refresh, title, m
                         {manage && activate && bot.state === "stopped" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}>Start</Button>}
                         {manage && bot.state === "running" && <Button disabled={busy} onClick={() => submit({action: "pause", id: bot.id, revision: bot.revision})}>Pause</Button>}
                         {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}>Resume</Button>}
-                        {manage && (bot.state === "running" || bot.state === "paused") && <Button disabled={busy} onClick={() => submit({action: "stop", id: bot.id, revision: bot.revision})}>Stop</Button>}
-                        {manage && !frozen && <Button disabled={busy} onClick={() => submit({action: "emergency_stop", id: bot.id, revision: bot.revision})}>Emergency stop</Button>}
+                        {manage && (bot.state === "running" || bot.state === "paused") && <Confirm name="Stop" disabled={busy} description={"Stop "+bot.symbol+" automation? Check outstanding orders and positions separately."} run={()=>submit({action:"stop",id:bot.id,revision:bot.revision})}/>}
+                        {manage && !frozen && <Confirm name="Emergency stop" disabled={busy} description={"Request emergency stop for "+bot.symbol+". Closure requires separate verification."} run={()=>submit({action:"emergency_stop",id:bot.id,revision:bot.revision})}/>}
                         <button type="button" className="terminal-button" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={() => setOpen(expanded ? "" : bot.id)}>
-                            <Activity size={14}/>{expanded ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}
+                            Details {expanded ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}
                         </button>
                     </div>
                 </div>
-                {bot.lastError && <DataState state="error">{bot.lastError}</DataState>}
+                {!expanded&&bot.lastError && <DataState state="error">{bot.lastError}</DataState>}
                 {expanded && <BotDetails bot={bot} display={display}/>}
             </article>;
         })}
-        {filter!=="active"&&archived.map(row=>{
+        {filter!=="active"&&desk.select(archived).map(row=>{
             const report=workspace.queries.getQueryData<Bot>(historyKey(row.id,row.revision,row.generation));
             return <ArchiveCard key={row.id} row={row}>{report&&<details>
                 <summary>Last authorized report before archival · session only</summary>
@@ -266,7 +309,7 @@ export default function TestnetBots({title = "Delta TESTNET Automation", manage 
         staleTime: (query) => testnetBrokerStaleTime(query.state.data,query.state.dataUpdatedAt),
         refetchOnMount: "always",
     });
-    const brokerCurrent = isCurrentTestnetBrokerQuery(brokerQuery);
+    const brokerCurrent = isCurrentTestnetBrokerQuery(brokerQuery)&&verifiedSnapshot(brokerQuery.data);
     const {workspace} = useSessionFoundation();
     const refreshAction = useFuturesAction();
 
@@ -291,18 +334,20 @@ export default function TestnetBots({title = "Delta TESTNET Automation", manage 
         const timer = setTimeout(()=>{attempts.current++;refreshBroker()}, Math.max(1500,delay));
         return () => clearTimeout(timer);
     }, [manage,creating,brokerQuery.dataUpdatedAt,brokerQuery.isFetchedAfterMount,brokerQuery.isFetching,brokerQuery.isSuccess,manualBusy,refreshAction.problem]);
+    const {refetch:refreshBoard}=query;
+    const {refetch:refreshSnapshot}=brokerQuery;
     const running = query.data?.items.some((b) => b.state === "running" || (b.state === "emergency_stopped" && !isTestnetStopReconciled(b)));
 
     useEffect(() => {
         if (!running) return;
         const timer = setInterval(() => {
-            if (!document.hidden && !query.isFetching) {
-                void query.refetch();
-                void brokerQuery.refetch();
+            if (!document.hidden) {
+                void refreshBoard({cancelRefetch:false});
+                void refreshSnapshot({cancelRefetch:false});
             }
         }, 4000);
         return () => clearInterval(timer);
-    }, [running, query, brokerQuery]);
+    }, [running, refreshBoard, refreshSnapshot]);
 
     if(query.isError)return <DataState state="error" retry={()=>void query.refetch()}>{query.error instanceof LifecycleError?query.error.message:"Unable to read TESTNET bots. Check your session and broker connection, then retry."}</DataState>;
     return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}{brokerQuery.data?.lastError && <DataState state="error">{brokerQuery.data.lastError}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent && !manualBusy && !refreshAction.problem} formChange={setCreating} refresh={()=>{attempts.current=0;refreshBroker()}} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;

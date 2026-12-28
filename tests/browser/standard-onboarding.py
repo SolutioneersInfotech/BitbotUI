@@ -63,7 +63,7 @@ try:
   page.screenshot(path=str(work/'onboarding-desktop.jpg'),full_page=True)
   page.set_viewport_size({'width':390,'height':844});page.screenshot(path=str(work/'onboarding-mobile.jpg'),full_page=True)
   page.get_by_role('button',name='Resume',exact=True).click();expect(page.locator('.bot-state')).to_have_attribute('data-state','running')
-  page.get_by_role('button',name='Stop',exact=True).click();expect(page.locator('.bot-state')).to_have_attribute('data-state','stopped')
+  page.get_by_role('button',name='Stop',exact=True).click();page.get_by_role('button',name='Confirm stop',exact=True).click();expect(page.locator('.bot-state')).to_have_attribute('data-state','stopped')
   assert not unexpected,unexpected
   identity=1;page.get_by_role('button',name='Sign out',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible();expect(page.locator('.bot-card')).to_have_count(0)
