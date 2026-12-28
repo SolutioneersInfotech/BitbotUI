@@ -1,3 +1,5 @@
+import {Confirm} from "./desk";
+import {testnetBrokerStaleTime,verifiedSnapshot,isCurrentTestnetBrokerQuery} from "./testnet-state";
 import {useState} from "react";
 import {Link} from "wouter";
 import {DataState} from "@/components/terminal/states";
@@ -77,8 +79,15 @@ function Connector({provider}:{provider:Models["BrokerCatalogue"]["items"][numbe
     </section>;
 }
 
-function TestnetProjection({status}:{status:Models["TestnetBrokerStatus"]}) {
+export function TestnetProjection({status,portfolio=false}:{portfolio?:boolean;status:Models["TestnetBrokerStatus"]}) {
+    const [instrument,choose]=useState("");
+    const symbols=Array.from(new Set([...status.positions,...status.orders,...status.fills].map(x=>x.symbol)));
+    const visible=(x:{symbol:string})=>!instrument||x.symbol===instrument;
+    const positions=status.positions.filter(visible),orders=status.orders.filter(visible),fills=status.fills.filter(visible);
     return <div className="futures-stack">
+        <label>Account activity · <select className="terminal-button" aria-label="Activity instrument" value={instrument} onChange={e=>choose(e.target.value)}>
+            <option value="">All instruments</option>{Array.from(new Set([...symbols,instrument].filter(Boolean))).map(x=><option key={x}>{x}</option>)}
+        </select></label>
         <section className="futures-panel"><h2>Wallet balances</h2>
             {status.balances.length?<Table label="TESTNET wallet balances" labels={["Asset","Balance","Available","Blocked margin"]}>
                 {status.balances.map(b=><tr key={b.asset}><td>{b.asset}</td><td>{formatDecimal(b.balance)}</td>
@@ -86,37 +95,37 @@ function TestnetProjection({status}:{status:Models["TestnetBrokerStatus"]}) {
             </Table>:<DataState state="empty">No TESTNET wallet balances returned.</DataState>}
         </section>
         <section className="futures-panel"><h2>Positions &amp; open orders</h2>
-            <p>{status.positions.length} open positions · {status.orders.length} open orders</p>
-            {status.positions.length>0?<Table label="TESTNET positions" labels={["Symbol","Size","Entry","Mark","Margin","Liquidation","Unrealized P&L"]}>
-                {status.positions.map(p=><tr key={p.productId}><td>{p.symbol}</td><td>{formatDecimal(p.size)}</td>
+            <p>{positions.length} open positions · {orders.length} open orders</p>
+            {positions.length>0?<Table label="TESTNET positions" labels={["Symbol","Size","Entry","Mark","Margin","Liquidation","Unrealized P&L"]}>
+                {positions.map(p=><tr key={p.productId}><td>{p.symbol}</td><td>{formatDecimal(p.size)}</td>
                     <td>{formatDecimal(p.entryPrice)}</td><td>{formatDecimal(p.markPrice)}</td><td>{formatDecimal(p.margin)}</td>
                     <td>{formatDecimal(p.liquidationPrice)}</td><td>{formatDecimal(p.unrealizedPnl)}</td></tr>)}
-            </Table>:<DataState state="empty">No open TESTNET positions.</DataState>}
-            {status.orders.length>0?<Table label="TESTNET open orders" labels={["Order","Symbol","Side","Size","Remaining","Limit","State","Reduce-only"]}>
-                {status.orders.map(o=><tr key={o.id}><td>{o.id}</td><td>{o.symbol}</td><td>{o.side??"Unavailable"}</td>
+            </Table>:<DataState state="empty">No matching positions in this snapshot.</DataState>}
+            {orders.length>0?<Table label="TESTNET open orders" labels={["Order","Symbol","Side","Size","Remaining","Limit","State","Reduce-only"]}>
+                {orders.map(o=><tr key={o.id}><td>{o.id}</td><td>{o.symbol}</td><td>{o.side??"Unavailable"}</td>
                     <td>{formatDecimal(o.size)}</td><td>{formatDecimal(o.remaining)}</td><td>{formatDecimal(o.limitPrice)}</td>
                     <td>{o.state}</td><td>{o.reduceOnly?"Yes":"No"}</td></tr>)}
-            </Table>:<DataState state="empty">No open TESTNET orders.</DataState>}
+            </Table>:<DataState state="empty">No matching orders in this snapshot.</DataState>}
         </section>
         <section className="futures-panel"><h2>Recent exchange fills</h2>
-            {status.fills.length?<Table label="TESTNET recent fills" labels={["Fill","Symbol","Side","Size","Price","Fee"]}>
-                {status.fills.map(f=><tr key={f.id}><td>{f.id}</td><td>{f.symbol}</td><td>{f.side??"Unavailable"}</td>
+            {fills.length?<Table label="TESTNET recent fills" labels={["Fill","Symbol","Side","Size","Price","Fee"]}>
+                {fills.map(f=><tr key={f.id}><td>{f.id}</td><td>{f.symbol}</td><td>{f.side??"Unavailable"}</td>
                     <td>{formatDecimal(f.size)}</td><td>{formatDecimal(f.price)}</td><td>{formatDecimal(f.fee)}</td></tr>)}
-            </Table>:<DataState state="empty">No recent TESTNET fills.</DataState>}
+            </Table>:<DataState state="empty">No matching fills in this snapshot.</DataState>}
         </section>
-        <section className="futures-panel"><h2>Discovered Delta TESTNET instruments</h2>
+        {!portfolio&&<section className="futures-panel"><h2>Discovered Delta TESTNET instruments</h2>
             {status.instruments.length?<Table label="TESTNET instruments" labels={["Symbol","Kind","Tick","Lot","Settlement","Mark","Max leverage"]}>
                 {status.instruments.map(i=><tr key={i.id}><td>{i.symbol}</td><td>{i.kind}</td><td>{formatDecimal(i.tick)}</td>
                     <td>{formatDecimal(i.lot)}</td><td>{i.settlementCurrency??"—"}</td><td>{formatDecimal(i.markPrice)}</td>
                     <td>{formatDecimal(i.maxLeverage,"×")}</td></tr>)}
             </Table>:<DataState state="empty">No instruments discovered.</DataState>}
-        </section>
+        </section>}
     </div>;
 }
 
 function DeltaTestnetIntegration() {
     const {workspace}=useSessionFoundation();
-    const query=useFuturesQuery("PAPER","testnet-broker",api=>api.testnetBrokerStatus());
+    const query=useFuturesQuery("PAPER","testnet-broker",api=>api.testnetBrokerStatus(),true,{staleTime:q=>testnetBrokerStaleTime(q.state.data,q.state.dataUpdatedAt),refetchOnMount:"always"});
     const action=useFuturesAction();
     const [apiKey,setApiKey]=useState("");
     const [apiSecret,setApiSecret]=useState("");
@@ -133,21 +142,21 @@ function DeltaTestnetIntegration() {
     };
 
     return <div className="futures-terminal futures-stack">
-        <Header title="Integrations · Delta Exchange India TESTNET"
-            description="Explicit TESTNET execution mode (separate from synthetic PAPER and disabled LIVE). Credentials are verified and encrypted server-side."/>
+        <Header title="Broker integrations"
+            description="TESTNET only · Credentials are verified and encrypted on the server."/>
         <FuturesData query={query}>{status=><>
             <section className="futures-panel space-y-3" aria-label="Delta Exchange India TESTNET enrollment">
                 <div className="futures-section-title">
                     <h2>Delta Exchange India · TESTNET</h2>
-                    <span>Execution mode: {status.mode} · Status: {status.state}</span>
+                    <span>Authorization · {status.enrolled?"Enrolled":"Not enrolled"}</span>
                 </div>
                 <Metrics items={[
                     {label:"Connectivity",value:status.state},
                     {label:"Account",value:status.accountHint??"Not enrolled"},
                     {label:"Verified at",value:status.lastVerifiedAt?new Date(status.lastVerifiedAt).toLocaleString():"—"},
-                    {label:"Unrealized P&L",value:status.pnl.unrealized?`${formatDecimal(status.pnl.unrealized)} ${status.pnl.currency??""}`:"—"},
+                    {label:"Unrealized P&L",value:isCurrentTestnetBrokerQuery(query)&&verifiedSnapshot(status)&&status.pnl.unrealized?`${formatDecimal(status.pnl.unrealized)} ${status.pnl.currency??""}`:"—"},
                 ]}/>
-                {status.enrolled&&status.state==="connected"&&<p role="status">Enrollment verified · Account history includes activity outside TradeAstra bots.</p>}
+                {status.enrolled&&status.state==="connected"&&<p role="status">Account history includes activity outside TradeAstra bots.</p>}
                 {status.state==="disconnected"&&<DataState state="unavailable">Broker disconnected. Submit Delta Exchange India TESTNET API credentials to verify connectivity.</DataState>}
                 {status.state==="unauthorized"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET rejected the credentials."}</DataState>}
                 {status.state==="error"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET unreachable."}</DataState>}
@@ -156,23 +165,26 @@ function DeltaTestnetIntegration() {
                 {status.state!=="connected"?<form className="bot-config" onSubmit={e=>{
                     e.preventDefault();
                     const k=apiKey.trim(), s=apiSecret.trim(), a=accountId.trim();
-                    if(!k||!s||action.busy)return;
+                    if(k.length<8||s.length<8||action.busy||(a&&!/^\d+$/.test(a)))return;
                     setApiKey("");setApiSecret("");
                     run("enroll",api=>api.testnetEnroll({provider:"delta-india",environment:"india-testnet",apiKey:k,apiSecret:s,...(a?{accountId:a}:{})}));
                 }}>
                     <label>TESTNET API Key<input className="terminal-button" type="password" autoComplete="off" required minLength={8} value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label>
                     <label>TESTNET API Secret<input className="terminal-button" type="password" autoComplete="off" required minLength={8} value={apiSecret} onChange={e=>setApiSecret(e.target.value)}/></label>
-                    <label>Numeric TESTNET user ID (optional)<input className="terminal-button" type="text" autoComplete="off" value={accountId} onChange={e=>setAccountId(e.target.value)}/></label>
+                    <label>Numeric TESTNET user ID (optional)<input className="terminal-button" type="text" inputMode="numeric" pattern="[0-9]+" title="Digits only" autoComplete="off" value={accountId} onChange={e=>setAccountId(e.target.value)}/></label>
+                    <small>Use only India TESTNET keys. Sensitive fields clear on submission.</small>
+                    {accountId&&!/^\d+$/.test(accountId)&&<p role="alert">Use digits only for the optional user ID.</p>}
                     <button className="terminal-button futures-primary" type="submit" disabled={Boolean(action.busy)||apiKey.trim().length<8||apiSecret.trim().length<8}>
                         {action.busy==="enroll"?"Verifying…":"Verify & connect TESTNET"}
                     </button>
                 </form>:<div className="futures-actions">
                     <Button disabled={Boolean(action.busy)} onClick={()=>run("refresh",api=>api.testnetRefresh())}>Refresh snapshot</Button>
-                    <Button disabled={Boolean(action.busy)} onClick={()=>run("disconnect",api=>api.testnetDisconnect())}>Disconnect TESTNET</Button>
-                    <Link className="terminal-button" href="/Automation-page">Open TESTNET Automation</Link>
+                    <Confirm name="Disconnect TESTNET" disabled={Boolean(action.busy)} description="Verify open orders and positions first. Disconnecting does not prove an account is flat." run={()=>run("disconnect",api=>api.testnetDisconnect())}/>
+                    <a className="terminal-button" href="/Automation-page?mode=testnet">Open TESTNET Automation</a>
                 </div>}
             </section>
-            {status.state==="connected"&&<TestnetProjection status={status}/>}
+            {status.state==="connected"&&(!isCurrentTestnetBrokerQuery(query)||!verifiedSnapshot(status)?
+                <DataState state="stale">Refresh to verify account positions and balances. {status.lastError}</DataState>:<TestnetProjection status={status}/>)}
         </>}</FuturesData>
     </div>;
 }

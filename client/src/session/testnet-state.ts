@@ -15,7 +15,13 @@ export const testnetBrokerFreshnessMs = 15_000;
 
 export function testnetBrokerStaleTime(snapshot: BrokerStatus | undefined, receivedAt: number): number {
     const verifiedAt = Date.parse(snapshot?.lastVerifiedAt ?? "");
+    if (verifiedAt > receivedAt) return 0;
     return Math.max(0, Math.min(testnetBrokerFreshnessMs, verifiedAt + testnetBrokerFreshnessMs - receivedAt) || 0);
+}
+
+export function verifiedSnapshot(status: BrokerStatus | undefined, now = Date.now()): boolean {
+    return status?.state === "connected" && status.enrolled && status.lastError === null &&
+        testnetBrokerStaleTime(status, now) > 0;
 }
 
 export function isCurrentTestnetBrokerQuery(query: {

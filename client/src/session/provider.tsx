@@ -1,4 +1,5 @@
 import "./terminal-standard.css";
+import {UserRoundCog} from "lucide-react";
 import {recoveryLink} from './standard-routes';
 import {canAutoRedirect,clearAuthStorage,clearRedirectGuard,consumeReturnTo,LOGIN_PATH,readAuthError,recordAutoRedirect,saveReturnTo} from './auth-guard';
 import {createContext,lazy,Suspense,useContext,useEffect,useState,useSyncExternalStore} from "react";
@@ -191,6 +192,7 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
     const {workspace}=useSessionFoundation();
     const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
     const [error,setError]=useState("");
+    const [directoryOpen,setDirectoryOpen]=useState(true);
     const ready=state.phase==="ready"&&!!state.session;
     const tenants=useQuery({queryKey:workspace.viewKey("directory"),queryFn:()=>workspace.tenants(),enabled:ready});
     const [mode,setMode]=useState<"PAPER"|"BACKTEST">("PAPER");
@@ -198,10 +200,13 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
     const capabilities=useQuery({queryKey:workspace.viewKey("verified-capabilities"),queryFn:()=>workspace.capabilities(),enabled:!!state.scope});
     const act=(call:Promise<unknown>)=>{setError("");void call.catch(()=>setError("Workspace operation unavailable."));};
     const [path] = useLocation();
-    return <TerminalShell profile={standardEnabled?"standard":"session"} actions={ready && (
+    return <TerminalShell profile={standardEnabled?"standard":"session"} actions={ready && (<>
+        {standardEnabled&&<button className="terminal-icon" type="button" title="Account settings" aria-label="Account settings"
+            aria-expanded={directoryOpen} aria-controls="workspace-directory" onClick={()=>setDirectoryOpen(v=>!v)}>
+            <UserRoundCog size={18} aria-hidden/></button>}
         <button className="terminal-button" type="button" disabled={signingOut} onClick={()=>onSignOut?onSignOut():act(workspace.revoke())}>Sign out</button>
-    )}>
-        <div className={standardEnabled&&ready?"b16-directory":"terminal-page space-y-5"}>
+    </>)}>
+        <div id="workspace-directory" hidden={standardEnabled&&ready&&!directoryOpen} className={standardEnabled&&ready?"b16-directory":"terminal-page space-y-5"}>
             {!standardEnabled&&<header><h1>Workspace</h1><p>Paper account access</p></header>}
             {path !== "/"&&!standardEnabled ? <div className="terminal-panel">
                 <DataState state="unavailable">This route requires a capability that is unavailable in the session profile.</DataState>
