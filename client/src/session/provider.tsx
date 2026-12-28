@@ -1,4 +1,5 @@
 import "./terminal-standard.css";
+import {ShieldCheck,ShieldAlert,WifiOff,LogIn,ArrowRight,RefreshCw} from "lucide-react";
 import {Launch} from "@/components/terminal/launch";
 import {Ticker} from "./ticker";
 import {recoveryLink} from './standard-routes';
@@ -94,12 +95,17 @@ function DemoSession(){
     </TerminalShell>;
 }
 
-function AuthGateFrame({children}:{children:React.ReactNode}){
-    return <main className="terminal-auth flex min-h-dvh items-center justify-center p-6">
-        <section className="terminal-panel w-full max-w-md space-y-4" aria-label="Workspace authentication">
-            <TradeAstraMark/>
-            {children}
+function AuthGateFrame({children,title,message,kind}:{children:React.ReactNode;title:string;message:string;kind:"forbidden"|"unavailable"|"anonymous"}){
+    const Icon=kind==="forbidden"?ShieldAlert:kind==="unavailable"?WifiOff:LogIn;
+    return <main className="terminal-auth astra-auth">
+        <div className="astra-auth-brand"><TradeAstraMark/></div>
+        <section className="astra-auth-card" aria-labelledby="astra-auth-title">
+            <div className="astra-auth-symbol" data-kind={kind}><Icon size={27} aria-hidden/></div>
+            <h1 id="astra-auth-title">{title}</h1>
+            <p className="astra-auth-message" role="status">{message}</p>
+            <div className="astra-auth-actions">{children}</div>
         </section>
+        <footer className="astra-auth-footer"><ShieldCheck size={15} aria-hidden/> Secure workspace authentication</footer>
     </main>;
 }
 
@@ -156,34 +162,25 @@ function StandardSessionGate(){
         return <Launch message="Checking session…"/>;
     }
     if(state.phase==="forbidden"){
-        return <AuthGateFrame>
-            <DataState state="error">Access denied. Your account is not authorized to access this workspace.</DataState>
-            <div className="flex flex-wrap gap-2">
-                <a className="terminal-button" href={LOGIN_PATH} onClick={()=>clearAuthStorage()}>Sign in with a different account</a>
-                <button type="button" className="terminal-button" onClick={()=>void workspace.refresh()}>Retry</button>
-                {recovery&&<a className="terminal-button" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password? Open secure Auth Service</a>}
-            </div>
+        return <AuthGateFrame kind="forbidden" title="Workspace access restricted" message="Your account does not have permission to access this workspace. Sign in with an authorized account or contact your workspace administrator.">
+            <a className="astra-auth-primary" href={LOGIN_PATH} onClick={()=>clearAuthStorage()}>Sign in with a different account <ArrowRight size={17} aria-hidden/></a>
+            <button type="button" className="astra-auth-secondary" onClick={()=>void workspace.refresh()}><RefreshCw size={15} aria-hidden/> Retry access</button>
+            {recovery&&<a className="astra-auth-recovery" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password?</a>}
         </AuthGateFrame>;
     }
     if(state.phase==="unavailable"){
-        return <AuthGateFrame>
-            <DataState state="error">Backend or session service unavailable. Retry before signing in.</DataState>
-            <div className="flex flex-wrap gap-2">
-                <button type="button" className="terminal-button" onClick={()=>void workspace.refresh()}>Retry connection</button>
-            </div>
+        return <AuthGateFrame kind="unavailable" title="Connection unavailable" message="The workspace session service is temporarily unavailable. Retry the connection before signing in.">
+            <button type="button" className="astra-auth-primary" onClick={()=>void workspace.refresh()}><RefreshCw size={17} aria-hidden/> Retry connection</button>
         </AuthGateFrame>;
     }
     if(state.phase==="anonymous"){
         if(!loopBlocked&&!authError){
             return <Launch message="Redirecting to sign in…"/>;
         }
-        return <AuthGateFrame>
-            <DataState state={authError?"error":"unavailable"}>{authError??"Automatic sign-in did not complete. Sign in to continue."}</DataState>
-            <div className="flex flex-wrap gap-2">
-                <a className="terminal-button" href={LOGIN_PATH} onClick={()=>clearRedirectGuard()}>Sign in</a>
-                <button type="button" className="terminal-button" onClick={()=>{clearRedirectGuard();setLoopBlocked(false);void workspace.refresh();}}>Retry</button>
-                {recovery&&<a className="terminal-button" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password? Open secure Auth Service</a>}
-            </div>
+        return <AuthGateFrame kind="anonymous" title="Sign in to TradeAstra" message={authError??"Automatic sign-in did not complete. Sign in to continue to your workspace."}>
+            <a className="astra-auth-primary" href={LOGIN_PATH} onClick={()=>clearRedirectGuard()}>Sign in <ArrowRight size={17} aria-hidden/></a>
+            <button type="button" className="astra-auth-secondary" onClick={()=>{clearRedirectGuard();setLoopBlocked(false);void workspace.refresh();}}><RefreshCw size={15} aria-hidden/> Retry</button>
+            {recovery&&<a className="astra-auth-recovery" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password?</a>}
         </AuthGateFrame>;
     }
     return <ScopedWorkspace onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>;
