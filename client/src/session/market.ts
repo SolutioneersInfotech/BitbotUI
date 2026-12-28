@@ -12,3 +12,11 @@ export function candles(symbol:string,frame:string){
  return valid(v)&&data.symbol===symbol&&data.frame===frame&&Array.isArray(data.bars)&&data.bars.every((b,i)=>b&&Number.isSafeInteger(b.time)&&b.time>(data.bars[i-1]?.time??0)&&[b.open,b.high,b.low,b.close].every(number)&&(b.volume===null||number(b.volume)));
  };
 }
+
+export function quoteDelayed(at:number,now:number){
+ return !Number.isSafeInteger(at)||at<=0||at>now||now-at>=60_000;
+}
+export function signedChange(change:string|null){
+ if(change===null)return "—";
+ return (change.startsWith("-")||/^0(?:\.0+)?$/.test(change)?"":"+")+change+"%";
+}

@@ -198,7 +198,7 @@ function Dashboard({board,refresh,stale,title="Paper bots",manage=true}:{board:B
                 {expanded&&<Details bot={b}/>}
             </article>;
         })}</div>
-        <p className="futures-caption">Synthetic PAPER · Eight wallets per anchor. Only qualified successors advertised by the server are supported. LIVE disabled. Synthetic sessions and settlement terms apply.</p>
+        <p className="futures-caption">Synthetic PAPER · Eight wallets per anchor. Only qualified successors advertised by the server are supported. Synthetic sessions and settlement terms apply.</p>
         <p className="futures-caption">Equity by event · last 120 observations, independent scales. A dash means unavailable.
             Win rate and profit factor use closed reductions after fees. Net includes funding. Pause and stop block entries.
             A separate worker supervises open positions while observations are available.</p>

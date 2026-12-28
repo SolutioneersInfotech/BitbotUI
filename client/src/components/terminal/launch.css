@@ -1,0 +1,11 @@
+.astra-glyph{width:32px;height:32px;color:var(--astra-accent);flex:none}
+.astra-launch{position:fixed;inset:0;z-index:55;background:var(--astra-bg);color:var(--astra-ink);display:grid;place-content:center;justify-items:center;text-align:center;gap:8px;padding:24px}
+.astra-launch .astra-glyph{width:68px;height:68px}
+.astra-launch strong{font-size:26px;letter-spacing:-.045em}
+.astra-launch p{font-size:14px;color:var(--astra-muted)}
+@media(prefers-reduced-motion:no-preference){
+ .astra-launch .astra-candle{animation:price-beat 1.5s ease-in-out infinite}
+ .astra-launch .astra-candle:nth-child(2){animation-delay:.18s}
+ .astra-launch .astra-candle:last-child{animation-delay:.36s}
+}
+@keyframes price-beat{50%{transform:translateY(-3px);opacity:.46}}
