@@ -97,3 +97,24 @@ test("journal overlays require exact product, symbol, time, price and side", () 
   assert.equal(marks.length, 1);
   assert.equal(marks[0].text, "buy 1 @ 95000.50");
 });
+
+test("ADX(14) matches TA-Lib on mixed movement and restarts after gaps", () => {
+  // Compiled TA-Lib src/ta_func/ta_ADX.c default unstable period, SHA256
+  // befed5de35393b58f28b2a43eb4738c3fccdda56f192303738357e949ee355b3.
+  const expected = [
+    9.035488395737, 8.604732992503, 8.454168771140, 7.913702105114, 7.937557014698,
+    7.686939731167, 7.860733935366, 7.374099652135, 7.645927067308, 7.616793769206,
+    8.202002890068, 8.082819944501, 7.643080004537,
+  ];
+  const mixed = bars.slice(0,40).map((b,i)=>{
+    const c=100+(i*7)%13+Math.floor(i/5);
+    return {...b,open:String(c),close:String(c),high:String(c+1+i%3),low:String(c-2-i%4)};
+  });
+  const second=mixed.map(b=>({...b,time:b.time+41*60}));
+  const [values]=series("ADX",[...mixed,...second]);
+  for(const start of [0,40]){
+    assert.deepEqual(values.slice(start,start+27),Array(27).fill(null));
+    expected.forEach((v,i)=>assert.ok(Math.abs(values[start+27+i]-v)<1e-10));
+  }
+  assert.deepEqual(series("ADX",mixed.slice(0,27))[0],Array(27).fill(null));
+});

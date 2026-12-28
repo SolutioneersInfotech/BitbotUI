@@ -129,12 +129,35 @@ function segment(bars: Bar[], s: Study): Line[] {
     tr.push(Math.max(+b.high, close[i]) - Math.min(+b.low, close[i]));
   });
   if (s.name === "ATR") return [line(smooth(tr, n, true))];
-  // Both directional indices share the same true range denominator.
-  const neg = smooth(minus, n, true);
-  const dx = smooth(plus, n, true).map((p, i) =>
-    p + neg[i] === 0 ? 0 : (100 * Math.abs(p - neg[i])) / (p + neg[i]),
-  );
-  return [line(smooth(dx, n, true))];
+  // TA-Lib TA_ADX, default unstable period. Seed with n-1 directional
+  // movements, then smooth the nth movement before computing the first DX.
+  let pos = 0,
+    neg = 0,
+    range = 0,
+    sum = 0,
+    adx = 0;
+  const values: number[] = [];
+  for (let i = 0; i < tr.length; i++) {
+    if (i >= n - 1) {
+      pos -= pos / n;
+      neg -= neg / n;
+      range -= range / n;
+    }
+    pos += plus[i];
+    neg += minus[i];
+    range += tr[i];
+    if (i < n - 1) continue;
+    const p = range > 0 ? 100 * (pos / range) : 0;
+    const m = range > 0 ? 100 * (neg / range) : 0;
+    const dx = p + m >= 1e-14 ? (100 * Math.abs(p - m)) / (p + m) : null;
+    if (i <= 2 * n - 2) {
+      sum += dx ?? 0;
+      if (i < 2 * n - 2) continue;
+      adx = sum / n;
+    } else if (dx !== null) adx += (dx - adx) / n;
+    values.push(adx);
+  }
+  return [line(values)];
 }
 export function calculate(bars: Bar[], step: number, s: Study) {
   const lines = segment([], s);

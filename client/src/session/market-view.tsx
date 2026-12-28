@@ -47,8 +47,20 @@ function settings(key: string, frame: Frame) {
       }),
   );
 }
-function Editor({ item, save, reset }: { item: Study; save: (s: Study) => void; reset: () => void }) {
-  const [values, set] = useState(item.params.map(String));
+function Editor({
+  item,
+  save,
+  reset,
+  draft,
+  edit,
+}: {
+  item: Study;
+  save: (s: Study) => void;
+  reset: () => void;
+  draft?: string[];
+  edit: (values?: string[]) => void;
+}) {
+  const values = draft ?? item.params.map(String);
   const next = { ...item, params: values.map(Number) };
   const fields = item.name === "MACD" ? ["Fast", "Slow", "Signal"] : ["Period", "Multiplier"];
   return (
@@ -64,7 +76,7 @@ function Editor({ item, save, reset }: { item: Study; save: (s: Study) => void; 
             value={value}
             step={i === 1 && item.name === "Bollinger Bands" ? 0.1 : 1}
             aria-label={item.name + " " + fields[i]}
-            onChange={(e) => set(values.map((v, j) => (i === j ? e.target.value : v)))}
+            onChange={(e) => edit(values.map((v, j) => (i === j ? e.target.value : v)))}
           />
         </label>
       ))}
@@ -75,13 +87,19 @@ function Editor({ item, save, reset }: { item: Study; save: (s: Study) => void; 
         onChange={(e) => save({ ...item, color: e.target.value })}
       />
       {!!values.length && (
-        <button disabled={!validStudy(next)} onClick={() => save(next)}>
+        <button
+          disabled={!validStudy(next)}
+          onClick={() => {
+            save(next);
+            edit();
+          }}
+        >
           Apply
         </button>
       )}
       <button
         onClick={() => {
-          set(item.params.map(String));
+          edit();
           reset();
         }}
       >
@@ -234,6 +252,7 @@ export default function MarketView({
   );
   const { stars, frame, style } = prefs;
   const configKey = key + "." + frame;
+  const [drafts, setDrafts] = useState<Record<string, string[] | undefined>>({});
   const [studies, change] = useState(() => settings(configKey, frame));
   const [params, setParams] = useSearchParams();
   const [search, find] = useState(""),
@@ -334,6 +353,8 @@ export default function MarketView({
               key={f}
               aria-pressed={f === frame}
               onClick={() => {
+                if (f === frame) return;
+                setDrafts({});
                 patch({ frame: f });
                 change(settings(key + "." + f, f));
               }}
@@ -411,6 +432,7 @@ export default function MarketView({
                   />
                   <button
                     onClick={() => {
+                      setDrafts({});
                       save(defaults(frame));
                       query("");
                     }}
@@ -422,7 +444,9 @@ export default function MarketView({
                   (s, i) =>
                     s.name.toLowerCase().includes(filter.toLowerCase()) && (
                       <Editor
-                        key={frame + s.name + s.params.join(",") + s.on}
+                        key={s.name}
+                        draft={drafts[s.name]}
+                        edit={(values) => setDrafts((old) => ({ ...old, [s.name]: values }))}
                         item={s}
                         save={(v) => save(studies.map((x) => (x === s ? v : x)))}
                         reset={() => save(studies.map((x) => (x === s ? defaults(frame)[i] : x)))}
@@ -441,8 +465,9 @@ export default function MarketView({
               <>
                 <Suspense fallback={<p>Loading chart…</p>}>
                   <Plot
-                    key={symbol + ":" + frame}
-                    {...{ bars, studies, style, large, bot }}
+                    key={JSON.stringify([symbol, frame, bot?.id, bot?.instrumentId])}
+                    {...{ bars, studies, style, large }}
+                    bot={fixed === symbol && bot?.symbol === symbol ? bot : undefined}
                     step={frames[frame]}
                   />
                 </Suspense>
