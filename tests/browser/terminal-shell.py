@@ -125,6 +125,33 @@ def workspaces(p,errors):
     def button(name):
         return p.get_by_role('button',name=name,exact=True)
     p.emulate_media(reduced_motion='reduce')
+    if '--drawer-focus' in sys.argv:
+        dialog=p.get_by_role('dialog')
+        for path,opener in [('/Automation-page',button('Details for BTCUSD')),
+                            ('/flight-recorder',p.get_by_role('button',name='buy 1 @',exact=False))]:
+            goto(path)
+            for dismissal in ['Escape','Close','overlay','disabled','removed']:
+                trigger=opener.element_handle()
+                opener.focus()
+                p.keyboard.press('Enter')
+                expect(dialog).to_be_visible()
+                if dismissal in ['disabled','removed']:
+                    trigger.evaluate("(el,kind)=>kind==='disabled'?el.disabled=true:el.remove()",dismissal)
+                if dismissal=='Close':
+                    dialog.get_by_role('button',name='Close',exact=True).click()
+                elif dismissal=='overlay':
+                    p.mouse.click(10,200)
+                else:
+                    p.keyboard.press('Escape')
+                expect(dialog).to_have_count(0)
+                if dismissal in ['disabled','removed']:
+                    expect(p.locator('#terminal-content')).to_be_focused()
+                    goto(path)
+                else:
+                    expect(opener).to_be_focused()
+                print('PASS',path,dismissal)
+        assert not errors and not writes,(errors,writes)
+        return
     for width,height in [(1440,900),(390,844)]:
         p.set_viewport_size(dict(width=width,height=height))
         for path,title,marker in pages:
@@ -222,7 +249,7 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
-    if '--routes' in sys.argv:
+    if '--routes' in sys.argv or '--drawer-focus' in sys.argv:
         workspaces(p,errors)
         b.close()
         sys.exit(0)

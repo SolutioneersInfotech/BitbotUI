@@ -131,6 +131,7 @@ function Dashboard({board,refresh,stale,title="Paper bots",manage=true}:{board:B
     const action=useFuturesAction();
     const [params]=useSearchParams();
     const [adding,setAdding]=useState(!board.items.length||params.has("strategy"));
+    const [opener,setOpener]=useState<HTMLButtonElement>();
     const [managed,selectManaged]=useState("");
     const [open,setOpen]=useState("");
     const busy=Boolean(action.busy)||stale;
@@ -206,10 +207,10 @@ function Dashboard({board,refresh,stale,title="Paper bots",manage=true}:{board:B
                     {manage&&(!instrument||!instrument.lifecycle.length)&&<small>Refresh instrument eligibility to manage this bot.</small>}
                     {manage&&control(b.state==="running"?"pause":b.state==="paused"?"resume":"start")}
                     {manage&&b.state!=="stopped"&&control("stop")}
-                    <button className="terminal-button bot-more" aria-expanded={expanded} onClick={()=>setOpen(expanded?"":b.id)}>
+                    <button className="terminal-button bot-more" aria-expanded={expanded} onClick={e=>{setOpener(e.currentTarget);setOpen(expanded?"":b.id);}}>
                         Details {expanded?<ChevronUp size={14}/>:<ChevronDown size={14}/>}</button>
                 </div>
-                {expanded&&<Drawer title={b.instrument+" · PAPER"} close={()=>setOpen("")}><Details bot={b}/></Drawer>}
+                {expanded&&<Drawer opener={opener} title={b.instrument+" · PAPER"} close={()=>setOpen("")}><Details bot={b}/></Drawer>}
             </article>;
         })}</div>
         <p className="futures-caption">Synthetic PAPER · Eight wallets per anchor. Only qualified successors advertised by the server are supported. Synthetic sessions and settlement terms apply.</p>

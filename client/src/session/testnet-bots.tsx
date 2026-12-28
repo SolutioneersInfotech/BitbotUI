@@ -180,6 +180,7 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
     const execution = useQuery({queryKey:workspace.viewKey("testnet-execution"),queryFn:()=>workspace.executionStatus(),refetchInterval:15000,retry:false});
     const armed = execution.isSuccess ? execution.data.armed : undefined;
     useEffect(()=>formChange(adding),[adding,formChange]);
+    const [opener,setOpener]=useState<HTMLButtonElement>();
     const [managed,selectManaged]=useState("");
     const [open, setOpen] = useState(params.get("bot")??"");
     const busy = Boolean(action.busy);
@@ -301,13 +302,13 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
                         {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}>Resume</Button>}
                         {manage && (bot.state === "running" || bot.state === "paused") && <Confirm name="Stop" disabled={busy} description={"Stop TESTNET "+bot.symbol+" automation? Check outstanding orders and positions separately."} run={()=>submit({action:"stop",id:bot.id,revision:bot.revision})}/>}
                         {manage && !frozen && <Confirm name="Emergency stop" disabled={busy} description={"Request TESTNET emergency stop for "+bot.symbol+". Closure requires separate verification."} run={()=>submit({action:"emergency_stop",id:bot.id,revision:bot.revision})}/>}
-                        <button type="button" className="terminal-button" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={() => setOpen(expanded ? "" : bot.id)}>
+                        <button type="button" className="terminal-button" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={e=>{setOpener(e.currentTarget);setOpen(expanded ? "" : bot.id);}}>
                             Details {expanded ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}
                         </button>
                     </div>
                 </div>
                 {!expanded&&bot.lastError && <Problem message={bot.lastError}/>}
-                {expanded&&<Drawer title={bot.symbol+" · TESTNET"} close={()=>setOpen("")}><BotDetails current={!!account} bot={bot} display={display}/></Drawer>}
+                {expanded&&<Drawer opener={opener} title={bot.symbol+" · TESTNET"} close={()=>setOpen("")}><BotDetails current={!!account} bot={bot} display={display}/></Drawer>}
             </article>;
         })}
         {filter!=="active"&&desk.select(archived).map(row=>{

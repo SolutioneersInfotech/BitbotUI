@@ -4,9 +4,18 @@ import {Table,type Models} from "./futures/shared";
 import {formatDecimal as amount} from "@/components/terminal/financial";
 import {reasonText,type Life} from "./retirement-state";
 
-export function Drawer({title,close,children}:{title:string;close:()=>void;children:ReactNode}){
+export function Drawer({opener,title,close,children}:{opener:HTMLButtonElement|undefined;title:string;close:()=>void;children:ReactNode}){
  return <Dialog open onOpenChange={v=>{if(!v)close();}}>
-  <DialogContent className="ws-drawer"><DialogTitle>{title}</DialogTitle>
+  <DialogContent className="ws-drawer" onCloseAutoFocus={event=>{
+    // Direct links and background updates can leave a drawer without a usable trigger.
+    event.preventDefault();
+    if(document.activeElement?.closest('[role="dialog"]'))return;
+    if(opener?.isConnected&&!opener.matches(":disabled")&&!opener.closest('[hidden],[inert],[aria-disabled="true"]')){
+     opener.focus();
+     if(document.activeElement===opener)return;
+    }
+    document.getElementById("terminal-content")?.focus();
+   }}><DialogTitle>{title}</DialogTitle>
    <DialogDescription>Authorized workspace evidence</DialogDescription>{children}
   </DialogContent>
  </Dialog>;
@@ -63,6 +72,7 @@ export function paperEvents(bots:Models["BrokerBotReport"][]){
  return rows;
 }
 export function Activity({items,recent=false,fees=false}:{items:EventRow[];recent?:boolean;fees?:boolean}){
+ const [opener,setOpener]=useState<HTMLButtonElement>();
  const [selected,show]=useState<EventRow>();
  const [text,search]=useState(""),[date,day]=useState("");
  const [filter,set]=useState<Record<string,string>>({});
@@ -83,10 +93,10 @@ export function Activity({items,recent=false,fees=false}:{items:EventRow[];recen
  {!ordered.length?<p>No matching observations in this window.</p>:<Table label="Activity evidence" labels={["Time · UTC","Instrument","Source","Category",fees?"Fee evidence":"Outcome"]}>
  {ordered.slice(0,recent?5:undefined).map((r,i)=><tr key={i}>
   <td>{r.at?.replace("T"," ").slice(0,19)??"Undated"}</td><td>{r.symbol}</td><td>{r.bot?r.bot.slice(-8):"Account"}</td>
-  <td>{r.category}</td><td><button className="ws-link" onClick={()=>show(r)}>{fees?r.detail:r.summary}</button></td>
+  <td>{r.category}</td><td><button key={JSON.stringify(r)} className="ws-link" onClick={e=>{setOpener(e.currentTarget);show(r);}}>{fees?r.detail:r.summary}</button></td>
  </tr>)}</Table>}
  <small>Available window only. Undated records appear last and are excluded by date filters.</small>
- {selected&&<Drawer title={selected.category+" · "+selected.symbol} close={()=>show(undefined)}>
+ {selected&&<Drawer opener={opener} title={selected.category+" · "+selected.symbol} close={()=>show(undefined)}>
   <strong>{selected.summary}</strong><p>{selected.detail}</p><p>{selected.at??"Time not supplied"}</p><p>{selected.bot||"Account activity without bot attribution"}</p>
  </Drawer>}</section>;
 }
