@@ -1,4 +1,4 @@
-import {lazy,Suspense,useSyncExternalStore,useState} from 'react';import {useLocation,Link} from 'wouter';
+import {lazy,Suspense,useSyncExternalStore,useState} from 'react';import {useLocation,useSearchParams,Link} from 'wouter';
 import {useSessionFoundation,type ExecutionView} from './provider';import {standardRoute} from './standard-routes';
 import {DataState} from '@/components/terminal/states';import {useFuturesQuery,FuturesData} from './futures/shared';
 const Bots=lazy(()=>import('./bots'));const TestnetBots=lazy(()=>import('./testnet-bots'));const Integrations=lazy(()=>import('./integrations'));const Picks=lazy(()=>import('./expert-picks'));
@@ -25,7 +25,8 @@ export default function StandardWorkspace({execution}:{execution:ExecutionView})
 
  const [route]=useLocation(),{workspace}=useSessionFoundation();const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
  const {view:profileView,change:setProfileView}=execution;
- const surface=standardRoute(route,state.session?.permissions??[],new URLSearchParams(location.search).has('pickId'));
+ const [params]=useSearchParams();
+ const surface=standardRoute(route,state.session?.permissions??[],params.has('pickId'));
  const hasResearch=Boolean(state.session?.permissions.includes('research.read'));
  const hasTestnetAccess=Boolean(state.session?.permissions.includes('bot.manage')&&state.session?.permissions.includes('account.read')&&state.session?.permissions.includes('audit.read'));
  const choice=['bots','catalogue'].includes(surface);

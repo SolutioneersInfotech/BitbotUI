@@ -1,5 +1,5 @@
 import {useEffect,useState,useRef} from "react";
-import {useSearch} from "wouter";
+import {useSearchParams} from "wouter";
 import {useQuery} from "@tanstack/react-query";
 import {createChart,CandlestickSeries,HistogramSeries,type UTCTimestamp} from "lightweight-charts";
 import {useTerminalTheme} from "@/components/terminal/theme";
@@ -33,13 +33,24 @@ function Plot({bars}:{bars:Bar[]}){
 export default function MarketView({fixed}:{fixed?:string}){
  const {workspace}=useSessionFoundation(),q=useQuotes();
  const now=useQuoteTime(q.data);
- const search=useSearch();
- const requested=new URLSearchParams(search).get("symbol")??"";
- const [selected,select]=useState(requested);
- useEffect(()=>{select(requested);},[requested]);
+ const [params,setParams]=useSearchParams();
+ const selected=params.get("symbol");
+ function select(next:string){
+  if(fixed||next===selected)return;
+  const updated=new URLSearchParams(params);
+  updated.set("symbol",next);
+  setParams(updated);
+ }
  const [frame,setFrame]=useState<keyof typeof steps>("5m");
  const [stars,star]=useState<string[]>([]);
  const rows=q.data?.quotes??[],symbol=fixed||selected||rows[0]?.symbol||"";
+ // Pin the initial quote without adding an extra browser history entry.
+ useEffect(()=>{
+  if(fixed||selected||!symbol||!q.isSuccess)return;
+  const updated=new URLSearchParams(params);
+  updated.set("symbol",symbol);
+  setParams(updated,{replace:true});
+ },[fixed,selected,symbol,q.isSuccess,params,setParams]);
  const current=rows.find(x=>x.symbol===symbol);
  const history=useQuery({queryKey:workspace.viewKey("bars:"+symbol+":"+frame),queryFn:()=>workspace.marketBars(symbol,frame),enabled:!!current,retry:1,refetchInterval:30000});
  const bars=history.data?.bars??[],last=bars.at(-1);

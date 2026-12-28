@@ -30,7 +30,7 @@ for i, state in enumerate(['stopped','paused','stopped']):
                      actions=[['preview'],[],['archive']][i],snapshotFresh=True,verifiedAt=stamp))
 data = {
  '/session':dict(userId=user,tenantId=tenant,sessionRevision='1',csrfToken=str(uuid.uuid4()),
-                 expiresAt=(now+dt.timedelta(hours=1)).isoformat(timespec='milliseconds').replace('+00:00','Z'),permissions=['account.read','bot.manage','audit.read','research.read']),
+                 expiresAt=(now+dt.timedelta(hours=1)).isoformat(timespec='milliseconds').replace('+00:00','Z'),permissions=['account.read','bot.manage','audit.read','research.read','picks.read']),
  '/tenants':dict(items=[dict(tenantId=tenant,displayName='Atlas · Visual fixture',state='active')]),
  '/modes/BACKTEST/capabilities':dict(items=[]),
  '/market':dict(source='DELTA_INDIA_TESTNET',quotes=[dict(symbol=s,price=p,change=c,volume=None,
@@ -45,6 +45,14 @@ data = {
 for mode in ['PAPER','BACKTEST']:
     data[f'/modes/{mode}/accounts']=dict(items=[dict(scope=dict(tenantId=tenant,accountId=account,mode=mode),providerId='fixture',
                           label='Isolated fixture',baseCurrency='USD',positionMode='netted',state='ready',version='1',permissions=['account.read'])])
+pick_id=str(uuid.uuid4())
+data['/expert-picks']=dict(items=[],notifications=[],subscribed=False,nextCursor=None,origin='SIMULATED',
+    capabilities=dict(preview=False,externalDelivery=False),count=0,
+    chartFrame=dict(pickId=pick_id,revision='1',instrumentId='synthetic',timeframe='1d',source='expert-picks.synthetic.1',
+                    asOf='1973-01-02T00:00:00.000Z',featureVersion='TA.std.1',dataHash='a'*64,
+                    series=[dict(closesAt='1973-01-01T00:00:00.000Z',availableAt='1973-01-01T00:00:00.000Z',
+                                 high='102',low='99',close='100')],
+                    levels=dict(entryRange=dict(low='99',high='101'),stop='95',targets=[dict(id='tp1',price='110',rewardPerRisk='2')])))
 writes=[]
 def route(r):
     u=urlsplit(r.request.url)
@@ -57,7 +65,10 @@ def route(r):
         if key=='/market' and u.query:
             from urllib.parse import parse_qs
             params=parse_qs(u.query)
-            return r.fulfill(json=dict(source='DELTA_INDIA_TESTNET',symbol=params['symbol'][0],frame=params['frame'][0],bars=[]))
+            symbol=params['symbol'][0]
+            price=prices[symbols.index(symbol)]
+            bar=dict(time=1700000000,open=price,high=price,low=price,close=price,volume=None)
+            return r.fulfill(json=dict(source='DELTA_INDIA_TESTNET',symbol=symbol,frame=params['frame'][0],bars=[bar]))
         if key not in data: raise AssertionError(key)
         return r.fulfill(json=data[key])
     path=dist/u.path.lstrip('/')
@@ -142,7 +153,43 @@ with sync_playwright() as pw:
         expect(chart).to_have_value('ETHUSD')
         track.locator('a').first.focus()
         p.keyboard.press('Enter')
-        expect(chart).to_have_value('BTCUSD')
+        def public_chart(index):
+            symbol=symbols[index]
+            expect(p).to_have_url(origin+'/analysis?symbol='+symbol)
+            expect(chart).to_have_value(symbol)
+            expect(p.locator('.b16-market h2')).to_contain_text(symbol)
+            expect(p.locator('.b16-market small')).to_contain_text('C '+prices[index])
+            expect(p.locator('.b16-market canvas').first).to_be_visible()
+            expect(p.locator('.pick-chart-page')).to_have_count(0)
+        def btc_ticker():
+            track.locator('a').first.focus()
+            p.keyboard.press('Enter')
+            public_chart(0)
+        public_chart(0)
+        chart.select_option('ETHUSD')
+        public_chart(1)
+        button('Add to watchlist').click()
+        btc_ticker()
+        p.locator('.b16-market button').filter(has_text='ETHUSD').click()
+        public_chart(1)
+        btc_ticker()
+        p.go_back()
+        public_chart(1)
+        p.go_forward()
+        public_chart(0)
+
+        # Switch chart types without loading another document or changing the pathname.
+        pick_url='/analysis?pickId='+pick_id+'&revision=1'
+        p.evaluate('url=>history.pushState(null,"",url)',pick_url)
+        pick=p.get_by_label('Synthetic high, low and close chart',exact=True)
+        expect(pick).to_be_visible()
+        expect(chart).to_have_count(0)
+        btc_ticker()
+        p.go_back()
+        expect(pick).to_be_visible()
+        p.go_forward()
+        public_chart(0)
+        print("PASS URL, dropdown, watchlist, ticker, candle data, pick handoff and history")
         p.emulate_media(reduced_motion='reduce')
         expect(track).to_have_css('animation-name','none')
         held=[]
