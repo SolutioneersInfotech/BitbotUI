@@ -1,5 +1,6 @@
 import "./terminal-standard.css";
-import {UserRoundCog} from "lucide-react";
+import {Launch} from "@/components/terminal/launch";
+import {Ticker} from "./ticker";
 import {recoveryLink} from './standard-routes';
 import {canAutoRedirect,clearAuthStorage,clearRedirectGuard,consumeReturnTo,LOGIN_PATH,readAuthError,recordAutoRedirect,saveReturnTo} from './auth-guard';
 import {createContext,lazy,Suspense,useContext,useEffect,useState,useSyncExternalStore} from "react";
@@ -107,6 +108,8 @@ function StandardSessionGate(){
     const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
     const [,setLocation]=useLocation();
     const [signingOut,setSigningOut]=useState(false);
+    // Account selection temporarily unmounts the directory. Only keep the UI choice for its owner.
+    const [selection,remember]=useState<{owner:string;view:View}>();
     const [loopBlocked,setLoopBlocked]=useState(false);
     const authError=readAuthError(typeof window!=="undefined"?window.location.search:"");
     const recovery=recoveryLink(import.meta.env.VITE_OIDC_ISSUER);
@@ -149,10 +152,10 @@ function StandardSessionGate(){
     }
 
     if(signingOut){
-        return <AuthGateFrame><DataState state="loading">Signing out…</DataState></AuthGateFrame>;
+        return <Launch message="Signing out…"/>;
     }
     if(state.phase==="pending"){
-        return <AuthGateFrame><DataState state="loading">Checking session…</DataState></AuthGateFrame>;
+        return <Launch message="Checking session…"/>;
     }
     if(state.phase==="forbidden"){
         return <AuthGateFrame>
@@ -174,7 +177,7 @@ function StandardSessionGate(){
     }
     if(state.phase==="anonymous"){
         if(!loopBlocked&&!authError){
-            return <AuthGateFrame><DataState state="loading">Redirecting to sign in…</DataState></AuthGateFrame>;
+            return <Launch message="Redirecting to sign in…"/>;
         }
         return <AuthGateFrame>
             <DataState state={authError?"error":"unavailable"}>{authError??"Automatic sign-in did not complete. Sign in to continue."}</DataState>
@@ -185,28 +188,29 @@ function StandardSessionGate(){
             </div>
         </AuthGateFrame>;
     }
-    return <ScopedWorkspace onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>;
+    const owner=JSON.stringify([state.session?.tenantId,state.session?.userId]);
+    const view=selection?.owner===owner?selection.view:
+        !selection&&new URLSearchParams(location.search).get("mode")==="testnet"?"testnet":"paper";
+    return <ScopedWorkspace execution={{view,change:view=>remember({owner,view})}} onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>;
 }
 
-function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signingOut?:boolean}={}){
+type View="paper"|"testnet"|"research";
+export type ExecutionView={view:View;change:(view:View)=>void};
+function ScopedWorkspace({onSignOut,signingOut=false,execution}:{onSignOut?:()=>void;signingOut?:boolean;execution?:ExecutionView}={}){
     const {workspace}=useSessionFoundation();
     const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
     const [error,setError]=useState("");
-    const [directoryOpen,setDirectoryOpen]=useState(true);
+
     const ready=state.phase==="ready"&&!!state.session;
     const tenants=useQuery({queryKey:workspace.viewKey("directory"),queryFn:()=>workspace.tenants(),enabled:ready});
-    const [mode,setMode]=useState<"PAPER"|"BACKTEST">("PAPER");
+    const [mode,setMode]=useState<"PAPER"|"BACKTEST">(state.scope?.mode==="BACKTEST"?"BACKTEST":"PAPER");
     const accounts=useQuery({queryKey:workspace.viewKey("directory-wallets:"+mode),queryFn:()=>workspace.accounts(mode),enabled:ready});
     const capabilities=useQuery({queryKey:workspace.viewKey("verified-capabilities"),queryFn:()=>workspace.capabilities(),enabled:!!state.scope});
     const act=(call:Promise<unknown>)=>{setError("");void call.catch(()=>setError("Workspace operation unavailable."));};
     const [path] = useLocation();
-    return <TerminalShell profile={standardEnabled?"standard":"session"} actions={ready && (<>
-        {standardEnabled&&<button className="terminal-icon" type="button" title="Account settings" aria-label="Account settings"
-            aria-expanded={directoryOpen} aria-controls="workspace-directory" onClick={()=>setDirectoryOpen(v=>!v)}>
-            <UserRoundCog size={18} aria-hidden/></button>}
-        <button className="terminal-button" type="button" disabled={signingOut} onClick={()=>onSignOut?onSignOut():act(workspace.revoke())}>Sign out</button>
-    </>)}>
-        <div id="workspace-directory" hidden={standardEnabled&&ready&&!directoryOpen} className={standardEnabled&&ready?"b16-directory":"terminal-page space-y-5"}>
+    const signOut=ready&&<button className="terminal-button" type="button" disabled={signingOut}
+        onClick={()=>onSignOut?onSignOut():act(workspace.revoke())}>Sign out</button>;
+    const directory=<div className={standardEnabled&&ready?"b16-directory":"terminal-page space-y-5"}>
             {!standardEnabled&&<header><h1>Workspace</h1><p>Paper account access</p></header>}
             {path !== "/"&&!standardEnabled ? <div className="terminal-panel">
                 <DataState state="unavailable">This route requires a capability that is unavailable in the session profile.</DataState>
@@ -225,7 +229,7 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
                 </label>
                 {standardEnabled&&<label className="grid max-w-sm gap-2">Account directory mode<select className="terminal-button" aria-label="Account directory mode" value={mode} onChange={e=>setMode(e.target.value as "PAPER"|"BACKTEST")}><option>PAPER</option><option>BACKTEST</option></select></label>}
                 <label className="grid max-w-sm gap-2">Authorized account
-                    <select className="terminal-button" value={state.scope?.accountId??""} onChange={e=>{
+                    <select className="terminal-button" value={state.scope?.mode===mode?state.scope.accountId:""} onChange={e=>{
                         const account=accounts.data?.items.find(a=>a.scope.accountId===e.target.value);
                         if(account)act(workspace.select(account.scope));
                     }}>
@@ -233,8 +237,8 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
                         {(accounts.data?.items??[]).map(a=><option key={a.scope.accountId} value={a.scope.accountId}>{a.label}</option>)}
                     </select>
                 </label>
-                {accounts.isPending && <DataState state="loading">Loading paper accounts…</DataState>}
-                {accounts.isSuccess && accounts.data.items.length === 0 && <DataState state="empty">No authorized paper accounts.</DataState>}
+                {accounts.isPending && <DataState state="loading">Loading accounts…</DataState>}
+                {accounts.isSuccess && accounts.data.items.length === 0 && <DataState state="empty">No authorized accounts in this mode.</DataState>}
                 {state.scope && (capabilities.isPending ? <DataState state="loading">Loading capabilities…</DataState>
                     : capabilities.isError ? <DataState state="error">Capabilities unavailable.</DataState>
                     : capabilities.data.items.length === 0 ? <DataState state="empty">{standardEnabled?"No scoped spot/data capability grants. Futures availability is discovered separately.":"No enabled capabilities."}</DataState>
@@ -242,7 +246,18 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
                 {standardEnabled&&<small>Directory only · Bot accounts are selected in Automation Studio</small>}
                 {(error||tenants.isError||accounts.isError) && <DataState state="error">{error||"Workspace data unavailable."}</DataState>}
             </section>}
-        </div>
-        {standardEnabled&&ready&&<Suspense fallback={<DataState state="loading">Loading authenticated workspace…</DataState>}><StandardWorkspace key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
+        </div>;
+    if(!standardEnabled||!ready)return <TerminalShell profile="session" actions={signOut}>{directory}</TerminalShell>;
+    const tenant=state.session!.tenantId;
+    const name=tenants.data?.items.find(t=>t.tenantId===tenant)?.displayName;
+    return <TerminalShell profile="standard" actions={signOut}
+        account={{name:name&&name!==tenant?name:shortId(tenant),directory:<>{directory}
+            <details><summary>Profile · {shortId(state.session!.userId)}</summary>
+                <p>User ID · {state.session!.userId}</p><p>Workspace ID · {tenant}</p>
+            </details></>}}
+        ticker={state.session!.permissions.includes("account.read")?<Ticker key={workspace.viewKey("ticker").join(":")}/>:<span>Market access unavailable</span>}>
+        {execution&&<Suspense fallback={<Launch message="Opening your workspace…"/>}><StandardWorkspace execution={execution} key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
     </TerminalShell>;
 }
+
+function shortId(value:string){return value.length>16?value.slice(0,6)+"…"+value.slice(-4):value;}

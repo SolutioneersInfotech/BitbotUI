@@ -45,8 +45,10 @@ try:
   print('browser-stage: authenticated',flush=True)
   cookies=page.context.cookies();session=next(x for x in cookies if x['name']=='__Host-ta_session');assert session['secure'] and session['httpOnly'] and session['sameSite']=='Lax'
   assert page.evaluate('Object.keys(localStorage).some(k=>/token|credential|session/i.test(k))') is False
+  page.get_by_role("button",name="Workspace settings").click()
   page.get_by_role('combobox',name='Account directory mode',exact=True).select_option('BACKTEST')
   expect(page.get_by_role('combobox',name='Authorized account',exact=True).locator('option')).to_have_count(2)
+  page.get_by_role("button",name="Workspace settings").click()
   page.goto(origin+'/alpha-lab')
   page.get_by_role('combobox',name='Market',exact=True).select_option('metals')
   page.get_by_role('combobox',name='Contract',exact=True).select_option('synthetic.gold.1')
@@ -57,7 +59,7 @@ try:
   expect(page.get_by_role('heading',name='Backtest result',exact=True)).to_be_visible(timeout=30000)
   print('browser-stage: backtest complete',flush=True)
   page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible()
-  page.get_by_role('button',name='Futures and CR-01 (Research)',exact=True).click()
+  page.get_by_role('button',name='BACKTEST / PAPER research',exact=True).click()
   expect(page.get_by_role('button',name='Preview deployment',exact=True)).to_be_visible()
   page.get_by_role('button',name='PAPER (Synthetic)',exact=True).click()
   page.get_by_role('combobox',name='Synthetic broker',exact=True).select_option('synthetic-primary')
@@ -78,7 +80,10 @@ try:
   renderer=page.get_by_role('combobox',name='Chart renderer',exact=True);expect(renderer).to_have_value('classic')
   renderer.select_option('astra');expect(page.get_by_label('Astra synthetic HLC chart',exact=True)).to_be_visible()
   renderer.select_option('classic');expect(page.get_by_label('Synthetic high, low and close chart',exact=True)).to_be_visible()
-  identity=1;page.get_by_role('button',name='Sign out',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
+  page.get_by_role('button',name='Open navigation').click()
+  identity=1;page.get_by_role('button',name='Sign out',exact=True).click()
+  page.get_by_role('button',name='Open navigation').click(timeout=30000)
+  expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible();expect(page.locator('.bot-card')).to_have_count(0)
   denied=page.evaluate("""async id=>{const s=await(await fetch('/api/v1/session')).json();return (await fetch('/api/v1/continuous?profile=broker-selection-v1',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':s.csrfToken,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({action:'start',id,revision:'1'})})).status}""",wallet)
   assert denied==404
@@ -86,7 +91,8 @@ try:
   for _ in range(100):
    if (work/'control').read_text()=='ready':break
    time.sleep(.2)
-  page.reload();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
+  page.reload();page.get_by_role('button',name='Open navigation').click(timeout=30000)
+  expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   page.route('**/api/v1/session',lambda r:r.fulfill(status=503,content_type='application/json',body='{}'));page.reload()
   expect(page.get_by_text('Backend or session service unavailable.',exact=False)).to_be_visible()
   assert page.get_by_role('button',name='Create stopped bot',exact=True).count()==0

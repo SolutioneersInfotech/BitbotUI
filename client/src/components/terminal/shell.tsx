@@ -1,6 +1,8 @@
-import { Fragment } from "react";
+import "./standard.css";
+import {AstraGlyph} from "./launch";
+import {Fragment,useEffect} from "react";
 import "./desk.css";
-import { ShieldCheck,ScrollText,Target,PanelLeft,FlaskConical, Activity, Bot, ChartNoAxesCombined, Compass, Menu, Moon, Plug, Sparkles, Sun, Wallet } from "lucide-react";
+import { PanelsTopLeft,CandlestickChart,PanelLeftClose,PanelLeftOpen,ChevronsUpDown,UserRound,LockKeyhole,ShieldCheck,ScrollText,Target,PanelLeft,FlaskConical, Activity, Bot, ChartNoAxesCombined, Compass, Menu, Moon, Plug, Sparkles, Sun, Wallet } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -15,7 +17,7 @@ export function ThemeButton() {
 }
 
 export function TradeAstraMark() {
-  return <span className="terminal-brand"><span className="terminal-brand-icon"><Compass size={20} aria-hidden /></span>TradeAstra</span>;
+  return <span className="terminal-brand"><AstraGlyph/>TradeAstra</span>;
 }
 
 const items = [
@@ -27,8 +29,10 @@ const items = [
   { path: "/Automation-page", name: "Automation", icon: Bot },
 ];
 
-export function TerminalShell({ profile, analysisHref, actions, children }: {
+export function TerminalShell({ profile, analysisHref, actions, children, account, ticker }: {
   profile: "legacy" | "session" | "demo" | "standard";
+  account?:{name:string;directory:ReactNode};
+  ticker?:ReactNode;
   analysisHref?: string;
   actions?: ReactNode;
   children: ReactNode;
@@ -46,6 +50,59 @@ export function TerminalShell({ profile, analysisHref, actions, children }: {
     {path:"/integrations",name:"Integrations",icon:Plug},{path:"/markets",name:"Markets",icon:Activity},items[2],items[1],items[3],
   ].filter(item=>item!==undefined):items;
   const title = profile === "session" ? "Workspace" : routes.find(item => item.path === path)?.name;
+  const [settings,showSettings]=useState(false);
+  useEffect(()=>{
+    if(profile==="standard") document.title=(title??"Workspace")+" · TradeAstra";
+  },[profile,title]);
+  if(profile==="standard"&&account){
+    const sidebar=(mobile:boolean)=>{
+      const compact=narrow&&!mobile;
+      return <>
+        <div className="atlas-brand">
+          {!compact&&<TradeAstraMark/>}
+          {!mobile&&<button title={compact?"Expand navigation":"Collapse navigation"} onClick={()=>collapse(!narrow)}
+            aria-expanded={!compact}>{compact?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}</button>}
+        </div>
+        <nav aria-label="Workspace navigation" className="atlas-nav">
+          {groups.map(([label,paths])=><section key={label} aria-label={label}>
+            {!compact&&<h2>{label}</h2>}
+            {paths.map(key=>{
+              const route=routes.find(r=>r.path===key)!;
+              const Icon=key==="/"?PanelsTopLeft:key==="/analysis"?CandlestickChart:route.icon;
+              return <Link key={key} title={route.name} aria-label={route.name} href={key}
+                aria-current={key===path?"page":undefined} onClick={()=>setMenuOpen(false)}>
+                <Icon size={17} aria-hidden/>{!compact&&route.name}
+              </Link>;
+            })}
+          </section>)}
+        </nav>
+        <footer className="atlas-footer">
+          <button type="button" title="Workspace settings" aria-label="Workspace settings" aria-expanded={!compact&&settings}
+            onClick={()=>{if(compact){collapse(false);showSettings(true);}else showSettings(!settings);}}>
+            <UserRound size={17}/>{!compact&&<><span><small>Workspace</small>{account.name}</span><ChevronsUpDown size={15}/></>}
+          </button>
+          {!compact&&settings&&<div className="atlas-settings">{account.directory}</div>}
+          {!compact&&<div className="atlas-tools"><ThemeButton/>{actions}</div>}
+        </footer>
+      </>;
+    };
+    return <div className="terminal-shell atlas" data-collapsed={narrow}>
+      <a className="terminal-skip" href="#terminal-content">Skip to content</a>
+      <aside className="atlas-rail">{sidebar(false)}</aside>
+      <header className="atlas-header">
+        <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
+          <DialogTrigger asChild><button className="terminal-mobile" aria-label="Open navigation"><Menu size={19}/></button></DialogTrigger>
+          <DialogContent className="atlas-drawer"><DialogTitle className="sr-only">TradeAstra</DialogTitle>
+            <DialogDescription className="sr-only">Workspace navigation and account settings</DialogDescription>
+            {sidebar(true)}
+          </DialogContent>
+        </Dialog>
+        {ticker}
+        <span className="atlas-locked"><LockKeyhole size={12}/> LIVE disabled</span>
+      </header>
+      <main id="terminal-content" className="terminal-content" tabIndex={-1}>{children}</main>
+    </div>;
+  }
   const navigation = (onSelect?: () => void) => (
     <nav aria-label="Workspace navigation" className="terminal-navigation">
       <span className="terminal-nav-label">Workspace</span>
@@ -92,3 +149,11 @@ export function TerminalShell({ profile, analysisHref, actions, children }: {
     </div>
   );
 }
+
+const groups=[
+  ["Overview",["/"]],
+  ["Trading",["/markets","/Automation-page","/portfolio"]],
+  ["Intelligence",["/analysis","/strategies","/alpha-lab","/expert-picks"]],
+  ["Management",["/risk","/profit"]],
+  ["Operations",["/integrations","/flight-recorder"]]
+] as const;

@@ -65,7 +65,10 @@ try:
   page.get_by_role('button',name='Resume',exact=True).click();expect(page.locator('.bot-state')).to_have_attribute('data-state','running')
   page.get_by_role('button',name='Stop',exact=True).click();page.get_by_role('button',name='Confirm stop',exact=True).click();expect(page.locator('.bot-state')).to_have_attribute('data-state','stopped')
   assert not unexpected,unexpected
-  identity=1;page.get_by_role('button',name='Sign out',exact=True).click();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
+  page.get_by_role('button',name='Open navigation').click()
+  identity=1;page.get_by_role('button',name='Sign out',exact=True).click()
+  page.get_by_role('button',name='Open navigation').click(timeout=30000)
+  expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible();expect(page.locator('.bot-card')).to_have_count(0)
   denied=page.evaluate("""async id=>{const s=await(await fetch('/api/v1/session')).json();return (await fetch('/api/v1/continuous?profile=broker-selection-v1',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':s.csrfToken,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({action:'start',id,revision:'1'})})).status}""",wallet)
   assert denied==404
@@ -73,7 +76,8 @@ try:
   for _ in range(100):
    if (work/'control').read_text()=='ready':break
    time.sleep(.2)
-  page.reload();expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
+  page.reload();page.get_by_role('button',name='Open navigation').click(timeout=30000)
+  expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   page.route('**/api/v1/session',lambda r:r.fulfill(status=503,content_type='application/json',body='{}'));page.reload()
   expect(page.get_by_text('Backend or session service unavailable.',exact=False)).to_be_visible()
   assert page.get_by_role('button',name='Create stopped bot',exact=True).count()==0
