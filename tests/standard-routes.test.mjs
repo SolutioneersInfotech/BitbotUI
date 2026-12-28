@@ -1,8 +1,8 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {standardRoute,recoveryLink} from '../client/src/session/standard-routes.ts';
 test('bot-only onboarding can use standard financial pages without research grants or legacy routes',()=>{
  const p=['bot.manage','audit.read'];
- for(const r of ['/','/portfolio','/risk','/profit','/flight-recorder','/Automation-page'])assert.equal(standardRoute(r,p),'bots');
- for(const r of ['/markets','/strategies'])assert.equal(standardRoute(r,p),'catalogue');
+ for(const r of ['/','/portfolio','/risk','/profit','/flight-recorder','/Automation-page'])assert.equal(standardRoute(r,p),r);
+ for(const r of ['/markets','/strategies'])assert.equal(standardRoute(r,p),r);
  assert.equal(standardRoute('/alpha-lab',p),'research-denied');assert.equal(standardRoute('/expert-picks',p),'picks-denied');
  assert.equal(standardRoute('/analysis',p),'analysis');assert.equal(standardRoute('/analysis',p,true),'picks-denied');assert.equal(standardRoute('/old-private-route',p),'unavailable');
  assert.equal(standardRoute('/Automation-page',[]),'unavailable');

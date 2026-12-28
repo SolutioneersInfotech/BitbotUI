@@ -64,7 +64,10 @@ try:
   page.get_by_role('button',name='PAPER (Synthetic)',exact=True).click()
   page.get_by_role('combobox',name='Synthetic broker',exact=True).select_option('synthetic-primary')
   page.get_by_role('combobox',name='Virtual PAPER account',exact=True).select_option(index=1)
+  page.get_by_role('button',name='Continue',exact=True).click()
   page.get_by_role('combobox',name='Instrument',exact=True).select_option('fixture.btc.paper.1')
+  page.get_by_role('button',name='Continue',exact=True).click()
+  for _ in range(3):page.get_by_role('button',name='Continue',exact=True).click()
   page.get_by_role('button',name='Create stopped bot',exact=True).click();expect(page.locator('.bot-card')).to_have_count(1)
   wallet=page.evaluate("async()=>{const s=await(await fetch('/api/v1/session')).json();return (await(await fetch('/api/v1/continuous?profile=broker-selection-v1',{headers:{'X-CSRF-Token':s.csrfToken}})).json()).items[0].id}")
   # Restart standard API only; durable session and wallet must restore.

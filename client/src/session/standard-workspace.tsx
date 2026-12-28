@@ -1,49 +1,53 @@
-import {lazy,Suspense,useSyncExternalStore,useState} from 'react';import {useLocation,useSearchParams,Link} from 'wouter';
-import {useSessionFoundation,type ExecutionView} from './provider';import {standardRoute} from './standard-routes';
-import {DataState} from '@/components/terminal/states';import {useFuturesQuery,FuturesData} from './futures/shared';
+import {lazy,Suspense,useSyncExternalStore} from 'react';import {useLocation,useSearchParams,Link} from 'wouter';
+import {useSessionFoundation,type ExecutionView} from './provider';import {standardRoute,destinations,isDestination} from './standard-routes';
+import {DataState} from '@/components/terminal/states';import './workspaces.css';
 const Bots=lazy(()=>import('./bots'));const TestnetBots=lazy(()=>import('./testnet-bots'));const Integrations=lazy(()=>import('./integrations'));const Picks=lazy(()=>import('./expert-picks'));
 const PickChart=lazy(()=>import('./expert-picks').then(m=>({default:m.PickChartHandoff})));
 const Research=lazy(()=>import('./demo/workspace').then(m=>({default:m.DemoWorkspace})));
-const titles:Record<string,string>={'/':'Command Center','/portfolio':'Portfolio Intelligence','/risk':'Risk Guardian','/profit':'Profit Manager','/flight-recorder':'Flight Recorder','/Automation-page':'Automation Studio'};
-function Catalogue({route}:{route:string}){
- const query=useFuturesQuery('PAPER','bots',api=>api.botBoard());const [market,setMarket]=useState(''),[search,setSearch]=useState('');
- return <section className="terminal-page futures-terminal"><h1>{route==='/strategies'?'Strategies':'Markets'}</h1><p>Synthetic PAPER · server-authorized broker/instrument compatibility</p>
- <FuturesData query={query}>{board=><>
- <label>Market category<select className="terminal-button" value={market} onChange={e=>setMarket(e.target.value)}><option value="">All categories</option>{Array.from(new Set(board.instruments.map(i=>i.market))).map(m=><option key={m}>{m}</option>)}</select></label>
- <label>Instrument search<input className="terminal-button" value={search} onChange={e=>setSearch(e.target.value)}/></label>
- {board.instruments.filter(i=>(!market||market===i.market)&&(i.label+' '+i.id).toLowerCase().includes(search.toLowerCase())).map(i=><article className="terminal-panel" key={i.id}><h2>{i.label}</h2><p>{i.market} · {i.kind} · {i.source}</p><p>Frames: {i.frames.join(', ')} · Scenarios: {i.scenarios.join(', ')}</p>
- <p>Virtual capital: {i.capital.min}–{i.capital.max} {i.capital.currency}</p>
- <p>Eligible strategies: {board.strategies.filter(s=>i.eligibleStrategies.includes(s.id)).map(s=>s.label+' · '+s.id).join(', ')||'Unavailable'}</p>
- <p>Detailed strategy equations, editable parameters and complete venue terms are unavailable in this bot discovery contract.</p></article>)}
- {!board.instruments.length&&<DataState state="empty">No eligible PAPER instruments.</DataState>}
- <Link className="terminal-button" href="/Automation-page">Configure authorized PAPER automation</Link></>}</FuturesData></section>;
-}
 const MarketView=lazy(()=>import("./market-view"));
 import {Launch} from "@/components/terminal/launch";
 
-export default function StandardWorkspace({execution}:{execution:ExecutionView}){
+export default function StandardWorkspace(){
 
- const [route]=useLocation(),{workspace}=useSessionFoundation();const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
- const {view:profileView,change:setProfileView}=execution;
+ const [route,navigate]=useLocation(),{workspace}=useSessionFoundation();const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
+
  const [params]=useSearchParams();
  const surface=standardRoute(route,state.session?.permissions??[],params.has('pickId'));
  const hasResearch=Boolean(state.session?.permissions.includes('research.read'));
  const hasTestnetAccess=Boolean(state.session?.permissions.includes('bot.manage')&&state.session?.permissions.includes('account.read')&&state.session?.permissions.includes('audit.read'));
- const choice=['bots','catalogue'].includes(surface);
- return <>{state.session?.permissions.includes("account.read")&&route==="/markets"&&<Suspense fallback={<Launch message="Opening markets…"/>}><MarketView/></Suspense>}{choice&&<div className="terminal-page desk-modes" aria-label="Execution mode">
+ const choice=isDestination(surface);
+ const mode=params.get("mode");
+ const profileView=mode==="testnet"||mode==="research"||mode==="paper"?mode:"paper";
+ const setProfileView=(view:ExecutionView)=>{
+  navigate(route+"?mode="+view);
+ };
+ return <>{choice&&<div className="terminal-page desk-modes" aria-label="Execution mode">
   <button className="terminal-button" aria-pressed={profileView==='paper'} onClick={()=>setProfileView('paper')}>PAPER (Synthetic)</button>
   {hasTestnetAccess&&<button className="terminal-button" aria-pressed={profileView==='testnet'} onClick={()=>setProfileView('testnet')}>TESTNET (Delta India)</button>}
   {hasResearch&&<button className="terminal-button" aria-pressed={profileView==='research'} onClick={()=>setProfileView('research')}>BACKTEST / PAPER research</button>}
 
  </div>}<Suspense fallback={<Launch message="Loading view…"/>}>
- {choice&&profileView==='research'&&hasResearch?<Research/>:
- choice&&profileView==='testnet'&&hasTestnetAccess?<div className="terminal-page"><TestnetBots title={titles[route]??'Delta TESTNET'} manage={route==='/Automation-page'||route==='/'}/></div>:
- surface==='bots'?<div className="terminal-page"><Bots title={titles[route]} manage={route==='/Automation-page'}/></div>:
- surface==='catalogue'?<Catalogue route={route}/>:
+ {choice?<div key={surface+profileView+params.get("strategy")} className="workspace-route">
+   {profileView==="research"?(hasResearch?<Research/>:<Restricted feature="Research"/>):
+    profileView==="testnet"?!hasTestnetAccess?<Restricted feature="Delta India TESTNET"/>:
+      <div className="terminal-page"><TestnetBots route={surface} title={destinations[surface]} manage={surface==="/Automation-page"}/></div>:
+      <div className="terminal-page"><Bots route={surface} title={destinations[surface]} manage={surface==="/Automation-page"}/></div>}
+ </div>:
  surface==='integrations'?(hasTestnetAccess?<div className="terminal-page"><Integrations/></div>:<section className="terminal-page"><h1>Integrations</h1><DataState state="error">Unauthorized: TESTNET broker integrations require bot, account, and audit permissions.</DataState></section>):
  surface==='research'?<Research/>:surface==='picks'?<Picks/>:surface==='pick-chart'?<PickChart/>:
  surface==='analysis'&&state.session?.permissions.includes("account.read")?<section className="terminal-page"><h1>Technical Analysis</h1><MarketView/></section>:
- <section className="terminal-page"><h1>{surface==='picks-denied'?'Expert Picks':'Workspace capability'}</h1><DataState state="unavailable">
- {surface==='picks-denied'?'This account has no Expert Picks grant. No private feed was requested.':surface==='research-denied'?'Historical research requires an approved research grant. PAPER automation is available separately.':'This route has no implemented authorized service in the standard runtime.'}</DataState><Link className="terminal-button" href="/Automation-page">Open PAPER automation</Link></section>}
+ <Restricted feature={surface==="picks-denied"?"Expert Picks":surface==="research-denied"?"Alpha Lab":route==="/analysis"?"Technical Analysis":isDestination(route)?destinations[route]:"Page unavailable"}/>}
  </Suspense></>;
+}
+
+function Restricted({feature}:{feature:string}){
+ const description=feature==="Expert Picks"?"Explore simulated signals and historical chart evidence. Access requires Expert Picks and audit read grants.":
+  feature==="Alpha Lab"?"Replay historical scenarios and inspect strategy results. Access requires research read and run grants.":
+  feature==="Delta India TESTNET"?"Broker access requires account read, audit read and bot management grants.":
+  "This view is unavailable for the current workspace.";
+ return <section className="terminal-page"><div className="terminal-panel ws-restricted">
+  <small>Access restricted</small><h1>{feature}</h1><p>{description}</p>
+  <p>Check your organization in Workspace settings or request access from its administrator.</p>
+  <Link href="/" className="terminal-button">Command Center</Link>
+ </div></section>;
 }

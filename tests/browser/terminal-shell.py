@@ -18,7 +18,7 @@ prices = ['94670.50','3324.75','165.09','2.5140','0.31758','34.29','17.810']
 changes = ['2.31','-1.03','0.82',None,'-2.07','0','1.88']
 instruments = [dict(id=str(84+i),symbol=s,kind='perpetual_futures',tick='0.01',lot='0.001',
                     settlementCurrency='USD',markPrice=p,maxLeverage='10') for i,(s,p) in enumerate(zip(symbols,prices))]
-strategies = [dict(id=f'TA-00{i+1}.futures@1',label=name) for i,name in enumerate(['Trend Rider','Channel Breaker','Range Master'])]
+strategies = [dict(id=f'TA-00{i+1}.futures@1',label=name) for i,name in enumerate(['Trend Rider','Channel Breaker','Volatility Shield','Range Master'])]
 bots, rows = [], []
 for i, state in enumerate(['stopped','paused','stopped']):
     base = dict(id=str(uuid.UUID(int=i+1,version=4)),revision='4',symbol=symbols[i],instrumentId=str(84+i))
@@ -53,6 +53,7 @@ data['/expert-picks']=dict(items=[],notifications=[],subscribed=False,nextCursor
                     series=[dict(closesAt='1973-01-01T00:00:00.000Z',availableAt='1973-01-01T00:00:00.000Z',
                                  high='102',low='99',close='100')],
                     levels=dict(entryRange=dict(low='99',high='101'),stop='95',targets=[dict(id='tp1',price='110',rewardPerRisk='2')])))
+calls=[]
 writes=[]
 def route(r):
     u=urlsplit(r.request.url)
@@ -62,17 +63,184 @@ def route(r):
     if u.hostname!='terminal.invalid': return r.abort()
     if u.path.startswith('/api/v1/'):
         key=u.path[7:]
+        calls.append(key)
+        if key=='/testnet/broker' and not data[key]['lastVerifiedAt'].startswith('2000-'):
+            data[key]['lastVerifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
+        if key=='/testnet/bots/lifecycle':
+            for item in data[key]['items']:
+                item['verifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
         if key=='/market' and u.query:
             from urllib.parse import parse_qs
             params=parse_qs(u.query)
             symbol=params['symbol'][0]
             price=prices[symbols.index(symbol)]
             bar=dict(time=1700000000,open=price,high=price,low=price,close=price,volume=None)
-            return r.fulfill(json=dict(source='DELTA_INDIA_TESTNET',symbol=symbol,frame=params['frame'][0],bars=[bar]))
+            bars=[bar]
+            if '--routes' in sys.argv and symbol=='BTCUSD':
+                # Deterministic closed fixture candles for the chart viewport only.
+                closes=[94010 + 5*i + (i*23)%120 - (i*9)%100 for i in range(121)]
+                bars=[dict(time=1700000000+i*60,open=str(o),high=str(max(o,c)+14),
+                           low=str(min(o,c)-18),close=str(c),volume=None)
+                      for i,(o,c) in enumerate(zip(closes,closes[1:]))]
+            return r.fulfill(json=dict(source='DELTA_INDIA_TESTNET',symbol=symbol,frame=params['frame'][0],bars=bars))
         if key not in data: raise AssertionError(key)
         return r.fulfill(json=data[key])
     path=dist/u.path.lstrip('/')
     r.fulfill(path=path if path.is_file() else dist/'index.html')
+
+def workspaces(p,errors):
+    from playwright.sync_api import expect
+    testnet=data['/testnet/broker']
+    fill=dict(id='f01',productId='84',symbol='BTCUSD',side='buy',size='1',price='94001',fee='0.012',createdAt=stamp)
+    bots[0]['fills']=[fill]
+    bots[0]['activity']=[dict(at=stamp,event='position_check',detail='Review inventory after manual closure.')]
+    rows[2].update(lifecycle='quarantined',quarantined=True,reason='quarantined',actions=[],disposition='quarantine')
+    testnet.update(fills=[fill],positions=[dict(productId='85',symbol='ETHUSD',size='1',entryPrice='3324.75',markPrice='3324.75',
+                   margin='50',liquidationPrice=None,unrealizedPnl='0')],orders=[],pnl=dict(realized=None,unrealized='0',currency='USD'))
+    testnet['balances'][0].update(blockedMargin='50',available='1200.25')
+    data['/session']['permissions']+=['research.run','notifications.manageOwn']
+    for mode in ['PAPER','BACKTEST']:
+        data[f'/futures/{mode}/catalogue']=dict(origin='synthetic',mode=mode,autoAdvance=False,advanceLimit=16,references=[],
+          contracts=[dict(contractId='synthetic.crypto.1',market='crypto',label='Synthetic crypto',kind='perpetual',settlementCurrency='USD',
+           tick='1',lot='1',multiplier='1',priceDomain='positive',leverage=[1],expiry=None,
+           strategies=[dict(version=strategies[0]['id'],label='Trend Rider',directions=['long'],parameters=[])])])
+    data['/futures/BACKTEST/resources']=dict(items=[])
+    data['/futures/BACKTEST/scenarios']=dict(items=[dict(id='up',label='Up')])
+    data['/continuous']=dict(profile='broker-selection-v1',mode='PAPER',items=[],blocked=[],brokers=[],instruments=[],strategies=strategies,frames=['5m'])
+    pages=[
+        ('/','Command Center','Automation health'),
+        ('/Automation-page','Automation Studio','Reconcile'),
+        ('/portfolio','Portfolio Intelligence','Wallet balances'),
+        ('/risk','Risk Guardian','Configured limits'),
+        ('/profit','Profit Manager','Account performance'),
+        ('/flight-recorder','Flight Recorder','Event ledger'),
+        ('/strategies','Strategies','Strategy catalogue'),
+        ('/markets','Markets','TESTNET instruments'),
+        ('/integrations','Broker integrations','Refresh snapshot'),
+        ('/analysis','Technical Analysis','Add to watchlist'),
+        ('/expert-picks','Expert Picks','In-app inbox'),
+        ('/alpha-lab','Alpha Lab','Submit backtest')]
+    def goto(path):
+        p.goto(origin+path+'?mode=testnet')
+    def button(name):
+        return p.get_by_role('button',name=name,exact=True)
+    p.emulate_media(reduced_motion='reduce')
+    if '--drawer-focus' in sys.argv:
+        dialog=p.get_by_role('dialog')
+        for path,opener in [('/Automation-page',button('Details for BTCUSD')),
+                            ('/flight-recorder',p.get_by_role('button',name='buy 1 @',exact=False))]:
+            goto(path)
+            for dismissal in ['Escape','Close','overlay','disabled','removed']:
+                trigger=opener.element_handle()
+                opener.focus()
+                p.keyboard.press('Enter')
+                expect(dialog).to_be_visible()
+                if dismissal in ['disabled','removed']:
+                    trigger.evaluate("(el,kind)=>kind==='disabled'?el.disabled=true:el.remove()",dismissal)
+                if dismissal=='Close':
+                    dialog.get_by_role('button',name='Close',exact=True).click()
+                elif dismissal=='overlay':
+                    p.mouse.click(10,200)
+                else:
+                    p.keyboard.press('Escape')
+                expect(dialog).to_have_count(0)
+                if dismissal in ['disabled','removed']:
+                    expect(p.locator('#terminal-content')).to_be_focused()
+                    goto(path)
+                else:
+                    expect(opener).to_be_focused()
+                print('PASS',path,dismissal)
+        assert not errors and not writes,(errors,writes)
+        return
+    for width,height in [(1440,900),(390,844)]:
+        p.set_viewport_size(dict(width=width,height=height))
+        for path,title,marker in pages:
+            print(width,path)
+            goto(path)
+            p.get_by_text(marker,exact=True).first.wait_for()
+            expect(p.locator('main h1').first).to_have_text(title)
+            if path!='/Automation-page':
+                assert not p.locator('main .bot-card,main .desk-filter').count()
+            else:
+                expect(p.locator('.bot-card')).to_have_count(3)
+                assert not button("Start").count()
+                expect(p.get_by_text("Quarantined",exact=True).last).to_be_visible()
+            if path=='/flight-recorder':
+                assert p.locator('tbody tr').filter(has_text='buy 1 @').count()==1
+            if path=='/integrations':assert not p.get_by_text('Wallet balances',exact=True).count()
+            assert p.evaluate('document.documentElement.scrollWidth')<=width
+            p.wait_for_timeout(120)
+            p.screenshot(path=output/f'{path[1:] or "center"}-{width}.png')
+            assert not errors and not writes,(errors,writes)
+    p.set_viewport_size(dict(width=1440,height=900))
+    goto('/strategies')
+    p.get_by_text('Configure Channel Breaker',exact=True).click()
+    button('Continue').click()
+    button('Continue').click()
+    expect(p.get_by_role('combobox',name='Strategy',exact=True)).to_have_value(strategies[1]['id'])
+    button('Continue').click()
+    size=p.get_by_label('Position size (integer contracts)')
+    size.fill('1001')
+    expect(button('Continue')).to_be_disabled()
+    size.fill('1')
+    button('Continue').click()
+    button('Continue').click()
+    expect(button('Create stopped TESTNET bot')).to_be_enabled()
+    button('Back').click()
+    expect(p.get_by_label('Stop-loss %')).to_be_visible()
+    p.go_back()
+    expect(p.get_by_text('Strategy catalogue',exact=True)).to_be_visible()
+    goto('/Automation-page')
+    button('Details for BTCUSD').click()
+    expect(p.get_by_role('dialog')).to_be_visible()
+    p.keyboard.press('Escape')
+    button('Reconcile').click()
+    expect(p.get_by_role('dialog')).to_be_visible()
+    p.keyboard.press('Escape')
+    p.get_by_label('Filter by state').select_option('Attention required')
+    expect(p.locator('.bot-card')).to_have_count(2)
+    button('Clear').click()
+    button('Compact').click()
+    expect(p.get_by_role('region',name='TESTNET bots')).to_be_visible()
+    p.get_by_role('row').filter(has_text='BTCUSD').get_by_role('button',name='Manage').click()
+    expect(button('Reconcile')).to_be_visible()
+    button('Details for BTCUSD').click()
+    p.keyboard.press('Escape')
+    expect(button('Reconcile')).to_be_visible()
+    goto('/flight-recorder')
+    p.get_by_label('Event category').select_option('Fill')
+    p.get_by_text('buy 1 @',exact=False).click()
+    expect(p.get_by_role('dialog')).to_contain_text('0.012')
+    p.keyboard.press('Escape')
+    goto('/profit')
+    expect(p.get_by_text('0 USD',exact=True)).to_be_visible()
+    p.locator('input[type=date]').fill('1999-01-01')
+    expect(p.get_by_text('No matching observations',exact=False)).to_be_visible()
+    testnet['lastVerifiedAt']='2000-01-01T00:00:00.000Z'
+    goto('/Automation-page')
+    button('Details for BTCUSD').click()
+    expect(p.get_by_role('dialog')).to_contain_text('Open orders unavailable')
+    assert 'No open TESTNET orders' not in p.get_by_role('dialog').inner_text()
+    p.keyboard.press('Escape')
+    testnet['lastVerifiedAt']=stamp
+    data['/testnet/bots']['items']=[]
+    data['/testnet/bots/lifecycle']['items']=[]
+    goto('/Automation-page')
+    expect(p.get_by_text('No active TESTNET bots.',exact=True)).to_be_visible()
+    testnet['lastVerifiedAt']='2000-01-01T00:00:00.000Z'
+    goto('/portfolio')
+    expect(p.get_by_text('Account balances and positions unavailable',exact=False)).to_be_visible()
+    assert '1,250.25' not in p.locator('main').inner_text()
+    data['/session']['permissions']=['bot.manage','audit.read']
+    for path in ['/expert-picks','/alpha-lab']:
+        calls.clear()
+        goto(path)
+        expect(p.get_by_text('Access restricted')).to_be_visible()
+        assert not any(key.startswith(('/expert-picks','/futures/','/testnet/')) for key in calls)
+    p.goto(origin+'/portfolio?mode=paper')
+    expect(p.get_by_text('No PAPER wallets configured.',exact=True)).to_be_visible()
+    assert not errors and not writes,(errors,writes)
+    print('PASS route separation, restricted, stale, empty, quarantine, reconciliation, strategy prefill, ledger and mode isolation')
 
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
@@ -81,7 +249,11 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
-    p.goto(origin+'/?mode=testnet')
+    if '--routes' in sys.argv or '--drawer-focus' in sys.argv:
+        workspaces(p,errors)
+        b.close()
+        sys.exit(0)
+    p.goto(origin+'/Automation-page?mode=testnet')
     try:
         p.locator('.bot-card').first.wait_for()
     except Exception:
@@ -108,7 +280,7 @@ with sync_playwright() as pw:
         def settings():
             button('Workspace settings').click()
             expect(p.get_by_role('combobox',name='Organization')).to_have_value(tenant)
-        assert p.title()=='Command Center · TradeAstra'
+        assert p.title()=='Automation Studio · TradeAstra'
         button('Open navigation').click()
         settings()
         expect(button('Sign out')).to_be_visible()
@@ -155,7 +327,7 @@ with sync_playwright() as pw:
         p.keyboard.press('Enter')
         def public_chart(index):
             symbol=symbols[index]
-            expect(p).to_have_url(origin+'/analysis?symbol='+symbol)
+            expect(p).to_have_url(origin+'/analysis?symbol='+symbol+'&mode=testnet')
             expect(chart).to_have_value(symbol)
             expect(p.locator('.b16-market h2')).to_contain_text(symbol)
             expect(p.locator('.b16-market small')).to_contain_text('C '+prices[index])
@@ -179,7 +351,7 @@ with sync_playwright() as pw:
         public_chart(0)
 
         # Switch chart types without loading another document or changing the pathname.
-        pick_url='/analysis?pickId='+pick_id+'&revision=1'
+        pick_url='/analysis?pickId='+pick_id+'&revision=1&mode=testnet'
         p.evaluate('url=>history.pushState(null,"",url)',pick_url)
         pick=p.get_by_label('Synthetic high, low and close chart',exact=True)
         expect(pick).to_be_visible()
