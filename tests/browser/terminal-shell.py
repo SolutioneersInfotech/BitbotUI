@@ -79,6 +79,8 @@ def route(r):
             from urllib.parse import parse_qs
             params=parse_qs(u.query)
             symbol=params['symbol'][0]
+            if 'before' in params:
+                return r.fulfill(json=dict(source='DELTA_INDIA_TESTNET',symbol=symbol,frame=params['frame'][0],bars=[]))
             if '--advanced' in sys.argv and symbol=='ETHUSD' and not held_market:
                 held_market.append(r)
                 return
@@ -486,11 +488,53 @@ def markets(p,errors):
     p.goto(origin+'/analysis?symbol=BTCUSD')
     expect(p.locator('.ta-canvas canvas').first).to_be_visible()
     canvas=p.locator('.ta-canvas').bounding_box()
+    frame=p.get_by_label('Timeframe',exact=True)
+    style=p.get_by_label('Chart type',exact=True)
+    instrument=p.get_by_label('Chart instrument',exact=True)
+    expect(frame).to_have_value('5m')
+    controls=[instrument,frame,style,button('Indicators'),button('Add to watchlist'),button('Watchlist'),button('Fullscreen')]
+    boxes=[c.bounding_box() for c in controls]
+    assert all(abs(b['y']-boxes[0]['y'])<3 for b in boxes),boxes
+    assert all(a['x']+a['width']<=b['x'] for a,b in zip(boxes,boxes[1:]))
+    assert boxes[4]['x']>canvas['x']+canvas['width']*.75
+    p.screenshot(path=output/'analysis-header.png')
     print('Analysis',canvas)
     assert canvas['y']+canvas['height']<=660
     button('Indicators').click()
     expect(p.get_by_role('dialog',name='Indicators')).to_be_visible()
     p.screenshot(path=output/'analysis.png')
+    sma=p.get_by_role('checkbox',name='SMA',exact=True)
+    sma.check()
+    period=p.get_by_label('SMA Period',exact=True)
+    period.fill('37')
+    p.locator('.ta-settings .ta-row').filter(has=sma).get_by_role('button',name='Apply').click()
+    p.keyboard.press('Escape')
+    button('Add to watchlist').click()
+    style.select_option('Line')
+    frame.select_option('1h')
+    expect(p.locator('.ta-legend')).not_to_contain_text('SMA')
+    instrument.select_option('ETHUSD')
+    expect(p.locator('.ta-summary h2')).to_contain_text('ETHUSD')
+    p.goto(origin+'/analysis')
+    expect(instrument).to_have_value('ETHUSD')
+    expect(frame).to_have_value('1h')
+    expect(style).to_have_value('Line')
+    instrument.select_option('BTCUSD')
+    expect(button('Remove from watchlist')).to_be_visible()
+    frame.select_option('5m')
+    expect(p.locator('.ta-legend')).to_contain_text('SMA 37')
+    p.set_viewport_size(dict(width=390,height=844))
+    expect(button('Watchlist')).to_be_in_viewport()
+    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    p.screenshot(path=output/'analysis-mobile.png')
+    p.goto(origin+'/markets?mode=testnet')
+    expect(frame).to_have_value('15m')
+    expect(style).to_have_value('Candles')
+    expect(button('Favorite ETHUSD')).to_have_attribute('aria-pressed','true')
+    expect(button('Favorite BTCUSD')).to_have_attribute('aria-pressed','false')
+    frame.select_option('5m')
+    expect(p.locator('.ta-legend')).to_be_visible()
+    expect(p.locator('.ta-legend')).not_to_contain_text('SMA')
     assert not errors and not writes,(errors,writes)
     print('PASS markets and analysis')
 

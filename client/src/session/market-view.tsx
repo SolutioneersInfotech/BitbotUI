@@ -285,14 +285,14 @@ function Screener({
 export default function MarketView({
   fixed,
   bot,
-  large = false,
+  analysis = false,
   screen = false,
   choice,
   instruments,
 }: {
   fixed?: string;
   bot?: Report;
-  large?: boolean;
+  analysis?: boolean;
   screen?: boolean;
   choice?: Choice;
   instruments?: {symbol: string; tick: string}[];
@@ -301,7 +301,8 @@ export default function MarketView({
     q = useQuotes();
   const now = useQuoteTime(q.data);
   const { session, scope } = workspace.snapshot();
-  const key = "ta.chart.1." + JSON.stringify([session?.tenantId, session?.userId, scope?.accountId, scope?.mode]);
+  const prefix = analysis ? "ta.analysis.chart.1." : "ta.chart.1.";
+  const key = prefix + JSON.stringify([session?.tenantId, session?.userId, scope?.accountId, scope?.mode]);
   const [prefs, set] = useState(() =>
     read<Pref>(
       key,
@@ -394,11 +395,101 @@ export default function MarketView({
   const favoriteLabel = favorite ? "Remove from watchlist" : "Add to watchlist";
   const fullscreenLabel = full ? "Exit fullscreen" : "Fullscreen";
   const matches = rows.filter((x) => x.symbol.toLowerCase().includes(search.trim().toLowerCase()));
+  const chartFilters = (
+    <div className="ta-row ta-chart-filters">
+      <select aria-label="Timeframe" value={frame} onChange={e => {
+        const f = e.target.value as Frame;
+        setDrafts({});
+        patch({ frame: f });
+        change(settings(key + "." + f, f));
+      }}>
+        {Object.keys(frames).map(f => <option key={f}>{f}</option>)}
+      </select>
+      <select
+        aria-label="Chart type"
+        value={style}
+        onChange={(e) => patch({ style: e.target.value as Style })}
+      >
+        {styles.map((x) => (
+          <option key={x}>{x}</option>
+        ))}
+      </select>
+      <Popover.Root>
+        <Popover.Trigger className="ta-indicators">
+          <ChartNoAxesCombined aria-hidden="true" size={15}/> Indicators
+        </Popover.Trigger>
+        <Popover.Content aria-label="Indicators" className="ta-settings" align={screen ? "center" : "start"}
+          sideOffset={6} collisionPadding={12}>
+          <div className="ta-row">
+            <strong>Indicators · {frame}</strong>
+            <Popover.Close className="ta-end" aria-label="Close indicators"><X size={16}/></Popover.Close>
+          </div>
+          <div className="ta-row">
+            <input
+              aria-label="Search indicators"
+              placeholder="Search indicators"
+              value={filter}
+              onChange={(e) => query(e.target.value)}
+            />
+            <button
+              onClick={() => {
+                setDrafts({});
+                save(defaults(frame));
+                query("");
+              }}
+            >
+              Restore defaults
+            </button>
+          </div>
+          {studies.map(
+            (s, i) =>
+              s.name.toLowerCase().includes(filter.toLowerCase()) && (
+                <Editor
+                  key={s.name}
+                  draft={drafts[s.name]}
+                  edit={(values) => setDrafts((old) => ({ ...old, [s.name]: values }))}
+                  item={s}
+                  save={(v) => save(studies.map((x) => (x === s ? v : x)))}
+                  reset={() => save(studies.map((x) => (x === s ? defaults(frame)[i] : x)))}
+                />
+              ),
+          )}
+          {!studies.some(s => s.name.toLowerCase().includes(filter.toLowerCase())) &&
+            <p role="status">No matching indicators.</p>}
+        </Popover.Content>
+      </Popover.Root>
+    </div>
+  );
+  const watchActions = !fixed && (
+    <div className="ta-row ta-end">
+      <button aria-label={favoriteLabel} title={favoriteLabel} aria-pressed={favorite} onClick={() => star(symbol)}>
+        <Star size={16} fill={favorite ? "currentColor" : "none"}/>
+      </button>
+      <Popover.Root>
+        <Popover.Trigger aria-label="Watchlist" title="Watchlist"><List size={16}/></Popover.Trigger>
+        <Popover.Content className="ta-settings ta-watch" aria-label="Watchlist" align="end"
+          sideOffset={6} collisionPadding={12}>
+          <div className="ta-row">
+            <strong>Watchlist ({stars.length})</strong>
+            <Popover.Close className="ta-end" aria-label="Close watchlist"><X size={16}/></Popover.Close>
+          </div>
+          {!stars.length && <p>Star an instrument to add it here.</p>}
+          {stars.map(s => {
+            const row = rows.find(x => x.symbol === s);
+            return <Popover.Close key={s} onClick={() => select(s)}>
+              {s}　{row ? priceLabel(row.price,ticks.get(s)) : "—"}
+              {quoteDelayed(row?.at ?? 0, now) ? " · Delayed" : ""}
+            </Popover.Close>;
+          })}
+        </Popover.Content>
+      </Popover.Root>
+    </div>
+  );
   return (
     <section ref={panel} className={"terminal-panel b16-market ta-market" + (screen ? " ta-split" : "")}>
       {screen && <Screener {...{ rows, now, stars, star, select, href, symbol, ticks }} />}
       <div className="ta-inner">
-        <div className="ta-chart-head">
+        <div className={analysis ? "ta-chart-head ta-analysis-head" : "ta-chart-head"}>
           <div className="ta-row">
             <strong>Delta India · Public TESTNET</strong>
             {!fixed && !screen && (
@@ -421,8 +512,10 @@ export default function MarketView({
                 </select>
               </>
             )}
+            {analysis && current && chartFilters}
           </div>
-          {!large && !fixed && <Link href={href(symbol)}>Full chart <ArrowUpRight aria-hidden="true" size={14}/></Link>}
+          {analysis && current && watchActions}
+          {!analysis && !fixed && <Link href={href(symbol)}>Full chart <ArrowUpRight aria-hidden="true" size={14}/></Link>}
           {document.fullscreenEnabled && (
             <button title={fullscreenLabel} aria-label={fullscreenLabel}
               onClick={() => void (full ? document.exitFullscreen() : panel.current!.requestFullscreen()).catch(() => {})}>
@@ -444,94 +537,7 @@ export default function MarketView({
                 <span className="ta-age">{quoteDelayed(current.at, now) ? "Stale quote" : "Current"}</span>
               </p>
             </div>
-            <div className="ta-row ta-tools">
-              <select aria-label="Timeframe" value={frame} onChange={e => {
-                const f = e.target.value as Frame;
-                setDrafts({});
-                patch({ frame: f });
-                change(settings(key + "." + f, f));
-              }}>
-                {Object.keys(frames).map(f => <option key={f}>{f}</option>)}
-              </select>
-              <select
-                aria-label="Chart type"
-                value={style}
-                onChange={(e) => patch({ style: e.target.value as Style })}
-              >
-                {styles.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-              <Popover.Root>
-                <Popover.Trigger className="ta-indicators">
-                  <ChartNoAxesCombined aria-hidden="true" size={15}/> Indicators
-                </Popover.Trigger>
-                <Popover.Content aria-label="Indicators" className="ta-settings" align={screen ? "center" : "start"}
-                  sideOffset={6} collisionPadding={12}>
-                  <div className="ta-row">
-                    <strong>Indicators · {frame}</strong>
-                    <Popover.Close className="ta-end" aria-label="Close indicators"><X size={16}/></Popover.Close>
-                  </div>
-                  <div className="ta-row">
-                    <input
-                      aria-label="Search indicators"
-                      placeholder="Search indicators"
-                      value={filter}
-                      onChange={(e) => query(e.target.value)}
-                    />
-                    <button
-                      onClick={() => {
-                        setDrafts({});
-                        save(defaults(frame));
-                        query("");
-                      }}
-                    >
-                      Restore defaults
-                    </button>
-                  </div>
-                  {studies.map(
-                    (s, i) =>
-                      s.name.toLowerCase().includes(filter.toLowerCase()) && (
-                        <Editor
-                          key={s.name}
-                          draft={drafts[s.name]}
-                          edit={(values) => setDrafts((old) => ({ ...old, [s.name]: values }))}
-                          item={s}
-                          save={(v) => save(studies.map((x) => (x === s ? v : x)))}
-                          reset={() => save(studies.map((x) => (x === s ? defaults(frame)[i] : x)))}
-                        />
-                      ),
-                  )}
-                  {!studies.some(s => s.name.toLowerCase().includes(filter.toLowerCase())) &&
-                    <p role="status">No matching indicators.</p>}
-                </Popover.Content>
-              </Popover.Root>
-              {!fixed && (
-                <div className="ta-row ta-end">
-                  <button aria-label={favoriteLabel} title={favoriteLabel} aria-pressed={favorite} onClick={() => star(symbol)}>
-                    <Star size={16} fill={favorite ? "currentColor" : "none"}/>
-                  </button>
-                  <Popover.Root>
-                    <Popover.Trigger aria-label="Watchlist" title="Watchlist"><List size={16}/></Popover.Trigger>
-                    <Popover.Content className="ta-settings ta-watch" aria-label="Watchlist" align="end"
-                      sideOffset={6} collisionPadding={12}>
-                      <div className="ta-row">
-                        <strong>Watchlist ({stars.length})</strong>
-                        <Popover.Close className="ta-end" aria-label="Close watchlist"><X size={16}/></Popover.Close>
-                      </div>
-                      {!stars.length && <p>Star an instrument to add it here.</p>}
-                      {stars.map(s => {
-                        const row = rows.find(x => x.symbol === s);
-                        return <Popover.Close key={s} onClick={() => select(s)}>
-                          {s}　{row ? priceLabel(row.price,ticks.get(s)) : "—"}
-                          {quoteDelayed(row?.at ?? 0, now) ? " · Delayed" : ""}
-                        </Popover.Close>;
-                      })}
-                    </Popover.Content>
-                  </Popover.Root>
-                </div>
-              )}
-            </div>
+            {!analysis && <div className="ta-row ta-tools">{chartFilters}{watchActions}</div>}
             {history.isPending ? (
               <p>Loading candles…</p>
             ) : history.isError && !last ? (
@@ -543,7 +549,7 @@ export default function MarketView({
                 <Suspense fallback={<p>Loading chart…</p>}>
                   <HistoryPlot
                     key={JSON.stringify([key, symbol, frame, bot?.id, bot?.instrumentId])}
-                    {...{ symbol, frame, bars, studies, style, large }}
+                    {...{ symbol, frame, bars, studies, style, large: analysis }}
                     bot={fixed === symbol && bot?.symbol === symbol ? bot : undefined}
                     step={frames[frame]}
                   />
