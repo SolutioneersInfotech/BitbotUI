@@ -1,3 +1,5 @@
+import {NotificationCentre} from "./notification-centre";
+import {workspaceAccess} from "./runtime-profile";
 import "./terminal-standard.css";
 import {ShieldCheck,ShieldAlert,WifiOff,LogIn,ArrowRight,RefreshCw} from "lucide-react";
 import {Launch} from "@/components/terminal/launch";
@@ -262,6 +264,8 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
             <details><summary>Profile · {shortId(state.session!.userId)}</summary>
                 <p>User ID · {state.session!.userId}</p><p>Workspace ID · {tenant}</p>
             </details></>}}
+        notifications={workspaceAccess(state.session!.permissions).picks&&
+            <NotificationCentre key={workspace.viewKey("notifications").join(":")} workspace={workspace}/>}
         ticker={state.session!.permissions.includes("account.read")?<Ticker key={workspace.viewKey("ticker").join(":")}/>:<span>Market access unavailable</span>}>
         {standardEnabled&&<Suspense fallback={<Launch message="Opening your workspace…"/>}><StandardWorkspace key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
     </TerminalShell>;

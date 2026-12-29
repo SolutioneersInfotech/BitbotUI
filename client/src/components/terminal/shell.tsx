@@ -29,10 +29,11 @@ const items = [
   { path: "/Automation-page", name: "Automation", icon: Bot },
 ];
 
-export function TerminalShell({ profile, analysisHref, actions, children, account, ticker }: {
+export function TerminalShell({ profile, analysisHref, actions, children, account, ticker, notifications }: {
   profile: "legacy" | "session" | "demo" | "standard";
   account?:{name:string;directory:ReactNode};
   ticker?:ReactNode;
+  notifications?:ReactNode;
   analysisHref?: string;
   actions?: ReactNode;
   children: ReactNode;
@@ -101,6 +102,7 @@ export function TerminalShell({ profile, analysisHref, actions, children, accoun
           </DialogContent>
         </Dialog>
         {ticker}
+        {notifications}
         <span className="atlas-locked"><LockKeyhole size={12}/> LIVE disabled</span>
       </header>
       <main id="terminal-content" className="terminal-content" tabIndex={-1}>{children}</main>
