@@ -5,7 +5,7 @@ import {Wizard,Step,Confirm,Counters,useDesk} from "./desk";
 import {Link,useSearchParams} from "wouter";
 import {DemoRequestError} from "./workspace";
 import {brokerInstruments,instrumentSelection,validBotSelection,contractState} from "./bot-selection";
-import {needsBoardRead,paperCurrent} from "./delivery";
+import {needsBoardRead,paperDisplay} from "./delivery";
 import {useSessionFoundation} from "./provider";
 import {useEffect,useState,useSyncExternalStore} from "react";
 import {Activity,ChevronDown,ChevronUp,Plus,RefreshCw} from "lucide-react";
@@ -129,14 +129,14 @@ function Configure({board:all,busy,submit}:{board:Board;busy:boolean;submit:(c:C
     </form>;
 }
 
-function Dashboard({board,refresh,stale,title="Paper bots",manage=true}:{board:Board;refresh:()=>void;stale:boolean;title?:string;manage?:boolean}){
+function Dashboard({board,refresh,stale,eligibilityStale,title="Paper bots",manage=true}:{board:Board;refresh:()=>void;stale:boolean;eligibilityStale:boolean;title?:string;manage?:boolean}){
     const action=useFuturesAction();
     const [params]=useSearchParams();
     const [adding,setAdding]=useState(!board.items.length||params.has("strategy"));
     const [opener,setOpener]=useState<HTMLButtonElement>();
     const [managed,selectManaged]=useState("");
     const [open,setOpen]=useState("");
-    const busy=Boolean(action.busy)||stale;
+    const busy=Boolean(action.busy)||eligibilityStale;
     const submit=(command:Command)=>action.run(command.action,async(api,signal,key)=>{
         await api.botCommand(command,key(JSON.stringify(command)));
         signal.throwIfAborted();
@@ -161,7 +161,7 @@ function Dashboard({board,refresh,stale,title="Paper bots",manage=true}:{board:B
             <span>Worker · {Array.from(new Set(board.items.map(b=>b.health))).join(" / ")||"Unavailable"}</span>
             <span>Feed · {Array.from(new Set(board.items.map(b=>b.feed))).join(" / ")||"Unavailable"}</span></div>
         <Counters rows={rows} issues={desk.issues}/>
-        {stale&&<DataState state="stale">Discovery is stale. Refresh before sending commands.</DataState>}
+        {eligibilityStale&&<p role="status">Refresh broker eligibility before sending commands.</p>}
         {action.problem&&<DataState state="error">{action.problem}</DataState>}
         {manage&&adding&&<Configure board={board} submit={submit} busy={busy}/>}
         {board.items.length>0&&desk.filter}
@@ -291,19 +291,17 @@ export default function Bots({route="/Automation-page",title,manage=true}:{route
         document.addEventListener("visibilitychange",refreshVisible);
         return ()=>{clearInterval(id);document.removeEventListener("visibilitychange",refreshVisible);};
     },[refetch,delivery,query.dataUpdatedAt]);
-    const replacement=paperCurrent(paper,query.dataUpdatedAt,Date.now())?paper:undefined;
+    const {replacement,stale,eligibilityStale,expiresAt}=paperDisplay(paper,query.dataUpdatedAt,Math.max(now,Date.now()));
     useEffect(()=>{
-        const until=query.dataUpdatedAt+10000-Date.now();
-        if(until<=0)return;
-        const timer=setTimeout(()=>setNow(Date.now()),until+1);
+        if(expiresAt===undefined)return;
+        const timer=setTimeout(()=>setNow(Date.now()),Math.max(0,expiresAt-Date.now())+1);
         return ()=>clearTimeout(timer);
-    },[query.dataUpdatedAt]);
-    const stale=Math.max(now,Date.now())-query.dataUpdatedAt>=10000;
+    },[expiresAt]);
     if(query.isError&&query.error instanceof DemoRequestError&&[401,403].includes(query.error.status))return <DataState state="unavailable">PAPER bot access is unauthorized. Refresh your session or account grants.</DataState>;
     return <div className="futures-terminal futures-stack bots">
         <small>PAPER · {replacement?"WebSocket":"REST"}</small>
         <FuturesData query={query}>{base=>{
             const data:Board=replacement?{...base,items:replacement.items}:base;
-            return route!=="/Automation-page"?stale?<DataState state="stale" retry={()=>void refetch()}>Refresh stale PAPER data.</DataState>:<PaperWorkspace board={data} title={title??"Synthetic PAPER"} route={route}/>:<Dashboard title={title} manage={manage} board={data} stale={stale} refresh={()=>void refetch()}/>;}}</FuturesData>
+            return route!=="/Automation-page"?stale?<DataState state="stale" retry={()=>void refetch()}>Refresh stale PAPER data.</DataState>:<PaperWorkspace board={data} title={title??"Synthetic PAPER"} route={route}/>:<Dashboard title={title} manage={manage} board={data} stale={stale} eligibilityStale={eligibilityStale} refresh={()=>void refetch()}/>;}}</FuturesData>
     </div>;
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {randomUUID as id} from "node:crypto";
 import {Workspace} from "../client/src/session/workspace.ts";
 import {RiskStream} from "../client/src/session/risk-stream.ts";
-import {needsMarketRead,needsBoardRead,prioritySymbols,overlayQuotes,paperCurrent} from "../client/src/session/delivery.ts";
+import {paperDisplay,needsMarketRead,needsBoardRead,prioritySymbols,overlayQuotes,paperCurrent} from "../client/src/session/delivery.ts";
 
 const origin="https://terminal.invalid";
 const scope={mode:"PAPER",tenantId:id(),accountId:id()};
@@ -126,4 +126,23 @@ test("polling skips only fresh covered projections and never indefinitely suppre
  assert.equal(needsMarketRead(rows,market,now,rows[0].at+15000),true);
  assert.equal(needsMarketRead([...rows,{symbol:"ETHUSD"}],market,now,rows[0].at),true);
  assert.equal(needsMarketRead(rows,undefined,now,now),true);
+});
+
+test("fresh PAPER stream keeps rows visible without extending REST eligibility",()=>{
+ const now=30000,restAt=20000,paper={items:[],at:28000};
+ assert.deepEqual(paperDisplay(paper,restAt,now),{
+  replacement:paper,stale:false,eligibilityStale:true,expiresAt:38000
+ });
+ assert.equal(needsBoardRead(paper,restAt,now),true);
+ assert.equal(paperDisplay(paper,restAt,now-1).expiresAt,now);
+});
+test("expired PAPER stream falls back to current REST rows",()=>{
+ assert.deepEqual(paperDisplay({items:[],at:20000},29000,30000),{
+  replacement:undefined,stale:false,eligibilityStale:false,expiresAt:39000
+ });
+});
+test("both PAPER sources stale at the last display deadline",()=>{
+ assert.deepEqual(paperDisplay({items:[],at:28000},20000,38000),{
+  replacement:undefined,stale:true,eligibilityStale:true,expiresAt:undefined
+ });
 });

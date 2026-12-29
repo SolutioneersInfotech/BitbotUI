@@ -30,6 +30,13 @@ export function needsMarketRead(rows:Quote[],market:State["market"],restAt:numbe
         !rows.every(row=>market.quotes.some(q=>q.symbol===row.symbol&&q.fresh&&
             q.transport==="websocket"&&q.at>=row.at&&!quoteDelayed(q.at,now)));
 }
+export function paperDisplay(paper:State["paper"],restAt:number,now:number){
+    const replacement=paperCurrent(paper,restAt,now)?paper:undefined;
+    const eligibilityStale=now-restAt>=10000;
+    const stale=now-(replacement?.at??restAt)>=10000;
+    const nextExpiry=eligibilityStale?replacement?.at:restAt;
+    return {replacement,eligibilityStale,stale,expiresAt:nextExpiry===undefined?undefined:nextExpiry+10000};
+}
 export function paperCurrent(paper:State["paper"],restAt:number,now:number){
     return !!paper&&paper.at>=restAt&&now>=paper.at&&now-paper.at<10000;
 }
