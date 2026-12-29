@@ -171,6 +171,16 @@ def workspaces(p,errors):
             goto(path)
             p.get_by_text(marker,exact=True).first.wait_for()
             expect(p.locator('main h1').first).to_have_text(title)
+            if path in ('/', '/Automation-page'):
+                create=p.get_by_role('link' if path=='/' else 'button',name='New Bot',exact=True)
+                expect(create).to_be_visible()
+                p.mouse.move(0,0)
+                edge=create.evaluate('e=>getComputedStyle(e).borderColor')
+                create.hover()
+                expect(create).to_have_css('opacity','1')
+                assert create.evaluate('e=>getComputedStyle(e).backgroundImage').startswith('radial-gradient')
+                assert create.evaluate('e=>getComputedStyle(e).borderColor')!=edge
+                p.mouse.move(0,0)
             if path!='/Automation-page':
                 assert not p.locator('main .bot-card,main .desk-filter').count()
             else:

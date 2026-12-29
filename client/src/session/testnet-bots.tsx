@@ -243,8 +243,8 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
         <Header title={title} description="Delta Exchange India · TESTNET">
             <div className="bots-toolbar flex flex-wrap gap-2">
                 <button type="button" className="terminal-button" aria-label="Refresh TESTNET bots" onClick={refresh} disabled={refreshBusy}><RefreshCw size={15}/>Refresh broker</button>
-                {manage && connected && <button type="button" className="terminal-button futures-primary" onClick={() => {if(filter==="archived"){setFilter("active");setAdding(true);}else setAdding(x=>!x);}}><Plus size={15}/>{adding && filter!=="archived" ? "Close" : "New TESTNET bot"}</button>}
-                {route==="/"&&<Link className="terminal-button futures-primary" href="/Automation-page?create=1">New TESTNET bot</Link>}
+                {manage && connected && <button type="button" className="terminal-button futures-primary" onClick={() => {if(filter==="archived"){setFilter("active");setAdding(true);}else setAdding(x=>!x);}}><Plus size={15}/>{adding && filter!=="archived" ? "Close" : "New Bot"}</button>}
+                {route==="/"&&<Link className="terminal-button futures-primary" href="/Automation-page?create=1">New Bot</Link>}
                 {(manage||route==="/"||route==="/risk")&&emergency}
             </div>
         </Header>
