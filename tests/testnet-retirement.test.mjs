@@ -50,6 +50,9 @@ test("generated lifecycle reads and rejected mutations preserve filters, CSRF, k
         await assert.rejects(api["testnet"+method](body,key),/reduce-only/);
         assert.deepEqual(seen.at(-1),["/api/v1/testnet/bots/"+path,key,body]);
     }
+    const discoveryKey=randomUUID();
+    await assert.rejects(api.testnetDiscover(base,discoveryKey),/reduce-only/);
+    assert.deepEqual(seen.at(-1),["/api/v1/testnet/bots/reconciliation/discover",discoveryKey,base]);
     assert.match(lifecycleError(403),/permissions/);
     assert.doesNotMatch(lifecycleError(409,"sensitive raw text"),/sensitive/);
     assert.equal(validate.TestnetLifecycle({mode:"TESTNET",items:[{...row,actions:["start"]}]}),false);
@@ -105,4 +108,37 @@ test("NVDAXUSD emergency retirement advances from preview to authorized archive 
         assert.deepEqual(permitted(denied,true),[]);
         assert.ok(retirementBlock(denied,true,"archive"));
     }
+});
+
+test("automatic closure discovery never promotes suggestions, stale tokens or another bot",async()=>{
+ const {discoveredPreview}=await import("../client/src/session/retirement-state.ts");
+ const current={...row,confirmedLots:"-20"};
+ const result={id,confirmedLots:"-20",disposition:"manual_close",candidates:["123"],truncated:false,
+    expiresAt:Date.now()+60000,token:"a".repeat(64)};
+ assert.ok(validate.TestnetDiscovery(result));
+ assert.equal(discoveredPreview(result,current).token,result.token);
+ for(const change of [{id:randomUUID()},{confirmedLots:"-10"},{truncated:true},{token:undefined},
+      {candidates:[]},{candidates:["123","234"]},{expiresAt:Date.now()-100},{disposition:"quarantine"}])
+    assert.equal(discoveredPreview({...result,...change},current),undefined);
+});
+
+test("testnetDiscover accepts signed manual closure and unsigned suggestions only for the requested bot",async()=>{
+    const suggestions={id,candidates:["123"],truncated:false};
+    const signed={...suggestions,confirmedLots:"-20",disposition:"manual_close",expiresAt:Date.now()+60000,token:"a".repeat(64)};
+    let response=signed;
+    const client=createFuturesClient(async()=>Response.json(response));
+    const api=futuresApi({client,headers:()=>({"X-CSRF-Token":randomUUID()}),
+        options:{baseUrl:"https://workspace.invalid/api/v1",signal:new AbortController().signal},
+        checked:async(send,valid)=>{
+            const result=await send();
+            assert.ok(result.response.ok&&valid(result.data));
+            return result.data;
+        }});
+    assert.deepEqual(await api.testnetDiscover(base,randomUUID()),signed);
+    response=suggestions;
+    assert.deepEqual(await api.testnetDiscover(base,randomUUID()),suggestions);
+    response={...signed,id:randomUUID()};
+    await assert.rejects(api.testnetDiscover(base,randomUUID()),/Response differs/);
+    response={id,disposition:"delete"};
+    await assert.rejects(api.testnetArchive({...base,confirmation:"archive"},randomUUID()),/Response differs/);
 });

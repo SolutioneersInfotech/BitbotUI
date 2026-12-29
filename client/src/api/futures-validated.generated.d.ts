@@ -31,3 +31,4 @@ export function TestnetArchiveRequest(value: unknown): value is components["sche
 export function TestnetDeleteRequest(value: unknown): value is components["schemas"]["TestnetDeleteRequest"];
 export function TestnetPreviewRequest(value: unknown): value is components["schemas"]["TestnetPreviewRequest"];
 export function TestnetConfirmRequest(value: unknown): value is components["schemas"]["TestnetConfirmRequest"];
+export function TestnetDiscovery(value: unknown): value is components["schemas"]["TestnetDiscovery"];

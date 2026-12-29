@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "f9e2ae00c3c523dd852ba4600990649e391ed936c40f9386d1cbec574b069317" as const;
+export const futuresContractDigest = "e2bcae4b5b63999a6a0c3ab8cd09746cc254577a6752abca6ffcb65d422e6502" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -529,6 +529,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["confirmTestnetReconciliation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/bots/reconciliation/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["discoverTestnetClosures"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1623,6 +1639,23 @@ export interface components {
             id: string;
             /** @enum {string} */
             disposition: "archive" | "delete" | "manual_close" | "quarantine";
+        };
+        TestnetDiscoveryRequest: {
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            generation: string;
+        };
+        TestnetDiscovery: {
+            /** Format: uuid */
+            id: string;
+            candidates: string[];
+            truncated: boolean;
+            /** @constant */
+            disposition?: "manual_close";
+            token?: string;
+            expiresAt?: number;
+            confirmedLots?: string;
         };
     };
     responses: never;
@@ -2837,6 +2870,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestnetRetirementReceipt"];
+                };
+            };
+            /** @description Sanitized rejection */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discoverTestnetClosures: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestnetDiscoveryRequest"];
+            };
+        };
+        responses: {
+            /** @description Scoped TESTNET lifecycle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetDiscovery"];
                 };
             };
             /** @description Sanitized rejection */

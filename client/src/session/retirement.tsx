@@ -1,7 +1,7 @@
-import {useEffect,useState} from "react";
+import {useEffect,useState,useRef} from "react";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {Button,useFuturesAction} from "./futures/shared";
-import {LifecycleError,fresh,retirementBlock,reasonText,permitted,label,type Filter,type Life,type Operation,type Preview} from "./retirement-state";
+import {discoveredPreview,LifecycleError,fresh,retirementBlock,reasonText,permitted,label,type Filter,type Life,type Operation,type Preview} from "./retirement-state";
 
 export function LifecycleFilters({value,change}:{value:Filter;change:(f:Filter)=>void}){
     return <div className="bot-switch" role="group" aria-label="TESTNET bot visibility">
@@ -52,6 +52,23 @@ export function RetirementDialog({row,op,close,current,onArchive}:{onArchive:()=
     const expired=!!preview&&now>=preview.expiresAt;
     const reconcile=op==="preview";
     const allowed=permitted(row,current).includes(op);
+    const searched=useRef(false);
+    const [candidates,setCandidates]=useState<string[]>();
+    useEffect(()=>{
+        if(!reconcile||!allowed||!row.generation||searched.current||order||quarantine)return;
+        const input={id:row.id,generation:row.generation,revision:row.revision};
+        const timer=setTimeout(()=>{
+            searched.current=true;
+            action.run("discover",async(api,signal,key)=>{
+                const result=await api.testnetDiscover(input,key(JSON.stringify(["discover",input])));
+                signal.throwIfAborted();
+                const signed=discoveredPreview(result,row);
+                setCandidates(result.candidates);
+                if(signed){setOrder(result.candidates[0]);setPreview(signed);}
+            });
+        },100);
+        return ()=>clearTimeout(timer);
+    },[reconcile,allowed,row.id,row.generation,row.revision,order,quarantine]);
     const blocked=(!!preview&&preview.confirmedLots!==row.confirmedLots)||!!action.busy||!allowed||expired||(reconcile&&!quarantine&&!/^[1-9]\d{0,14}$/.test(order))||
         (reconcile&&!!preview&&!approved);
     function submit(){
@@ -93,6 +110,9 @@ export function RetirementDialog({row,op,close,current,onArchive}:{onArchive:()=
                     <p>Evidence · {!preview?"Awaiting review":preview.disposition==="manual_close"?"Closing order and fills verified":"Closure unattributed"}</p>
                 </div>
                 {!preview?<fieldset disabled={!!action.busy} className="space-y-3">
+                    {action.busy==="discover"&&<p>Checking authenticated closing orders and fills…</p>}
+                    {candidates&&<p>{candidates.length?"Possible matches only. Review the order ID and request verification. Up to ten shown.":"No exact match in available history. Check the external order ID."}</p>}
+                    {candidates?.map(id=><Button key={id} disabled={quarantine} onClick={()=>setOrder(id)}>Review {id}</Button>)}
                     <label className="block">External reduce-only closing order ID
                         <input className="mt-1 block w-full rounded border bg-transparent p-2" inputMode="numeric" maxLength={15}
                             disabled={quarantine} value={order} onChange={e=>setOrder(e.target.value)}/></label>
@@ -103,7 +123,7 @@ export function RetirementDialog({row,op,close,current,onArchive}:{onArchive:()=
                     <p>{expired?"Preview expired. Close and preview again.":"Preview expires in "+Math.ceil((preview.expiresAt-now)/1000)+"s"}</p>
                 </>}
              </>}
-            {!allowed&&!action.busy&&<p role="status">Eligibility changed or expired. Close, refresh and review again.</p>}
+            {!allowed&&!action.busy&&<p role="status">Waiting for current account verification and retirement eligibility.</p>}
             {action.problem&&<p role="alert">{action.problem}</p>}
             <div className="flex flex-wrap justify-end gap-2">
                 <Button disabled={!!action.busy} onClick={close}>Cancel</Button>

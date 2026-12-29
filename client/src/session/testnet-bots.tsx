@@ -1,3 +1,4 @@
+import {TestnetSync} from "./testnet-sync";
 import {Wizard,Problem,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
 import {Insights} from "./insights";
 import {Drawer} from "./activity";
@@ -6,7 +7,7 @@ import {ArchiveCard,LifecycleFilters,RetirementActions,RetirementDialog} from ".
 import {fresh,canActivate,badge,reasonText,LifecycleError,type Filter,type Operation} from "./retirement-state";
 import MarketView from "./market-view";
 import {useQuery} from "@tanstack/react-query";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useState} from "react";
 import {Link,useSearchParams} from "wouter";
 import {OctagonAlert,Plus,RefreshCw} from "lucide-react";
 import {DataState} from "@/components/terminal/states";
@@ -161,14 +162,14 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
     </form>;
 }
 
-function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, title, manage, refreshBusy,formChange}: {
+function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, title, manage, refreshBusy}: {
     route:Destination;
     board: Board;
     brokerStatus?: BrokerStatus;
     brokerCurrent: boolean;
     refresh: () => void;
     refreshBusy?: boolean;
-    formChange:(open:boolean)=>void;
+
 
     title: string;
     manage: boolean;
@@ -179,7 +180,7 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
     const [adding,setAdding]=useState(manage&&(!board.items.length||params.has("strategy")||params.has("create")));
     const execution = useQuery({queryKey:workspace.viewKey("testnet-execution"),queryFn:()=>workspace.executionStatus(),refetchInterval:15000,retry:false});
     const armed = execution.isSuccess ? execution.data.armed : undefined;
-    useEffect(()=>formChange(adding),[adding,formChange]);
+
     const [opener,setOpener]=useState<HTMLButtonElement>();
     const [open, setOpen] = useState(params.get("bot")??"");
     const busy = Boolean(action.busy);
@@ -215,12 +216,6 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
         return ()=>clearTimeout(timer);
     },[clock,rows]);
     const current=connected&&brokerCurrent&&verifiedSnapshot(brokerStatus)&&!busy&&!lifecycle.isFetching&&brokerStatus?.lastError===null;
-    useEffect(()=>{
-        if(!board.items.some(b=>b.state==="running"||b.state==="emergency_stopped"&&!isTestnetStopReconciled(b)))return;
-        const t=setInterval(()=>{if(!document.hidden)void lifecycle.refetch();},4000);
-        return ()=>clearInterval(t);
-    },[board.items,lifecycle.refetch]);
-
     const eligibleInstruments=board.instruments.filter(i=>brokerStatus?.instruments.some(x=>x.id===i.id&&x.symbol===i.symbol)&&!rows.some(r=>(r.quarantined||r.lifecycle==="quarantined")&&(r.symbol===i.symbol||r.instrumentId===i.id)));
     const entries=active.map(b=>{
         const life=rows.find(r=>r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId);
@@ -264,7 +259,7 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
             const report=active.find(b=>b.id===selected.id&&b.revision===selected.revision);
             if(report)workspace.queries.setQueryData(historyKey(report.id,report.revision,selected.generation),report);
         }} op={dialog.op} close={()=>setDialog(undefined)}/>}
-        {connected&&!brokerCurrent&&!adding&&<p role="status">Refresh TESTNET to verify snapshot freshness and available actions.</p>}
+        {connected&&!brokerCurrent&&!adding&&<p role="status">Waiting for current TESTNET verification. Refresh manually if synchronization stalls.</p>}
         {filter!=="archived" && manage && connected && adding && !brokerCurrent && <p role="status">{refreshBusy?"Refreshing Delta snapshot…":"Snapshot stale or unavailable. Refresh before creating a bot."}</p>}
 
         {filter!=="archived" && manage && connected && adding && <CreateTestnetBot board={{...board,instruments:eligibleInstruments}} busy={busy} eligible={complete&&brokerCurrent && brokerStatus?.state === "connected" && !brokerStatus.lastError && board.instruments.every(i => brokerStatus.instruments.some(j => j.id === i.id))} submit={submit}/>}
@@ -330,9 +325,6 @@ export default function TestnetBots({route="/Automation-page",title = "Delta TES
     const brokerCurrent = isCurrentTestnetBrokerQuery(brokerQuery)&&verifiedSnapshot(brokerQuery.data);
     const {workspace} = useSessionFoundation();
     const refreshAction = useFuturesAction();
-
-    const [creating,setCreating]=useState(false);
-    const attempts=useRef(0);
     const manualBusy = Boolean(refreshAction.busy);
     const refreshBroker = () => {
         if (manualBusy || brokerQuery.isFetching) return;
@@ -343,30 +335,7 @@ export default function TestnetBots({route="/Automation-page",title = "Delta TES
             await Promise.all(["testnet-bots","testnet-broker","testnet-lifecycle"].map(name=>workspace.queries.invalidateQueries({queryKey:workspace.viewKey("futures:PAPER:"+name)})));
         });
     };
-    useEffect(() => {
-        if (!manage || !creating || !brokerQuery.isFetchedAfterMount || !brokerQuery.isSuccess || brokerQuery.isFetching || manualBusy || refreshAction.problem) return;
-        const delay = refreshDelay(brokerQuery.data, Date.now());
-        if (delay === null) return;
-        if (delay>0) attempts.current=0;
-        if (attempts.current>=2) return;
-        const timer = setTimeout(()=>{attempts.current++;refreshBroker()}, Math.max(1500,delay));
-        return () => clearTimeout(timer);
-    }, [manage,creating,brokerQuery.dataUpdatedAt,brokerQuery.isFetchedAfterMount,brokerQuery.isFetching,brokerQuery.isSuccess,manualBusy,refreshAction.problem]);
-    const {refetch:refreshBoard}=query;
-    const {refetch:refreshSnapshot}=brokerQuery;
-    const running = query.data?.items.some((b) => b.state === "running" || (b.state === "emergency_stopped" && !isTestnetStopReconciled(b)));
-
-    useEffect(() => {
-        if (!running) return;
-        const timer = setInterval(() => {
-            if (!document.hidden) {
-                void refreshBoard({cancelRefetch:false});
-                void refreshSnapshot({cancelRefetch:false});
-            }
-        }, 4000);
-        return () => clearInterval(timer);
-    }, [running, refreshBoard, refreshSnapshot]);
-
-    if(query.isError)return <DataState state="error" retry={()=>void query.refetch()}>{query.error instanceof LifecycleError?query.error.message:"Unable to read TESTNET bots. Check your session and broker connection, then retry."}</DataState>;
-    return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}{brokerQuery.data?.lastError && <DataState state="error">{brokerQuery.data.lastError}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard route={route} key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent && !manualBusy && !refreshAction.problem} formChange={setCreating} refresh={()=>{attempts.current=0;refreshBroker()}} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
+    const sync=<TestnetSync status={brokerQuery.isSuccess?brokerQuery.data:undefined} current={brokerCurrent}/>;
+    if(query.isError)return <>{sync}<DataState state="error" retry={()=>void query.refetch()}>{query.error instanceof LifecycleError?query.error.message:"Unable to read TESTNET bots. Check your session and broker connection, then retry."}</DataState></>;
+    return <>{sync}{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}{brokerQuery.data?.lastError && <DataState state="error">{brokerQuery.data.lastError}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard route={route} key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent && !manualBusy} refresh={refreshBroker} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
 }
