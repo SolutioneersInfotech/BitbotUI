@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { components } from "../api/futures.generated";
 import { useSessionFoundation } from "./provider";
 import type { Choice } from "./workspace-selection";
-import { useEffect, useState } from "react";
+import { canDisplaySearch, GroundedAnswer } from "./grounded-answer";
+import { useEffect, useRef, useState } from "react";
 import { frames, type Frame } from "./studies";
 
 type Evidence = components["schemas"]["MarketIntelligence"];
@@ -16,9 +17,11 @@ export function intelligenceRequest(choice: Choice, symbol: string | undefined, 
   return { provider: choice.provider, environment: "india-testnet", symbol, frame } as const;
 }
 
-type Reason = NonNullable<Evidence["availability"]>["technical"];
+type Reason = NonNullable<Evidence["availability"]>["technical"] | NonNullable<Evidence["availability"]>["news"];
 function explanation(reason: Reason | undefined, panel: "Technical analysis" | "News" | "AI analysis") {
   switch (reason) {
+    case "grounding_display_required": return "Google Search display is not enabled for this workspace.";
+    case "grounding_evidence_missing": return "Google Search returned insufficient verifiable sources or publication dates.";
     case "permission_denied": return panel + " is outside the approved data rights.";
     case "missing_configuration": return panel + " is not configured for this source.";
     case "insufficient_candles": return "More consecutive closed candles are required for this timeframe.";
@@ -43,9 +46,95 @@ function failure(error: unknown) {
   }
 }
 
-export function IntelligencePanels({ data, message, frame }: { data?: Evidence; message?: string; frame: Frame }) {
+function RetryControl({ pending, onClick, newsLabel }: { pending: boolean; onClick: () => void; newsLabel?: string }) {
+  const label = newsLabel ?? "Retry intelligence";
+  return <Tooltip.Provider delayDuration={250}>
+  <Tooltip.Root>
+    <Tooltip.Trigger asChild>
+      <button className={newsLabel ? "ta-search-news" : undefined} type="button" aria-label={label} disabled={pending}
+        onClick={onClick}>
+        <RefreshCw size={16} aria-hidden="true" />{newsLabel}
+      </button>
+    </Tooltip.Trigger>
+    <Tooltip.Content className="ta-retry-tip" align="end" sideOffset={6}>
+      {label}
+    </Tooltip.Content>
+  </Tooltip.Root>
+</Tooltip.Provider>;
+}
+
+type NewsEvidence = Pick<Evidence, "availability" | "news" | "asOf" | "revision">;
+type Search = (signal: AbortSignal) => Promise<NewsEvidence>;
+
+function NewsPanel({ data, message, search }: { data?: Evidence; message?: string; search?: Search }) {
+  // This is transient display state. Never give the search answer to QueryClient.
+  const active = useRef<AbortController>();
+  const [result, show] = useState<NewsEvidence>();
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    const cancel = () => { active.current?.abort(); active.current = undefined; };
+    const clear = () => { cancel(); show(undefined); setError(undefined); setPending(false); };
+    window.addEventListener("pagehide", clear);
+    return () => { cancel(); window.removeEventListener("pagehide", clear); };
+  }, []);
+
+  async function requestNews() {
+    if (!search || active.current) return;
+    if (!canDisplaySearch()) {
+      setError("This browser cannot safely display Google Search Suggestions.");
+      return;
+    }
+    const task = new AbortController();
+    active.current = task;
+    setPending(true);
+    try {
+      const { news, availability, asOf, revision } = await search(task.signal);
+      if (task.signal.aborted) return;
+      if (revision !== data?.revision) {
+        show(undefined);
+        setError("Instrument revision changed. Wait for the latest market data and retry.");
+        return;
+      }
+      show({ news, availability, asOf, revision });
+      setError(undefined);
+    } catch (cause) {
+      if (!task.signal.aborted) { show(undefined); setError(failure(cause)); }
+    } finally {
+      if (active.current === task) { active.current = undefined; setPending(false); }
+    }
+  }
+  const newerFeed = data && result && data.asOf > result.asOf && data.news.state !== "unavailable";
+  const evidence = !result?.news.grounding && newerFeed ? data : result ?? data;
+  const news = evidence?.news;
+  return <section className="ws-panel" aria-busy={pending}>
+    <div className="ta-intelligence-heading">
+      <h2>Market news</h2>
+      {search && <RetryControl pending={pending} onClick={requestNews}
+        newsLabel={pending ? "Searching…" : error || result?.news.state === "unavailable" ? "Retry news" : "Search news"}/>}
+    </div>
+    {error && <p role="status">{error}</p>}
+    {news?.grounding ? <>
+      <small>Gemini · Google Search · Observed {news.observedAt === null ? "time unavailable" : utc(news.observedAt)}</small>
+      <GroundedAnswer answer={news.grounding}/>
+    </> : news && news.state !== "unavailable" ? <>
+        <small>{news.source} · {news.observedAt === null ? "Observation time unavailable" : "Observed " + utc(news.observedAt)}</small>
+        <strong>News sentiment · {news.overallSentiment ?? "Unclassified"}</strong>
+        {news.items.length > 0 && !news.overallSentiment && evidence?.availability?.ai &&
+          <small>{explanation(evidence.availability.ai, "AI analysis")}</small>}
+        {news.state === "empty" ? <p>No matching recent articles.</p> : news.items.map(item =>
+          <article key={item.url}>
+            <small>{item.source} · {utc(item.publishedAt)}</small>
+            <a className="ws-link" href={item.url} target="_blank" rel="noopener noreferrer">{item.title} ↗</a>
+            <small>{item.sentiment ?? "Unclassified"} · {item.impact ? item.impact + " estimated impact" : "Impact unavailable"} · {item.category ?? "Uncategorized"}</small>
+            {item.summary && <p>{item.summary}</p>}
+          </article>)}
+      </> : <p>{message ?? explanation(evidence?.availability?.news, "News") ?? "Verified news unavailable for this instrument."}</p>}
+  </section>;
+}
+
+export function IntelligencePanels({ data, message, frame, scope, search }: { data?: Evidence; message?: string; frame: Frame; scope?: string; search?: Search }) {
   const tech = data?.technicalState !== "unavailable" && data?.technical;
-  const news = data?.news;
   const deadline = tech ? tech.observedAt + frames[frame] * 1000 + 2000 : 0;
   const [, tick] = useState(0);
   useEffect(() => {
@@ -66,53 +155,31 @@ export function IntelligencePanels({ data, message, frame }: { data?: Evidence; 
         <small>{data?.algorithm} · Observed {utc(tech.observedAt)}</small>
       </> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
     </section>
-    <section className="ws-panel">
-      <h2>Market news</h2>
-      {news && news.state !== "unavailable" ? <>
-        <small>{news.source} · {news.observedAt === null ? "Observation time unavailable" : "Observed " + utc(news.observedAt)}</small>
-        <strong>News sentiment · {news.overallSentiment ?? "Unclassified"}</strong>
-        {news.items.length > 0 && !news.overallSentiment && data?.availability?.ai &&
-          <small>{explanation(data.availability.ai, "AI analysis")}</small>}
-        {news.state === "empty" ? <p>No matching recent articles.</p> : news.items.map(item =>
-          <article key={item.url}>
-            <small>{item.source} · {utc(item.publishedAt)}</small>
-            <a className="ws-link" href={item.url} target="_blank" rel="noopener noreferrer">{item.title} ↗</a>
-            <small>{item.sentiment ?? "Unclassified"} · {item.impact ? item.impact + " estimated impact" : "Impact unavailable"} · {item.category ?? "Uncategorized"}</small>
-            {item.summary && <p>{item.summary}</p>}
-          </article>)}
-      </> : <p>{message ?? explanation(data?.availability?.news, "News") ?? "Verified news unavailable for this instrument."}</p>}
-    </section>
+    <NewsPanel key={scope} data={data} message={message} search={search}/>
   </div>;
 }
 
 export function MarketIntelligence({ choice, symbol, frame }: { choice: Choice; symbol?: string; frame: Frame }) {
   const { workspace } = useSessionFoundation();
   const request = intelligenceRequest(choice, symbol, frame);
+  const queryKey = [...workspace.viewKey("market-intelligence"), choice.mode, choice.id, choice.accountId, request];
   const query = useQuery<Evidence>({
-    queryKey: [...workspace.viewKey("market-intelligence"), choice.mode, choice.id, choice.accountId, request],
+    queryKey,
     enabled: q => !!request && !accessDenied(q.state.error),
     queryFn: ({signal}) => workspace.getMarketIntelligence(request!, signal),
     staleTime: 30000, refetchInterval: q => accessDenied(q.state.error) ? false : 60000, retry: false, gcTime: 0,
   });
   if (!request) return <p className="ta-intelligence">Select a supported Delta India TESTNET instrument for intelligence.</p>;
+  const blocked = query.isError || query.data?.availability?.news === "permission_denied" ||
+    query.data?.availability?.ai === "permission_denied";
   return <section className="ta-intelligence">
     <div className="ta-intelligence-heading">
       <h2>{symbol} · Delta India TESTNET</h2>
-      {query.isError && <Tooltip.Provider delayDuration={250}>
-        <Tooltip.Root>
-          <Tooltip.Trigger asChild>
-            <button type="button" aria-label="Retry intelligence" disabled={query.isFetching}
-              onClick={() => void query.refetch()}>
-              <RefreshCw size={16} aria-hidden="true" />
-            </button>
-          </Tooltip.Trigger>
-          <Tooltip.Content className="ta-retry-tip" align="end" sideOffset={6}>
-            Retry intelligence
-          </Tooltip.Content>
-        </Tooltip.Root>
-      </Tooltip.Provider>}
+      {query.isError && <RetryControl pending={query.isFetching} onClick={() => void query.refetch()}/>}
     </div>
-    <IntelligencePanels frame={frame} data={query.isError ? undefined : query.data}
+    <IntelligencePanels scope={JSON.stringify([queryKey, query.data?.revision, blocked])}
+      search={!blocked && query.data ? signal => workspace.getMarketIntelligence(request, signal, "google-search-v1") : undefined}
+      frame={frame} data={query.isError ? undefined : query.data}
       message={query.isError ? failure(query.error) : query.isPending ? "Loading evidence…" : undefined}/>
   </section>;
 }

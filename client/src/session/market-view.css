@@ -369,3 +369,17 @@
   background: transparent;
   color: var(--astra-muted);
 }
+
+.ta-intelligence-heading .ta-search-news {
+  display: inline-flex;
+  width: auto;
+  gap: 6px;
+  padding-inline: 10px;
+  font-size: 13px;
+}
+.ta-grounded { min-width: 0; overflow-wrap: anywhere; }
+.ta-grounded p { white-space: pre-wrap; margin: 0; }
+.ta-grounded ol { padding-inline-start: 1.4rem; }
+.ta-grounded li + li { margin-top: 8px; }
+.ta-grounded small { display: block; }
+.ta-grounded iframe { display: block; width: 100%; height: 9rem; border: 0; }

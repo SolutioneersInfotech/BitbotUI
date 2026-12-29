@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "f781d8b4167be7b61098b4e75b92d0db35d23ec5b8ef1827ba068bb2a473be29" as const;
+export const futuresContractDigest = "bab9519d02fe91424a4bc4faf63ad6706df84505db80fe97a8f97e0fcb368d7d" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -574,7 +574,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Authorized display only. Times are epoch milliseconds except ISO publishedAt. News classifications are model estimates, null when unassessed. News and technical evidence cached up to 900 seconds, bounded by rights expiry and the technical candle cut. asOf is response time. observedAt preserves source timing. Search requires publisher corroboration. source identifies discovery and analyzedBy identifies assessment provider/model. score is an impact-first ranking heuristic, not a probability. */
+        /** @description Authorized display only. Times are epoch milliseconds except ISO publishedAt. News classifications are model estimates, null when unassessed. News and technical evidence cached up to 900 seconds, bounded by rights expiry and the technical candle cut. asOf is response time. observedAt preserves source timing. Search requires publisher corroboration. source identifies discovery and analyzedBy identifies assessment provider/model. score is an impact-first ranking heuristic, not a probability. Optional news.grounding is an uncached display-only answer. Display unchanged with every citation and the supplied Search Suggestions. Never use in article lists, summaries or analytics. */
         get: operations["getMarketIntelligence"];
         put?: never;
         post?: never;
@@ -2374,12 +2374,30 @@ export interface components {
                 }[];
                 overallSentiment: ("positive" | "negative" | "neutral") | null;
                 keyThemes: string[];
+                grounding?: {
+                    text: string;
+                    /** @description Untrusted Google Search Suggestions. Render unchanged in a security-isolated document only. */
+                    suggestionsHtml: string;
+                    citations: {
+                        title: string;
+                        url: string;
+                        publisher: string;
+                        /** Format: date-time */
+                        publishedAt: string;
+                    }[];
+                    /** @description UTF-8 byte ranges [start,end) in the original answer and zero-based indices into citations. */
+                    supports: {
+                        start: number;
+                        end: number;
+                        indices: number[];
+                    }[];
+                };
             };
             availability?: {
                 /** @enum {unknown} */
                 technical: null | "permission_denied" | "missing_configuration" | "unsupported_instrument" | "budget_exhausted" | "insufficient_candles" | "upstream_failure" | "no_evidence";
                 /** @enum {unknown} */
-                news: null | "permission_denied" | "missing_configuration" | "unsupported_instrument" | "budget_exhausted" | "insufficient_candles" | "upstream_failure" | "no_evidence";
+                news: null | "permission_denied" | "missing_configuration" | "unsupported_instrument" | "budget_exhausted" | "insufficient_candles" | "upstream_failure" | "no_evidence" | "grounding_display_required" | "grounding_evidence_missing";
                 /** @enum {unknown} */
                 ai: null | "permission_denied" | "missing_configuration" | "unsupported_instrument" | "budget_exhausted" | "insufficient_candles" | "upstream_failure" | "no_evidence";
             };
@@ -4239,9 +4257,12 @@ export interface operations {
                 symbol: string;
                 frame: "1m" | "5m" | "15m" | "30m" | "1h" | "1d";
                 /** @description Request independent technical, discovery and analysis reasons. */
-                availability?: "v1";
+                availability?: "v1" | "v2";
             };
-            header?: never;
+            header?: {
+                /** @description Only for a user-initiated search with availability=v2 and complete attribution support. Never poll or cache this response. */
+                "X-News-Display"?: "google-search-v1";
+            };
             path?: never;
             cookie?: never;
         };

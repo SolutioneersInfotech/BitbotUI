@@ -1,0 +1,112 @@
+"""Run from BitbotUI root. Real React Query and panel, deterministic scoped transport."""
+import json
+import subprocess
+from playwright.sync_api import sync_playwright, expect
+
+bundle = json.loads(subprocess.check_output(["node", "--input-type=module"], text=True, input=r"""
+import {build} from "esbuild";
+const result=await build({bundle:true,write:false,outfile:"news.js",jsx:"automatic",
+ define:{"process.env.NODE_ENV":'"production"'},
+ plugins:[{name:"fixture",setup(b){
+  b.onResolve({filter:/^\.\/provider$/},()=>({path:"provider",namespace:"fixture"}));
+  b.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:"export const useSessionFoundation=()=>({workspace:window.workspace})"}));
+ }}],
+ stdin:{resolveDir:process.cwd(),loader:"jsx",contents:`
+ import {createRoot} from "react-dom/client";
+ import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
+ import "./client/src/components/terminal/tokens.css";
+ import "./client/src/components/terminal/standard.css";
+ import "./client/src/session/workspaces.css";
+ import "./client/src/session/market-view.css";
+ import {MarketIntelligence} from "./client/src/session/market-intelligence";
+ const root=createRoot(document.querySelector("main"));
+ const client=new QueryClient();
+ window.requests=0;
+ window.refresh=()=>client.invalidateQueries();
+ window.cached=()=>JSON.stringify(client.getQueryCache().getAll().map(q=>q.state.data));
+ const answer="Ethereum · first line.\\nSecond line <b>plain</b>.";
+ window.workspace={
+  viewKey:k=>[k,window.scope],
+  async getMarketIntelligence(q,signal,display){
+   const explicit=!!display;
+   if(explicit)window.requests++;
+   const result={revision:"1",asOf:Date.now(),technicalState:"fresh",
+    technical:{classification:"Neutral",observedAt:Date.now(),neutral:5,bullish:0,bearish:0},
+    news:{state:"unavailable",items:[]},availability:{news:"no_evidence",ai:window.denied?"permission_denied":null}};
+   if(!explicit)return result;
+   if(window.hold)await new Promise(resolve=>window.release=resolve);
+   if(window.reason)return {...result,availability:{news:window.reason}};
+   const link='<a href="https://www.google.com/search?q=Ethereum" target="_blank">Search Ethereum</a>';
+   return {...result,revision:window.revision||"1",news:{state:"available",source:"gemini",items:[],observedAt:Date.now(),
+    grounding:{text:answer,suggestionsHtml:window.unsafe?link+'<a href="https://other.invalid/">Other</a>':
+     '<style>div{background:url(https://beacon.invalid/a)}</style><div>'+link+'</div>',
+     citations:["First","Second"].map(title=>({title,url:"https://publisher.invalid/"+title,publisher:"publisher.invalid",publishedAt:"2026-01-01T12:00:00Z"})),
+     supports:[{start:0,end:new TextEncoder().encode(answer).length,indices:[0,1]}]}}};
+  }
+ };
+ window.render=(symbol="ETHUSD",scope="t1",accountId="a")=>{
+  window.scope=scope;
+  root.render(<QueryClientProvider client={client}><MarketIntelligence choice={{mode:"testnet",provider:"delta-india",id:"delta",accountId}} symbol={symbol} frame="5m"/></QueryClientProvider>);
+ };
+ window.render();
+ `}});
+console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.split(".").pop(),f.text]))));
+"""))
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+    for width in (1440, 390):
+        page = browser.new_page(viewport={"width": width, "height": 920})
+        page.set_default_timeout(4000)
+        loads = []
+        def respond(route):
+            loads.append(route.request.url)
+            route.fulfill(content_type="text/html", body='<main class="terminal-shell atlas"></main>')
+        page.route("**/*", respond)
+        page.goto("https://terminal.invalid/markets")
+        page.add_style_tag(content=bundle["css"])
+        page.evaluate(bundle["js"])
+        button = page.get_by_role("button", name="Search news")
+        expect(button).to_be_visible()
+        assert page.evaluate("requests") == 0
+        button.focus()
+        page.keyboard.press("Enter")
+        frame = page.locator("iframe")
+        expect(frame).to_be_visible()
+        expect(page.locator(".ta-grounded a")).to_have_text(["First", "Second"])
+        assert page.locator(".ta-grounded p").text_content() == "Ethereum · first line.\nSecond line <b>plain</b>."
+        assert page.locator(".ta-grounded b").count() == 0
+        original = frame.element_handle()
+        child = original.content_frame()
+        expect(child.get_by_text("Search Ethereum")).to_be_visible()
+        assert child.evaluate("self.origin") == "null"
+        assert "allow-scripts" not in frame.get_attribute("sandbox")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        for _ in range(3):
+            page.evaluate("refresh()")
+        assert original.evaluate("el=>el.isConnected") and page.evaluate("requests") == 1
+        assert "grounding" not in page.evaluate("cached()")
+        assert not any("beacon" in url for url in loads)
+        page.evaluate("denied=true;refresh()")
+        expect(frame).to_have_count(0)
+        page.evaluate("denied=false;refresh()")
+        for args in ('"BTCUSD"', '"BTCUSD","t2"', '"BTCUSD","t2","b"'):
+            button.click()
+            expect(frame).to_be_visible()
+            page.evaluate("render("+args+")")
+            expect(frame).to_have_count(0)
+        page.evaluate("unsafe=true")
+        button.click()
+        expect(page.get_by_text("Complete search attribution",exact=False)).to_be_visible()
+        page.evaluate("unsafe=false;revision='2'")
+        button.click()
+        expect(page.get_by_text("Instrument revision changed",exact=False)).to_be_visible()
+        page.evaluate("revision='1';hold=true")
+        page.get_by_role("button", name="Retry news").click()
+        page.evaluate("render('ETHUSD','t3')")
+        expect(button).to_be_visible()
+        page.evaluate("release()")
+        expect(frame).to_have_count(0)
+        page.close()
+        print(width, "passed")
+    browser.close()
