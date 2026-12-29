@@ -142,3 +142,29 @@ test("testnetDiscover accepts signed manual closure and unsigned suggestions onl
     response={id,disposition:"delete"};
     await assert.rejects(api.testnetArchive({...base,confirmation:"archive"},randomUUID()),/Response differs/);
 });
+
+test("retirement during background reads preserves scoped grants and both evidence deadlines",async()=>{
+    const {displayableBrokerQuery,isCurrentTestnetBrokerQuery,verifiedSnapshot}=await import("../client/src/session/testnet-state.ts");
+    const verifiedAt=new Date().toISOString();
+    const broker={state:"connected",enrolled:true,lastError:null,lastVerifiedAt:verifiedAt};
+    const btc={...row,verifiedAt,lifecycle:"emergency_stopped"};
+    const nvda={...btc,symbol:"NVDAXUSD",reason:"inventory_mismatch",confirmedLots:"-20",actions:["preview"]};
+    const doge={...row,verifiedAt,symbol:"DOGEUSD",quarantined:true,lifecycle:"quarantined",
+        disposition:"owner_flat_attribution_unknown",reason:"administrative_grant_required",actions:[]};
+    for(const fetchStatus of ["idle","fetching","idle","fetching"]){
+        const query={fetchStatus,isSuccess:true,isFetchedAfterMount:true,isPlaceholderData:false,isStale:false};
+        const current=displayableBrokerQuery(query)&&verifiedSnapshot(broker);
+        assert.equal(isCurrentTestnetBrokerQuery(query),fetchStatus==="idle");
+        assert.equal(retirementBlock(btc,current,"archive"),"");
+        assert.equal(retirementBlock(nvda,current,"preview"),"");
+        assert.ok(retirementBlock(nvda,current,"archive"));
+        assert.match(retirementBlock(doge,current,"archive"),/administrator.*tenant.*member/);
+        assert.match(retirementBlock(doge,current,"preview"),/quarantine/);
+        assert.equal(retirementBlock({...doge,reason:"quarantined",actions:["archive"]},current,"archive"),"");
+        for(const item of [btc,nvda,doge]){
+            assert.ok(retirementBlock(item,current,"delete"));
+            assert.deepEqual(permitted({...item,verifiedAt:new Date(Date.now()-15001).toISOString()},current),[]);
+            assert.deepEqual(permitted(item,displayableBrokerQuery({...query,isStale:true})),[]);
+        }
+    }
+});

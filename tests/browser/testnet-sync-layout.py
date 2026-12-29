@@ -69,6 +69,9 @@ with sync_playwright() as p:
                     assert node.evaluate("el=>el.isConnected")
                     assert card.locator("details").evaluate("el=>el.open") == opened
                     assert card.get_by_role("button", name="Start", exact=True).is_disabled() == fetching
+                    if opened:
+                        assert card.get_by_role("button", name="Archive", exact=True).is_enabled()
+                        assert card.get_by_role("button", name="Delete", exact=True).is_disabled()
                     assert card.bounding_box() == bounds
         page.close()
     browser.close()
