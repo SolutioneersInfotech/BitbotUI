@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: SolutioneersInfotech/predator
-          ref: 0f1f94a2f4372958e90686203b90d7a5a15b3b26
+          ref: 85333cf949df969906ad3379ab4cb5ba07016354
           path: contract-source
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit
@@ -25,6 +25,11 @@ jobs:
       - run: VITE_B04_SESSION_API=1 VITE_B11_DEMO=1 npm run build -- --outDir "$RUNNER_TEMP/demo-dist"
       - run: npm run build:standard -- --outDir "$RUNNER_TEMP/standard-dist"
       - run: node --test tests/*.test.mjs
+      - name: Explicit sign-out browser regression
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ta-browser-venv"
+          "$RUNNER_TEMP/ta-browser-venv/bin/pip" install playwright==1.62.0
+          TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/explicit-logout.py
       - run: npm ci --ignore-scripts --no-audit
         working-directory: contract-source
       - run: |

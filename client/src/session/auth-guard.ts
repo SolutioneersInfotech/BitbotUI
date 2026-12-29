@@ -1,4 +1,7 @@
 export const LOGIN_PATH = "/api/v1/auth/login";
+export const INTERACTIVE_LOGIN_PATH = LOGIN_PATH + "?prompt=login";
+export const SIGNED_OUT_PATH = "/?signed_out=1";
+export const SIGNED_OUT_KEY = "ta.auth.signedOut";
 export const RETURN_TO_KEY = "ta.auth.returnTo";
 export const REDIRECT_GUARD_KEY = "ta.auth.redirectGuard";
 export const REDIRECT_LOOP_WINDOW_MS = 15_000;
@@ -98,4 +101,24 @@ export function clearAuthStorage(storage: StorageLike | undefined = defaultStora
     } catch {
         // Ignore storage errors.
     }
+}
+
+// Explicit app sign-out is not an authentication failure. Keep this non-secret
+// UX preference across tabs and reloads until the user chooses to sign in.
+function signOutStorage(): StorageLike | undefined {
+    try { return globalThis.localStorage; } catch { return undefined; }
+}
+
+export function isExplicitlySignedOut(search: string, storage = signOutStorage()): boolean {
+    if (new URLSearchParams(search).get("signed_out") === "1") return true;
+    try { return storage?.getItem(SIGNED_OUT_KEY) === "1"; } catch { return false; }
+}
+
+export function markExplicitSignOut(storage = signOutStorage()): void {
+    try { storage?.setItem(SIGNED_OUT_KEY, "1"); } catch { /* URL landing remains the fallback. */ }
+}
+
+export function allowExplicitSignIn(storage = signOutStorage(), redirectStorage = defaultStorage()): void {
+    try { storage?.removeItem(SIGNED_OUT_KEY); } catch { /* Ignore restricted storage. */ }
+    clearRedirectGuard(redirectStorage);
 }

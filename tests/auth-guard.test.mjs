@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+    allowExplicitSignIn,
     canAutoRedirect,
+    isExplicitlySignedOut,
+    markExplicitSignOut,
+    SIGNED_OUT_PATH,
     clearAuthStorage,
     clearRedirectGuard,
     consumeReturnTo,
@@ -73,4 +77,27 @@ test("readAuthError maps OIDC query errors to safe user messages", () => {
     assert.match(readAuthError("?error=access_denied") ?? "", /cancelled or denied/i);
     assert.match(readAuthError("?error=forbidden") ?? "", /not authorized/i);
     assert.match(readAuthError("?auth_error=invalid_login") ?? "", /could not be completed/i);
+});
+
+test("explicit logout survives reload and cross-tab storage until an explicit sign-in", () => {
+    const shared = memoryStorage();
+    assert.equal(isExplicitlySignedOut("", shared), false);
+    markExplicitSignOut(shared);
+    assert.equal(isExplicitlySignedOut("", shared), true);
+    assert.equal(isExplicitlySignedOut("?other=1", shared), true);
+    allowExplicitSignIn(shared);
+    assert.equal(isExplicitlySignedOut("", shared), false);
+    assert.equal(isExplicitlySignedOut(new URL(SIGNED_OUT_PATH, "https://example.invalid").search, shared), true);
+    assert.equal(isExplicitlySignedOut("?signed_out=0", shared), false);
+});
+
+test("explicit login retry clears guard but preserves a safe saved deep link", () => {
+    const shared = memoryStorage(), tab = memoryStorage();
+    markExplicitSignOut(shared);
+    saveReturnTo("/analysis?symbol=BTCUSD#chart", tab);
+    recordAutoRedirect(tab, 1000);
+    allowExplicitSignIn(shared, tab);
+    assert.equal(isExplicitlySignedOut("", shared), false);
+    assert.equal(canAutoRedirect(tab, 1001), true);
+    assert.equal(consumeReturnTo(tab), "/analysis?symbol=BTCUSD#chart");
 });

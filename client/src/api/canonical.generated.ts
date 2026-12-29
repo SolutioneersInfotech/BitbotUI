@@ -1,7 +1,7 @@
 // Generated from Predator. Edit the canonical specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
-export const contractVersion = "1.1.0" as const;
-export const contractDigest = "c155be6393561a41fd9b6d41bfd82eac1940ab52352983f6b9fbeae505bc7ddf" as const;
+export const contractVersion = "1.2.0" as const;
+export const contractDigest = "650a80abaf8e354af9842b05e78601fc17bbdc832b0fd335ffdadc2fde967aeb" as const;
 
 // Transport is supplied by the integration owner. Importing this module performs no I/O.
 export function createCanonicalClient(transport: NonNullable<ClientOptions["fetch"]>) {
@@ -2310,7 +2310,10 @@ export type $defs = Record<string, never>;
 export interface operations {
     beginLogin: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicit user-initiated sign-in requests fresh authentication at the identity provider. */
+                prompt?: "login";
+            };
             header?: never;
             path?: never;
             cookie?: never;

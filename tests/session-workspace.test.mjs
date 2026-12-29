@@ -85,3 +85,26 @@ test("two consumers share one connection; reset fences delayed ticket and last u
     await flush();release({ticket:"current"});await flush();
     assert.equal(sockets.length,1);first();assert.ok(!sockets[0].closed);second();assert.ok(sockets[0].closed);stream.dispose();
 });
+
+test("an ambiguously lost revoke response broadcasts only after anonymous session verification", async t=>{
+    const current=session(org);
+    let active=true, notifications=0;
+    const workspace=new Workspace("https://workspace.invalid",async request=>{
+        const path=new URL(request.url).pathname;
+        if(path==="/api/v1/session")return active?Response.json(current):new Response("{}",{status:401,headers:{"content-type":"application/json"}});
+        if(path==="/api/v1/session/revoke"){
+            active=false;throw Error("simulated committed revoke, lost response");
+        }
+        throw Error("unexpected route");
+    });
+    t.after(()=>workspace.dispose());
+    workspace.notifySessionChanges(()=>notifications++);
+    await workspace.refresh();
+    assert.equal(await workspace.confirmRevoked(),false);
+    assert.equal(notifications,0);
+    await assert.rejects(workspace.revoke());
+    assert.equal(notifications,0);
+    assert.equal(await workspace.confirmRevoked(),true);
+    assert.equal(workspace.snapshot().phase,"anonymous");
+    assert.equal(notifications,1);
+});
