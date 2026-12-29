@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as directory:
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.environ.get('TA_CHROMIUM_BIN','/usr/bin/chromium'),args=['--no-sandbox','--disable-background-networking','--ignore-certificate-errors-spki-list='+pin])
             context=browser.new_context()
-            state={'authenticated':True,'fail_revoke':True,'prompts':[]}
+            state={'authenticated':True,'fail_revoke':True,'lose_revoke':False,'cancel_login':False,'prompts':[]}
             session={'userId':str(uuid.uuid4()),'tenantId':str(uuid.uuid4()),'csrfToken':str(uuid.uuid4()),'sessionRevision':'1','expiresAt':(datetime.now(timezone.utc)+timedelta(minutes=10)).isoformat(timespec='milliseconds').replace('+00:00','Z'),'permissions':['catalog.read','account.read']}
             def route(r):
                 u=urlparse(r.request.url)
@@ -38,11 +38,16 @@ with tempfile.TemporaryDirectory() as directory:
                     assert r.request.method=='POST' and r.request.headers.get('x-csrf-token')==session['csrfToken']
                     if state['fail_revoke']:
                         r.fulfill(status=503,json={});return
-                    state['authenticated']=False;r.fulfill(status=204);return
+                    state['authenticated']=False
+                    if state['lose_revoke']:
+                        r.abort('failed');return
+                    r.fulfill(status=204);return
                 if u.path=='/api/v1/auth/login':
                     state['prompts'].append(parse_qs(u.query).get('prompt'))
                     # Simulate active central SSO: any accidental redirect
                     # would automatically recreate the local session.
+                    if state['cancel_login']:
+                        r.fulfill(status=303,headers={'location':origin+'/?error=access_denied'});return
                     state['authenticated']=True;r.fulfill(status=303,headers={'location':origin+'/'});return
                 if u.path.startswith('/api/'):
                     r.fulfill(status=200,json={'items':[]});return
@@ -58,6 +63,7 @@ with tempfile.TemporaryDirectory() as directory:
             expect(page.get_by_role('heading',name='Sign-out not confirmed')).to_be_visible()
             assert state['authenticated'] and not state['prompts']
             state['fail_revoke']=False
+            state['lose_revoke']=True
             page.get_by_role('button',name='Retry sign-out',exact=True).click()
             for tab in (page,other):
                 expect(tab.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
@@ -70,7 +76,18 @@ with tempfile.TemporaryDirectory() as directory:
             page.get_by_role('link',name='Sign in',exact=True).click()
             expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
             assert state['prompts']==[['login']]
+            # A fresh browser visits a saved deep link; its initial automatic
+            # authentication is cancelled, then succeeds on explicit retry.
+            retry_context=browser.new_context();retry_context.route('**/*',route)
+            state['authenticated']=False;state['cancel_login']=True
+            retry=retry_context.new_page();retry.goto(origin+'/analysis?symbol=ETHUSD#chart')
+            expect(retry.get_by_text('Sign-in was cancelled or denied',exact=False)).to_be_visible()
+            state['cancel_login']=False
+            retry.get_by_role('link',name='Sign in',exact=True).click()
+            expect(retry.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+            expect(retry).to_have_url(origin+'/analysis?symbol=ETHUSD#chart')
+            assert state['prompts']==[['login'],None,['login']]
             browser.close()
-        print('PASS: failed revoke retry, explicit logout, open/new tabs, reload/deep-link and intentional login')
+        print('PASS: failed revoke retry, lost committed revoke, open/new tabs, reload and deep-link retry')
     finally:
         server.shutdown();server.server_close();thread.join()

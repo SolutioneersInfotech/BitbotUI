@@ -118,7 +118,7 @@ export function markExplicitSignOut(storage = signOutStorage()): void {
     try { storage?.setItem(SIGNED_OUT_KEY, "1"); } catch { /* URL landing remains the fallback. */ }
 }
 
-export function allowExplicitSignIn(storage = signOutStorage()): void {
+export function allowExplicitSignIn(storage = signOutStorage(), redirectStorage = defaultStorage()): void {
     try { storage?.removeItem(SIGNED_OUT_KEY); } catch { /* Ignore restricted storage. */ }
-    clearAuthStorage();
+    clearRedirectGuard(redirectStorage);
 }

@@ -229,6 +229,14 @@ export class Workspace {
             this.install(session);this.broadcast?.();
         } catch{if(generation===this.generation)this.reset({phase:"unavailable"});throw Error("Tenant switch unavailable");}
     }
+    // A lost response is not proof of either success or failure. Re-read the
+    // authoritative session and notify idle tabs only when anonymous is confirmed.
+    async confirmRevoked(){
+        await this.refresh();
+        if(this.state.phase!=="anonymous")return false;
+        this.broadcast?.();
+        return true;
+    }
     async revoke(){
         const header=this.headers();
         this.dispose();

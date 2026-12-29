@@ -157,16 +157,14 @@ function StandardSessionGate(){
         setSigningOut(true);
         setSignOutFailed(false);
         try{
-            if(!workspace.snapshot().session) await workspace.refresh();
-            if(workspace.snapshot().phase!=="anonymous"){
-                if(workspace.snapshot().phase!=="ready")throw Error("Session revocation unavailable");
-                try{await workspace.revoke();}
-                catch{
-                    // A lost response may still have revoked the session.
-                    // Verify, rather than falsely declaring success.
-                    await workspace.refresh();
-                    if(workspace.snapshot().phase!=="anonymous")throw Error("Session still active or unavailable");
-                }
+            if(!workspace.snapshot().session && await workspace.confirmRevoked()){
+                window.location.replace(SIGNED_OUT_PATH);
+                return;
+            }
+            if(workspace.snapshot().phase!=="ready")throw Error("Session revocation unavailable");
+            try{await workspace.revoke();}
+            catch{
+                if(!await workspace.confirmRevoked())throw Error("Session still active or unavailable");
             }
             window.location.replace(SIGNED_OUT_PATH);
         }catch{

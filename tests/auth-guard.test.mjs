@@ -90,3 +90,14 @@ test("explicit logout survives reload and cross-tab storage until an explicit si
     assert.equal(isExplicitlySignedOut(new URL(SIGNED_OUT_PATH, "https://example.invalid").search, shared), true);
     assert.equal(isExplicitlySignedOut("?signed_out=0", shared), false);
 });
+
+test("explicit login retry clears guard but preserves a safe saved deep link", () => {
+    const shared = memoryStorage(), tab = memoryStorage();
+    markExplicitSignOut(shared);
+    saveReturnTo("/analysis?symbol=BTCUSD#chart", tab);
+    recordAutoRedirect(tab, 1000);
+    allowExplicitSignIn(shared, tab);
+    assert.equal(isExplicitlySignedOut("", shared), false);
+    assert.equal(canAutoRedirect(tab, 1001), true);
+    assert.equal(consumeReturnTo(tab), "/analysis?symbol=BTCUSD#chart");
+});
