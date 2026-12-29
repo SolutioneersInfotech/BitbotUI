@@ -25,6 +25,7 @@ test('preserves mutation, query, credentials and redirects without following des
  });
  const response=await onRequest({env,request:new Request(root+'/api/v1/auth/callback?code=synthetic&state=opaque',{method:'POST',body:'payload',headers:{Cookie:'session=fixture','X-CSRF-Token':'fixture','Idempotency-Key':'fixture',Origin:root,'X-TradeAstra-Ingress':'spoof','X-Forwarded-Host':'evil'}})});
  assert.equal(response.status,302);assert.equal(response.headers.get('Location'),'https://auth.solutioneers.in/authorize');
+ uncached(response);
  assert.equal(response.headers.getSetCookie().length,2);assert.equal(response.headers.get('Cache-Control'),'no-store');
 });
 test('stream responses are passed through without buffering and errors are sanitized',async t=>{
@@ -54,4 +55,59 @@ test('upgrade preserves the socket while removing echoed ingress metadata',async
  assert.equal(response.webSocket,socket);
  assert.equal(response.headers.has('X-TradeAstra-Ingress'),false);
  assert.equal(response.headers.get('Cache-Control'),'no-store');
+});
+
+function uncached(response){
+ for(const name of ['Cache-Control','CDN-Cache-Control','Cloudflare-CDN-Cache-Control'])
+  assert.equal(response.headers.get(name),'no-store');
+ for(const name of ['ETag','Last-Modified','Expires','Age'])assert.equal(response.headers.has(name),false);
+}
+
+test('conditional session reads cannot reuse a previous login with the same revision',async t=>{
+ let active='first';
+ const replies=new Headers({ETag:'"1"','Last-Modified':'Mon, 01 Jan 2024 00:00:00 GMT',
+  'Cache-Control':'public','CDN-Cache-Control':'max-age=60','Cloudflare-CDN-Cache-Control':'public',Age:'42',Expires:'Thu, 01 Jan 2037 00:00:00 GMT'});
+ const request=(cookie='')=>onRequest({env,request:new Request(root+'/api/v1/session',{headers:{
+  Cookie:cookie,'If-None-Match':'"1"','If-Modified-Since':replies.get('Last-Modified')}})});
+ const transport=t.mock.method(globalThis,'fetch',async(_,options)=>{
+  const {headers}=options;
+  if(headers.has('If-None-Match')||headers.has('If-Modified-Since'))return new Response(null,{status:304});
+  const allowed=active&&headers.get('Cookie')===('__Host-ta_session='+active);
+  return Response.json(allowed?{sessionRevision:'1',user:active}:{code:'unauthorized'},{status:allowed?200:401,headers:replies});
+ });
+ for(const user of ['first','second']){
+  active=user;
+  const reply=await request('__Host-ta_session='+user);
+  assert.equal(reply.status,200);
+  assert.equal((await reply.json()).user,user);
+  uncached(reply);
+ }
+ for(const cookie of ['','__Host-ta_session=first']){
+  const denied=await request(cookie);
+  assert.equal(denied.status,401);
+  uncached(denied);
+ }
+ for(const {arguments:[,options]} of transport.mock.calls){
+  assert.equal(options.cache,'no-store');
+  assert.equal(options.cf.cacheTtlByStatus['100-599'],-1);
+  assert.equal(options.cf.cacheTtl,undefined);
+ }
+});
+
+test('logout preserves cookie deletion and mutation preconditions, unexpected 304 fails closed',async t=>{
+ const transport=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:204,headers:{
+  'Set-Cookie':'__Host-ta_session=; Max-Age=0; Secure; Path=/; HttpOnly'}}));
+ const response=await onRequest({env,request:new Request(root+'/api/v1/session/revoke',{method:'POST',
+  headers:{'X-CSRF-Token':'fixture','If-Match':'"2"','If-None-Match':'*'}})});
+ assert.equal(response.status,204);
+ assert.match(response.headers.get('Set-Cookie'),/Max-Age=0/);
+ uncached(response);
+ const headers=transport.mock.calls[0].arguments[1].headers;
+ assert.equal(headers.get('If-Match'),'"2"');
+ assert.equal(headers.get('If-None-Match'),'*');
+ assert.equal(headers.get('X-CSRF-Token'),'fixture');
+ transport.mock.mockImplementation(async()=>new Response(null,{status:304,headers:{ETag:'"1"'}}));
+ const failed=await onRequest({env,request:new Request(root+'/api/v1/session')});
+ assert.equal(failed.status,502);
+ uncached(failed);
 });
