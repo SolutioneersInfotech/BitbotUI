@@ -1,3 +1,4 @@
+import {useWorkspaceSelection} from "./use-workspace-selection";
 import {NotificationCentre} from "./notification-centre";
 import {workspaceAccess} from "./runtime-profile";
 import "./terminal-standard.css";
@@ -185,17 +186,17 @@ function StandardSessionGate(){
             {recovery&&<a className="astra-auth-recovery" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password?</a>}
         </AuthGateFrame>;
     }
-    return <ScopedWorkspace onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>;
+    return <ScopedWorkspace key={JSON.stringify(workspace.viewKey("standard-session"))} onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>;
 }
 
-type View="paper"|"testnet"|"research";
-export type ExecutionView=View;
+
 function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signingOut?:boolean}={}){
     const {workspace}=useSessionFoundation();
     const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
     const [error,setError]=useState("");
 
     const ready=state.phase==="ready"&&!!state.session;
+    const selection=useWorkspaceSelection(workspace,standardEnabled&&ready);
     const tenants=useQuery({queryKey:workspace.viewKey("directory"),queryFn:()=>workspace.tenants(),enabled:ready});
     const [mode,setMode]=useState<"PAPER"|"BACKTEST">(state.scope?.mode==="BACKTEST"?"BACKTEST":"PAPER");
     const accounts=useQuery({queryKey:workspace.viewKey("directory-wallets:"+mode),queryFn:()=>workspace.accounts(mode),enabled:ready});
@@ -205,11 +206,9 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
     const paperPage=mode==="PAPER"&&accounts.isSuccess&&!accounts.data.nextCursor?accounts.data.items:[];
     const discover=standardEnabled&&ready&&paperPage.length>1&&
         ["stream.read","audit.read","bot.manage","account.read"].every(p=>state.session?.permissions.includes(p));
-    const board=useQuery({queryKey:workspace.viewKey("futures:PAPER:bots"),enabled:discover,
-        queryFn:async({signal})=>(await workspace.futures(signal)).botBoard(),
-        select:value=>Array.from(new Set(value.brokers.flatMap(b=>b.accounts.map(a=>a.id))))});
+    const anchors=Array.from(new Set(selection.paperBoard?.brokers.flatMap(b=>b.accounts.map(a=>a.id))));
     const anchor=paperPage.length===1?paperPage[0].scope:
-        discover&&board.isSuccess&&board.data.length===1?paperPage.find(a=>a.scope.accountId===board.data[0])?.scope:undefined;
+        discover&&anchors.length===1?paperPage.find(a=>a.scope.accountId===anchors[0])?.scope:undefined;
     useEffect(()=>{
         if(standardEnabled&&ready&&anchor?.mode==="PAPER")
             return stream.activate({...anchor,mode:"PAPER"});
@@ -252,14 +251,14 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
                     : capabilities.isError ? <DataState state="error">Capabilities unavailable.</DataState>
                     : capabilities.data.items.length === 0 ? <DataState state="empty">{standardEnabled?"No scoped spot/data capability grants. Futures availability is discovered separately.":"No enabled capabilities."}</DataState>
                     : <p>{capabilities.data.items.length} available capabilities</p>)}
-                {standardEnabled&&<small>Directory only · Bot accounts are selected in Automation Studio</small>}
+                {standardEnabled&&<small>Directory only · Workspace selection is in Integrations</small>}
                 {(error||tenants.isError||accounts.isError) && <DataState state="error">{error||"Workspace data unavailable."}</DataState>}
             </section>}
         </div>;
     if(!standardEnabled||!ready)return <TerminalShell profile="session" actions={signOut}>{directory}</TerminalShell>;
     const tenant=state.session!.tenantId;
     const name=tenants.data?.items.find(t=>t.tenantId===tenant)?.displayName;
-    return <TerminalShell profile="standard" actions={signOut}
+    return <TerminalShell profile="standard" modeLabel={selection.pending?"Discovering…":selection.active.label} actions={signOut}
         account={{name:name&&name!==tenant?name:shortId(tenant),directory:<>{directory}
             <details><summary>Profile · {shortId(state.session!.userId)}</summary>
                 <p>User ID · {state.session!.userId}</p><p>Workspace ID · {tenant}</p>
@@ -267,7 +266,7 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
         notifications={workspaceAccess(state.session!.permissions).picks&&
             <NotificationCentre key={workspace.viewKey("notifications").join(":")} workspace={workspace}/>}
         ticker={state.session!.permissions.includes("account.read")?<Ticker key={workspace.viewKey("ticker").join(":")}/>:<span>Market access unavailable</span>}>
-        {standardEnabled&&<Suspense fallback={<Launch message="Opening your workspace…"/>}><StandardWorkspace key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
+        {standardEnabled&&<Suspense fallback={<Launch message="Opening your workspace…"/>}><StandardWorkspace selection={selection} key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
     </TerminalShell>;
 }
 

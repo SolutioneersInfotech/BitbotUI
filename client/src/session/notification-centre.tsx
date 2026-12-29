@@ -24,11 +24,11 @@ export function describeNotice(notice:Notice,bots:boolean){
     };
     if(event==="RISK_WARNING")return {
         category:"PAPER risk",title:"Review bot protection after a worker warning",
-        href:bots?"/risk?mode=paper":null,link:"Risk Guardian"
+        href:bots?"/risk":null,link:"Risk Guardian"
     };
     if(event==="BOT_LIFECYCLE")return {
         category:"PAPER automation",title:"Bot lifecycle changed",
-        href:bots?"/Automation-page?mode=paper":null,link:"Automation Studio"
+        href:bots?"/Automation-page":null,link:"Automation Studio"
     };
     return {category:"Workspace",title:"Operational update",href:null,link:""};
 }

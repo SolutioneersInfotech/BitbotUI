@@ -228,6 +228,9 @@ def workspaces(p,errors):
     expect(p.get_by_text('0 USD',exact=True)).to_be_visible()
     p.locator('input[type=date]').fill('1999-01-01')
     expect(p.get_by_text('No matching observations',exact=False)).to_be_visible()
+    goto('/integrations')
+    p.get_by_role('combobox',name='Workspace and broker').select_option('research')
+    p.get_by_role('combobox',name='Workspace and broker').select_option('india-testnet:delta-india')
     testnet['lastVerifiedAt']='2000-01-01T00:00:00.000Z'
     goto('/Automation-page')
     button('Details for BTCUSD').click()
@@ -250,7 +253,8 @@ def workspaces(p,errors):
         expect(p.get_by_text('Access restricted')).to_be_visible()
         assert not any(key.startswith(('/expert-picks','/futures/','/testnet/')) for key in calls)
     p.goto(origin+'/portfolio?mode=paper')
-    expect(p.get_by_text('No PAPER wallets configured.',exact=True)).to_be_visible()
+    expect(p.locator('.atlas-mode')).to_contain_text('PAPER')
+    expect(p.get_by_text('No authorized virtual broker account.',exact=False)).to_be_visible()
     assert not errors and not writes,(errors,writes)
     print('PASS route separation, restricted, stale, empty, quarantine, reconciliation, strategy prefill, ledger and mode isolation')
 
@@ -421,7 +425,7 @@ with sync_playwright() as pw:
         wallet=p.get_by_role('combobox',name='Authorized account')
         directory.select_option('BACKTEST')
         expect(wallet.locator('option')).to_have_count(2)
-        expect(button('TESTNET (Delta India)')).to_have_attribute('aria-pressed','true')
+        expect(p.locator('.atlas-mode')).to_contain_text('TESTNET')
         p.screenshot(path=output/'directory.png')
         wallet.select_option(account)
         p.get_by_text('Loading capabilities…').wait_for(state='detached')
@@ -429,7 +433,7 @@ with sync_playwright() as pw:
         settings()
         expect(directory).to_have_value('BACKTEST')
         expect(wallet).to_have_value(account)
-        expect(button('TESTNET (Delta India)')).to_have_attribute('aria-pressed','true')
+        expect(p.locator('.atlas-mode')).to_contain_text('TESTNET')
         button('Workspace settings').click()
         track=p.locator('.atlas-track')
         button('Pause ticker').click()
@@ -451,7 +455,7 @@ with sync_playwright() as pw:
         p.keyboard.press('Enter')
         def public_chart(index):
             symbol=symbols[index]
-            expect(p).to_have_url(origin+'/analysis?symbol='+symbol+'&mode=testnet')
+            expect(p).to_have_url(origin+'/analysis?symbol='+symbol)
             expect(chart).to_have_value(symbol)
             expect(p.locator('.b16-market h2')).to_contain_text(symbol)
             expect(p.locator('.b16-market small')).to_contain_text('C '+prices[index])

@@ -244,7 +244,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             <div className="bots-toolbar flex flex-wrap gap-2">
                 <button type="button" className="terminal-button" aria-label="Refresh TESTNET bots" onClick={refresh} disabled={refreshBusy}><RefreshCw size={15}/>Refresh broker</button>
                 {manage && connected && <button type="button" className="terminal-button futures-primary" onClick={() => {if(filter==="archived"){setFilter("active");setAdding(true);}else setAdding(x=>!x);}}><Plus size={15}/>{adding && filter!=="archived" ? "Close" : "New TESTNET bot"}</button>}
-                {route==="/"&&<Link className="terminal-button futures-primary" href="/Automation-page?mode=testnet&create=1">New TESTNET bot</Link>}
+                {route==="/"&&<Link className="terminal-button futures-primary" href="/Automation-page?create=1">New TESTNET bot</Link>}
                 {(manage||route==="/"||route==="/risk")&&emergency}
             </div>
         </Header>
@@ -252,7 +252,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
         <div className="desk-strip broker-sync-strip" role="status"><strong>TESTNET · {lifecycle.isPending?"Checking permissions…":streaming?"Streaming":"REST fallback"}</strong>
             <BrokerVerification status={brokerStatus} connected={connected} current={displayCurrent} refreshing={refreshing} failed={failed}/>
             <span>{armed===undefined?"API status unavailable":armed?"API armed":"API disarmed"}</span>
-            <Link href="/integrations?mode=testnet">Broker settings</Link>
+            <Link href="/integrations">Broker settings</Link>
         </div>
         {lifecycle.isError&&<p role="alert">{lifecycle.error instanceof LifecycleError?lifecycle.error.message:"Check the deployed TESTNET lifecycle API and retry."} <Button onClick={()=>void lifecycle.refetch()}>Retry</Button></p>}
         {action.problem&&<DataState state="error">{action.problem}</DataState>}

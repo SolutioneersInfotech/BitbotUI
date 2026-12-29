@@ -19,7 +19,6 @@ function Outcome({value}:{value:unknown}){
     return <li>{text(row.kind)} · {text(row.quality)} · {text(row.basis)}{typeof row.observedAt==="string"?" · "+when(row.observedAt):""}</li>;
 }
 function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean;onAlert:()=>void;onPreview:()=>void}){
-    const mode=new URLSearchParams(useSearch()).get("mode");
     const [copied,setCopied]=useState(false),[showCopy,setShowCopy]=useState(false);
     const parameters=JSON.stringify(publicPickParameters(pick),null,2);
     async function copy(){
@@ -43,7 +42,7 @@ function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean
         <p className="pick-reason">{pick.reason}</p>
         <p className="pick-caption">Valid until {when(pick.expiresAt)} · Published cut {when(pick.effectiveAt)}</p>
         <div className="pick-actions">
-            <Link className="terminal-button" href={"/analysis?pickId="+encodeURIComponent(pick.pickId)+"&revision="+encodeURIComponent(pick.revision)+(mode==="testnet"||mode==="research"?"&mode="+mode:"")}>View chart</Link>
+            <Link className="terminal-button" href={"/analysis?pickId="+encodeURIComponent(pick.pickId)+"&revision="+encodeURIComponent(pick.revision)}>View chart</Link>
             <button className="terminal-button" type="button" onClick={()=>void copy()}>{copied?"Parameters copied":"Copy Parameters"}</button>
             <button className="terminal-button" type="button" disabled={busy} onClick={onAlert}>Set Alert</button>
             <button className="terminal-button" type="button" disabled={busy} onClick={onPreview}>PAPER preview</button>

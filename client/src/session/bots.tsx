@@ -1,3 +1,4 @@
+import {selectedBoard,type Choice} from "./workspace-selection";
 import {Activity as Ledger,paperEvents,Drawer} from "./activity";
 import {Strategies} from "./insights";
 import type {Destination} from "./standard-routes";
@@ -82,11 +83,11 @@ function Details({bot:b,source}:{bot:Bot;source?:string}){
     </div>;
 }
 
-function Configure({board:all,busy,submit}:{board:Board;busy:boolean;submit:(c:Command)=>void}){
+function Configure({board:all,busy,submit,fixed}:{fixed?:boolean;board:Board;busy:boolean;submit:(c:Command)=>void}){
     const [params]=useSearchParams();
     const [step,move]=useState(0);
-    const [provider,setProvider]=useState("");
-    const [accountId,setAccountId]=useState("");
+    const [provider,setProvider]=useState(fixed?all.brokers[0].provider:"");
+    const [accountId,setAccountId]=useState(fixed?all.brokers[0].accounts[0].id:"");
     const broker=all.brokers.find(b=>b.provider===provider);
     const account=broker?.accounts.find(a=>a.id===accountId);
     const board={...all,instruments:brokerInstruments(all,provider,accountId)};
@@ -100,12 +101,12 @@ function Configure({board:all,busy,submit}:{board:Board;busy:boolean;submit:(c:C
         e.preventDefault();if(step===5&&valid&&!busy)submit({action:"create",...selection,brokerSelection:{provider,environment:"PAPER",accountId}});
     }}>
         <Wizard step={step} move={move} allowed={[!!account,!!spec,!!spec&&spec.eligibleStrategies.includes(selection.variant)&&spec.frames.includes(selection.frame)&&spec.scenarios.includes(selection.scenario),valid,valid]}>
-        <Step n={1} title="Broker · PAPER"><label>Synthetic broker<select value={broker?.provider??""} onChange={e=>{setProvider(e.target.value);setAccountId("");reset();}}>
+        <Step n={1} title="Broker · PAPER">{fixed?<p>{broker?.label} · {account?.label} · <Link href="/integrations">Change in Integrations</Link></p>:<><label>Synthetic broker<select value={broker?.provider??""} onChange={e=>{setProvider(e.target.value);setAccountId("");reset();}}>
             <option value="">Select synthetic broker</option>{all.brokers.map(b=><option key={b.provider} value={b.provider}>{b.label} · synthetic PAPER</option>)}
         </select></label>
         <label>Virtual PAPER account<select value={account?.id??""} onChange={e=>{setAccountId(e.target.value);reset();}}>
             <option value="">Select authorized virtual account</option>{broker?.accounts.map(a=><option key={a.id} value={a.id}>{a.label} · {a.id}</option>)}
-        </select></label>
+        </select></label></>}
         </Step><Step n={2} title="Market & instrument"><label>Market<select value={market} onChange={e=>{setMarket(e.target.value);setSelection(instrumentSelection(board,""));}}>
             <option value="">All markets</option>{Array.from(new Set(board.instruments.map(i=>i.market))).map(m=><option key={m}>{m}</option>)}
         </select></label>
@@ -141,7 +142,7 @@ function Configure({board:all,busy,submit}:{board:Board;busy:boolean;submit:(c:C
     </form>;
 }
 
-function Dashboard({board,refresh,stale,eligibilityStale,title="Paper bots",manage=true}:{board:Board;refresh:()=>void;stale:boolean;eligibilityStale:boolean;title?:string;manage?:boolean}){
+function Dashboard({board,fixed,refresh,stale,eligibilityStale,title="Paper bots",manage=true}:{fixed?:boolean;board:Board;refresh:()=>void;stale:boolean;eligibilityStale:boolean;title?:string;manage?:boolean}){
     const action=useFuturesAction();
     const [params]=useSearchParams();
     const [adding,setAdding]=useState(!board.items.length||params.has("strategy"));
@@ -174,7 +175,7 @@ function Dashboard({board,refresh,stale,eligibilityStale,title="Paper bots",mana
         <Counters rows={rows} issues={desk.issues}/>
         {eligibilityStale&&<p role="status">Refresh broker eligibility before sending commands.</p>}
         {action.problem&&<DataState state="error">{action.problem}</DataState>}
-        {manage&&adding&&<Configure board={board} submit={submit} busy={busy}/>}
+        {manage&&adding&&<Configure fixed={fixed} board={board} submit={submit} busy={busy}/>}
         {board.items.length>0&&desk.filter}
         {!manage&&!desk.compact&&visible.length>0&&<div className="b16-summary" aria-label="Wallet overview">
             {visible.map(b=><div key={b.id} className="terminal-panel">
@@ -231,7 +232,7 @@ function PaperWorkspace({board,route,title}:{board:Board;route:Destination;title
     </section>)}</div>;
     return <div className="ws-route futures-stack">
         <Header title={title} description="Synthetic PAPER · Isolated virtual wallets">
-            <Link className="terminal-button" href="/Automation-page?mode=paper">Automation Studio</Link>
+            <Link className="terminal-button" href="/Automation-page">Automation Studio</Link>
         </Header>
         {!items.length&&route!=="/markets"&&route!=="/strategies"&&<DataState state="empty">No PAPER wallets configured.</DataState>}
         {route==="/"&&<><Metrics items={[{label:"Wallets",value:String(items.length)},{label:"Running",value:String(items.filter(b=>b.state==="running").length)},{label:"Reconciliation required",value:String(items.filter(b=>b.contract.expiryState==="reconciliation_required").length)}]}/>
@@ -262,7 +263,7 @@ function PaperWorkspace({board,route,title}:{board:Board;route:Destination;title
     </div>;
 }
 
-export default function Bots({route="/Automation-page",title,manage=true}:{route?:Destination;title?:string;manage?:boolean}){
+export default function Bots({choice,route="/Automation-page",title,manage=true}:{choice?:Choice;route?:Destination;title?:string;manage?:boolean}){
     const query=useFuturesQuery("PAPER","bots",api=>api.botBoard());
     const {refetch}=query;
     const {workspace,stream:{delivery}}=useSessionFoundation();
@@ -295,7 +296,9 @@ export default function Bots({route="/Automation-page",title,manage=true}:{route
     return <div className="futures-terminal futures-stack bots">
         <small>PAPER · {replacement?"WebSocket":"REST"}</small>
         <FuturesData query={query}>{base=>{
-            const data:Board=replacement?{...base,items:replacement.items}:base;
-            return route!=="/Automation-page"?stale?<DataState state="stale" retry={()=>void refetch()}>Refresh stale PAPER data.</DataState>:<PaperWorkspace board={data} title={title??"Synthetic PAPER"} route={route}/>:<Dashboard title={title} manage={manage} board={data} stale={stale} eligibilityStale={eligibilityStale} refresh={()=>void refetch()}/>;}}</FuturesData>
+            const source:Board=replacement?{...base,items:replacement.items}:base;
+            const data=choice?selectedBoard(source,choice):source;
+            if(!data)return <DataState state="unavailable">No authorized virtual broker account. <Link href="/integrations">Review Integrations</Link></DataState>;
+            return route!=="/Automation-page"?stale?<DataState state="stale" retry={()=>void refetch()}>Refresh stale PAPER data.</DataState>:<PaperWorkspace board={data} title={title??"Synthetic PAPER"} route={route}/>:<Dashboard fixed={!!choice} title={title} manage={manage} board={data} stale={stale} eligibilityStale={eligibilityStale} refresh={()=>void refetch()}/>;}}</FuturesData>
     </div>;
 }
