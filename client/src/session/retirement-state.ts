@@ -7,10 +7,11 @@ export type Operation=Life["actions"][number];
 export type Preview=Schema["TestnetReconciliationPreview"];
 
 const reasons:Record<string,string>={
+    not_stopped:"Bot is not stopped",
     emergency_pending:"Wait for verified emergency reconciliation before retiring this bot.",
     inventory_mismatch:"Confirmed bot inventory differs from the flat exchange account. Review closure evidence.",
     incomplete_inventory:"Incomplete fill history. Resolve missing execution evidence before retiring.",
-    pending_execution:"Reconcile outstanding account orders and intents first.",
+    pending_execution:"An order outcome is unresolved on this account. Check bot activity and Delta order history. Refresh after verification.",
     account_busy:"Stop running bots and complete pending stops before retiring.",
     account_not_flat:"Resolve remaining positions on the entire TESTNET account, then refresh the broker.",
     outstanding_orders:"Resolve open orders across the TESTNET account, then refresh the broker.",
@@ -84,11 +85,17 @@ export function retirementBlock(row:Life|undefined,current:boolean,op:Operation)
     if(row.reason==="invalid_disposition")return reasonText(row.reason);
     if(op!=="archive"&&(row.quarantined||row.lifecycle==="quarantined"))return "Permanent quarantine preserves history and blocks reuse.";
     if(row.reason==="administrative_grant_required")return reasonText(row.reason);
-    if(!["stopped","emergency_stopped","reconciled","quarantined"].includes(row.lifecycle))return "Stop the bot and verify outstanding obligations first.";
+    if(row.lifecycle==="running"||row.lifecycle==="paused"){
+        if(op==="delete")return "Only unused bots can be deleted. Archive traded bots after verified closure.";
+        if(op==="preview")return "Reconcile is for verified external closures after stopping, once the account is flat.";
+        return "Stop this bot before retirement. Stopping does not close exchange positions.";
+    }
     if(row.lifecycle==="emergency_stopped"&&["not_stopped","emergency_pending"].includes(row.reason))return reasonText("emergency_pending");
     if(!current||!fresh(row)||!row.generation)return reasonText("refresh_required");
     if(["account_busy","account_not_flat","outstanding_orders","pending_execution","incomplete_inventory","refresh_required"].includes(row.reason))return reasonText(row.reason);
     if(permitted(row,current).includes(op))return "";
+    if(op==="archive"&&row.reason==="inventory_mismatch"&&permitted(row,current).includes("preview"))
+        return "Use Reconcile to review closure evidence and confirm attribution before archiving.";
     if(op==="delete")return "Only unused bots with explicit deletion approval can be deleted. Archive traded bots after verification.";
     if(op==="preview")return row.reason==="inventory_mismatch"
         ?"The server has not authorized a preview. Ask an administrator to review shared instrument history and retirement access."
@@ -116,7 +123,12 @@ export function verifiedArchive(original:Life,latest:Life|undefined){
 
 // A newer account observation may veto a lifecycle grant, never create one.
 export function exposureBlock(account:Schema["TestnetBrokerStatus"]){
+    if(!Array.isArray(account.orders)||!Array.isArray(account.positions))return reasonText("refresh_required");
     if(account.orders.length)return reasonText("outstanding_orders");
-    if(account.positions.some(p=>!/^0(?:\.0+)?$/.test(p.size)))return reasonText("account_not_flat");
+    const open=account.positions.filter(p=>!/^0(?:\.0+)?$/.test(p.size));
+    if(open.length){
+        const names=open.slice(0,3).map(p=>p.symbol).filter(Boolean).join(", ");
+        return reasonText("account_not_flat")+(names?" Open: "+names+(open.length>3?"…":"."):"");
+    }
     return "";
 }

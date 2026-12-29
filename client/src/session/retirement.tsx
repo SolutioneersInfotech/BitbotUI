@@ -35,14 +35,15 @@ export function RetirementActions({row,exposure,current,displayCurrent=current,c
     }}>
         <summary className="terminal-button">More actions ▾</summary>
         <div>
+            {exposure&&<small>{exposure}</small>}
             {(!displayCurrent||!row||!fresh(row)||!row.generation)&&<Button disabled={refreshBusy} onClick={refresh}>
                 {refreshBusy?"Refreshing…":"Refresh broker"}
             </Button>}
             {(["archive","delete","preview"] as const).map(op=>{
                 const block=retirementBlock(row,displayCurrent,op);
                 return <div key={op}>
-                    <Button disabled={!current||!!block} onClick={()=>{if(!retirementBlock(row,current,op))choose(op);}}>{names[op]}</Button>
-                    {block&&<small>{block}</small>}
+                    <Button disabled={!current||!!block||!!exposure} onClick={()=>{if(!exposure&&!retirementBlock(row,current,op))choose(op);}}>{names[op]}</Button>
+                    {block&&(!exposure||!exposure.startsWith(block))&&<small>{block}</small>}
                 </div>;
             })}
         </div>

@@ -293,7 +293,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             description={"Request a TESTNET emergency stop for "+b.symbol+" · "+b.id+". Verify residual positions separately."} run={()=>submit({action:"emergency_stop",id:b.id,revision:b.revision})}/>)}/>:<>
         <Counters rows={entries} quarantined={rows.filter(r=>r.lifecycle==="quarantined").length} complete={complete} issues={()=>{setFilter("active");desk.issues();}}/>
         <LifecycleFilters value={filter} change={setFilter}/>
-        {dialog&&selected&&manage&&<RetirementDialog exposure={selected.quarantined?exposure:""} row={selected} current={retirementCurrent} onArchive={()=>{
+        {dialog&&selected&&manage&&<RetirementDialog exposure={exposure} row={selected} current={retirementCurrent} onArchive={()=>{
             const report=active.find(b=>b.id===selected.id&&b.revision===selected.revision);
             desk.clearFilters();
             setFilter("archived");
