@@ -1,4 +1,4 @@
-import {BrokerVerification,useTestnetSync} from "./testnet-sync";
+import {verificationTime,BrokerVerification,useTestnetSync} from "./testnet-sync";
 import {Wizard,Problem,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
 import {Insights} from "./insights";
 import {Drawer} from "./activity";
@@ -13,7 +13,7 @@ import {OctagonAlert,Plus,RefreshCw} from "lucide-react";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
-import {verifiedSnapshot,refreshDelay,deriveTestnetBotDisplay,isCurrentTestnetBrokerQuery,isTestnetStopReconciled,testnetBrokerStaleTime,testnetCommandIntent} from "./testnet-state";
+import {verifiedSnapshot,refreshDelay,deriveTestnetBotDisplay,displayableBrokerQuery,isCurrentTestnetBrokerQuery,isTestnetStopReconciled,testnetBrokerStaleTime,testnetCommandIntent} from "./testnet-state";
 import {Button,FuturesData,Header,Metrics,Table,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
 import "./futures/terminal.css";
 import "./bots.css";
@@ -163,11 +163,12 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
     </form>;
 }
 
-function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus, brokerCurrent, refresh, title, manage, refreshBusy}: {
+function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus, displayCurrent, brokerCurrent, refresh, title, manage, refreshBusy}: {
     streaming:boolean;refreshing:boolean;failed:boolean;
     route:Destination;
     board: Board;
     brokerStatus?: BrokerStatus;
+    displayCurrent: boolean;
     brokerCurrent: boolean;
     refresh: () => void;
     refreshBusy?: boolean;
@@ -223,13 +224,13 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
         const life=rows.find(r=>r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId);
         return {id:b.id,frame:b.frame,broker:"Delta India",instrument:b.symbol,strategy:strategyLabel(board,b.strategyId),
             fault:!!b.lastError,issue:b.state==="emergency_stopped"&&!isTestnetStopReconciled(b),
-            state:badge(life,deriveTestnetBotDisplay(b,board.brokerState,{snapshot:brokerStatus,current:brokerCurrent}))};
+            state:badge(life,deriveTestnetBotDisplay(b,board.brokerState,{snapshot:brokerStatus,current:displayCurrent}))};
     });
     const desk=useDesk([...(filter==="archived"?[]:entries),...(filter==="active"?[]:archived.map(r=>({
         id:r.id,frame:"",broker:"Delta India",instrument:r.symbol,strategy:"Unavailable",state:"Archived"
     })))]);
     const visible=filter==="archived"?[]:desk.select(active);
-    const account=connected&&brokerCurrent&&verifiedSnapshot(brokerStatus)&&brokerStatus?.enrolled&&brokerStatus.state==="connected"&&!brokerStatus.lastError?brokerStatus:null;
+    const account=connected&&displayCurrent&&verifiedSnapshot(brokerStatus)&&brokerStatus?.enrolled&&brokerStatus.state==="connected"&&!brokerStatus.lastError?brokerStatus:null;
     const complete=lifecycle.isSuccess&&lifecycle.isFetchedAfterMount&&active.every(b=>rows.some(r=>fresh(r)&&r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId));
     const emergency=active.length>0&&<Confirm name="Emergency stop all" disabled={busy}
         description="Request an emergency stop for all TESTNET bots. Check reconciliation and residual positions before assuming closure." run={()=>submit({action:"emergency_stop"})}/>;
@@ -244,11 +245,10 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
         </Header>
 
         <div className="desk-strip broker-sync-strip" role="status"><strong>TESTNET · {lifecycle.isPending?"Checking permissions…":streaming?"Streaming":"REST fallback"}</strong>
-            <BrokerVerification status={brokerStatus} connected={connected} current={brokerCurrent} refreshing={refreshing} failed={failed}/>
+            <BrokerVerification status={brokerStatus} connected={connected} current={displayCurrent} refreshing={refreshing} failed={failed}/>
             <span>{armed===undefined?"API status unavailable":armed?"API armed":"API disarmed"}</span>
             <Link href="/integrations?mode=testnet">Broker settings</Link>
         </div>
-        {!connected&&<p role="status">Exchange unavailable. <Link href="/integrations?mode=testnet">Review TESTNET enrollment and connectivity</Link> before starting bots.</p>}
         {lifecycle.isError&&<p role="alert">{lifecycle.error instanceof LifecycleError?lifecycle.error.message:"Check the deployed TESTNET lifecycle API and retry."} <Button onClick={()=>void lifecycle.refetch()}>Retry</Button></p>}
         {action.problem&&<DataState state="error">{action.problem}</DataState>}
         {!manage?<Insights route={route} board={{...board,items:active}} account={account} rows={rows} entries={entries} complete={complete} eligible={eligibleInstruments}
@@ -269,11 +269,11 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
         {visible.map((bot) => {
             const row=rows.find(r=>r.id===bot.id&&r.revision===bot.revision&&r.instrumentId===bot.instrumentId);
             const frozen=row?.quarantined||row?.disposition||row?.lifecycle==="quarantined";
-            const activate=canActivate(row,bot,current)&&brokerStatus?.instruments.some(i=>i.id===bot.instrumentId&&i.symbol===bot.symbol)&&
+            const activate=canActivate(row,bot,!!account)&&brokerStatus?.instruments.some(i=>i.id===bot.instrumentId&&i.symbol===bot.symbol)&&
                 !active.some(b=>b.id!==bot.id&&b.instrumentId===bot.instrumentId&&["running","paused"].includes(b.state))&&
                 !rows.some(r=>(r.quarantined||r.lifecycle==="quarantined")&&(r.symbol===bot.symbol||r.instrumentId===bot.instrumentId));
             const expanded = open === bot.id;
-            const display = deriveTestnetBotDisplay(bot, board.brokerState, {snapshot:brokerStatus,current:brokerCurrent});
+            const display = deriveTestnetBotDisplay(bot, board.brokerState, {snapshot:brokerStatus,current:displayCurrent});
             const dataState =
                 display.status === "running" ? "running"
                 : display.status === "paused" || display.status === "reconciliation_pending" ? "paused"
@@ -285,18 +285,18 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                     </span>}
                     inventory={row?.confirmedLots??"—"} fills={bot.fills.length}
                     realized={formatDecimal(bot.pnl.realized)} unrealized={formatDecimal(bot.pnl.unrealized)}
-                    note={`#${bot.id.slice(0,6)} · ${account&&row&&fresh(row)?"Verified "+new Date(row.verifiedAt!).toLocaleTimeString():"Snapshot unverified"}`}/>
+                    note={`#${bot.id.slice(0,6)} · ${account&&row&&fresh(row)?"Verified "+verificationTime(Date.parse(row.verifiedAt!)):"Snapshot unverified"}`}/>
                 {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
                 <div className="futures-actions">
-                        {manage && activate && bot.state === "stopped" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}>Start</Button>}
+                        {manage && activate && bot.state === "stopped" && <Button primary disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}>Start</Button>}
                         {manage && bot.state === "running" && <Button disabled={busy} onClick={() => submit({action: "pause", id: bot.id, revision: bot.revision})}>Pause</Button>}
-                        {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}>Resume</Button>}
+                        {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}>Resume</Button>}
                         {manage && (bot.state === "running" || bot.state === "paused") && <Confirm name="Stop" disabled={busy} description={"Stop TESTNET "+bot.symbol+" automation? Check outstanding orders and positions separately."} run={()=>submit({action:"stop",id:bot.id,revision:bot.revision})}/>}
                         {manage && !frozen && <Confirm name="Emergency stop" disabled={busy} description={"Request TESTNET emergency stop for "+bot.symbol+". Closure requires separate verification."} run={()=>submit({action:"emergency_stop",id:bot.id,revision:bot.revision})}/>}
                         <button type="button" className="terminal-button" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={e=>{setOpener(e.currentTarget);setOpen(expanded ? "" : bot.id);}}>
                             View details
                         </button>
-                        {manage&&<RetirementActions row={row} current={current} refresh={refresh} refreshBusy={refreshBusy||busy}
+                        {manage&&<RetirementActions row={row} current={current} displayCurrent={!!account} refresh={refresh} refreshBusy={refreshBusy||busy}
                             choose={op=>{if(row)setDialog({id:bot.id,revision:row.revision,generation:row.generation,op});}}/>}
                 </div>
                 {!expanded&&bot.lastError && <Problem message={bot.lastError}/>}
@@ -336,5 +336,5 @@ export default function TestnetBots({route="/Automation-page",title = "Delta TES
     };
     const streaming=useTestnetSync(brokerQuery.isSuccess&&!!brokerQuery.data);
     if(query.isError)return <DataState state="error" retry={()=>void query.refetch()}>{query.error instanceof LifecycleError?query.error.message:"Unable to read TESTNET bots. Check your session and broker connection, then retry."}</DataState>;
-    return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}{brokerQuery.data?.lastError && <DataState state="error">{brokerQuery.data.lastError}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard streaming={streaming} refreshing={brokerQuery.isFetching||manualBusy} failed={brokerQuery.isError} route={route} key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent && !manualBusy} refresh={refreshBroker} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
+    return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard streaming={streaming} refreshing={brokerQuery.isFetching||manualBusy} failed={brokerQuery.isError} route={route} key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={brokerQuery.data} displayCurrent={displayableBrokerQuery(brokerQuery)&&verifiedSnapshot(brokerQuery.data)} brokerCurrent={brokerCurrent && !manualBusy} refresh={refreshBroker} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
 }

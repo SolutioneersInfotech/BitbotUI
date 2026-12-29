@@ -37,7 +37,7 @@ test("TESTNET refresh cycles keep a single status strip and stable layout before
    assert.ok(search>0);
    const prefix=html.slice(0,search);
    assert.equal(prefix.match(/broker-sync-strip/g)?.length,1);
-   assert.ok(prefix.includes(state+" ·")||prefix.includes(state+"…"));
+   assert.ok(prefix.includes((fetching?"Verified":state)+" ·"));
    const structure=prefix.match(/<\/?[a-z0-9-]+/gi);
    baseline??=structure;
    assert.deepEqual(structure,baseline);

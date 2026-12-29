@@ -37,15 +37,17 @@ export function useTestnetSync(available:boolean){
     return streaming;
 }
 
+export const verificationTime=(ms:number)=>new Date(ms).toTimeString().slice(0,8);
+
 export function BrokerVerification({status,current,refreshing,failed,connected}:{
     status?:Models["TestnetBrokerStatus"];current:boolean;refreshing:boolean;failed:boolean;connected:boolean;
 }){
     const verifiedAt=Date.parse(status?.lastVerifiedAt??"");
     const label=failed?"Broker read failed":!connected||status?.state==="disconnected"?"Disconnected":
         status?.state==="unauthorized"?"Unauthorized":status?.state==="error"||status?.lastError?"Broker error":
-        refreshing?"Refreshing…":current&&verifiedSnapshot(status)?"Verified":
-        Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?"Stale":"Unverified";
-    return <span>{label} · Last verified {Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?new Date(verifiedAt).toLocaleTimeString():"unavailable"}</span>;
+        current&&verifiedSnapshot(status)?"Verified":
+        Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?"Stale":refreshing?"Refreshing…":"Unverified";
+    return <span>{label} · Last verified <span className="verification-time">{Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?verificationTime(verifiedAt):"unavailable"}</span>{status?.lastError&&<> · {status.lastError}</>}</span>;
 }
 
 export function TestnetSync({status,current}:{status?:Models["TestnetBrokerStatus"];current:boolean}){
