@@ -30,6 +30,7 @@ test("typed intelligence rejects mixed symbols, frames and obsolete scopes; reso
   if(url.pathname==="/api/v1/session")return Response.json(session);
   if(url.pathname==="/api/v1/session/tenant")return Response.json({...session,tenantId:JSON.parse(await req.text()).tenantId,sessionRevision:"2"});
   assert.equal(url.pathname,"/api/v1/market/intelligence");
+  assert.equal(url.searchParams.get("availability"),"v1");
   if(!code)return new Promise(resolve=>{release=()=>resolve(Response.json(evidence));started()});
   return Response.json(evidence,{status:code});
  });
@@ -69,6 +70,13 @@ test("five gauge zones, actual counts, independent news ordering and unsupported
  assert.match(html,/Bullish.*negative.*Z first.*A second/);
  assert.match(render({...evidence,technical:null,technicalState:"unavailable"}),/Insufficient.*Z first/);
  assert.match(render({...evidence,news:{state:"unavailable"}}),/Bullish.*Verified news unavailable/);
+ const unclassified={...evidence,technical:null,technicalState:"unavailable",
+  availability:{technical:"insufficient_candles",news:null,ai:"budget_exhausted"},
+  news:{...evidence.news,overallSentiment:null,items:evidence.news.items.map(i=>({...i,sentiment:null,impact:null}))}};
+ assert.ok(MarketIntelligence(unclassified));
+ assert.match(render(unclassified),/closed candles.*Unclassified.*budget unavailable.*Z first.*A second/);
+ assert.match(render({...evidence,news:{state:"unavailable"},availability:{news:"permission_denied"}}),/Bullish.*News is outside/);
+ assert.match(render({...evidence,news:{state:"unavailable"},availability:{news:"upstream_failure"}}),/Bullish.*News provider temporarily/);
  assert.match(render({...evidence,technical:{...evidence.technical,observedAt:now-400000}}),/Stale/);
 });
 
