@@ -71,7 +71,11 @@ def route(r):
         if key=='/testnet/bots/lifecycle':
             for item in data[key]['items']:
                 item['verifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
-        if key=='/market' and u.query:
+        if key=='/market/intelligence':
+            return r.fulfill(status=503 if calls.count(key)==2 else 403, body='Unavailable')
+        if key not in data and key in ('/futures/paper/bots','/continuous','/notifications'):
+            return r.fulfill(status=503,body='Unavailable')
+        if key=='/market' and 'symbol=' in u.query:
             from urllib.parse import parse_qs
             params=parse_qs(u.query)
             symbol=params['symbol'][0]
@@ -81,7 +85,7 @@ def route(r):
             price=prices[symbols.index(symbol)]
             bar=dict(time=1700000000,open=price,high=price,low=price,close=price,volume=None)
             bars=[bar]
-            if ('--routes' in sys.argv or '--advanced' in sys.argv) and symbol=='BTCUSD':
+            if ('--routes' in sys.argv or '--advanced' in sys.argv or '--markets' in sys.argv) and symbol=='BTCUSD':
                 # Deterministic closed fixture candles for the chart viewport only.
                 closes=[94010 + 5*i + (i*23)%120 - (i*9)%100 for i in range(121)]
                 bars=[dict(time=1700000000+i*({'5m':300,'15m':900}.get(params['frame'][0],60)),open=str(o),high=str(max(o,c)+14),
@@ -284,9 +288,9 @@ def advanced(p,errors):
     expect(p.locator('.ta-canvas canvas').first).to_be_visible()
     held_market[0].fulfill(json=dict(source='DELTA_INDIA_TESTNET',symbol='ETHUSD',frame='5m',bars=[]))
     expect(p.locator('.ta-inner h2')).to_contain_text('BTCUSD')
-    button('15m').click()
-    expect(button('15m')).to_have_attribute('aria-pressed','true')
-    button('5m').click()
+    p.get_by_label('Timeframe',exact=True).select_option('15m')
+    expect(p.get_by_label('Timeframe',exact=True)).to_have_value('15m')
+    p.get_by_label('Timeframe',exact=True).select_option('5m')
     button('Indicators').click()
     period=p.get_by_label('RSI Period',exact=True)
     check=p.get_by_role('checkbox',name='RSI',exact=True)
@@ -311,9 +315,9 @@ def advanced(p,errors):
     editor.get_by_role('button',name='Reset').click()
     expect(period).to_have_value('14')
     period.fill('23')
-    button('15m').click()
+    p.get_by_label('Timeframe',exact=True).select_option('15m')
     expect(period).to_have_value('9')
-    button('5m').click()
+    p.get_by_label('Timeframe',exact=True).select_option('5m')
     expect(period).to_have_value('14')
     period.fill('19')
     button('Restore defaults').click()
@@ -366,6 +370,115 @@ def advanced(p,errors):
     assert not errors and not writes,(errors,writes)
     print('PASS screener, favorites, symbol, frames, styles, studies, cursor, zoom, refresh, theme, mobile')
 
+def markets(p,errors):
+    from playwright.sync_api import expect
+    def button(label):
+        return p.get_by_role('button',name=label,exact=True)
+    quotes=data['/market']['quotes']
+    for q in quotes:
+        q.update(volume='12345.600000000002',classification=dict(provider='delta-india',environment='india-testnet',
+                 contractType='perpetual',assetClass='crypto',exposureClass='crypto'))
+    for symbol,asset in [('LINKEDFIXTURE','crypto'),('SHAREFIXTURE','equity')]:
+        quotes.append({**quotes[0],'symbol':symbol,'classification':{
+            **quotes[0]['classification'],'assetClass':asset,'exposureClass':'equity'}})
+    quotes.extend([{**quotes[0],'symbol':f'ZZ{n}'} for n in range(50)])
+    p.clock.install()
+    p.goto(origin+'/markets?mode=testnet&symbol=BTCUSD')
+    expect(p.locator('.ta-canvas canvas').first).to_be_visible()
+    for width,height in ((1920,900),(1440,800),(1366,660),(1280,720),(390,844)):
+        p.set_viewport_size(dict(width=width,height=height))
+        p.wait_for_timeout(200)
+        left,right=[p.locator(selector).bounding_box() for selector in ('.ta-screen','.ta-inner')]
+        print(width,left,right)
+        assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        if width>=1200:
+            canvas=p.locator('.ta-canvas').bounding_box()
+            print('canvas',canvas)
+            assert canvas['y']+canvas['height']<=height
+            assert all(abs(left[k]-right[k])<1 for k in ('width','height','y'))
+        else:
+            assert left['y']+left['height']<=right['y']
+        assert p.locator('.ta-scroll').evaluate('el=>el.scrollHeight>el.clientHeight && el.clientHeight>180')
+        p.screenshot(path=output/f'market-{width}.png')
+        if width==390:
+            button('Indicators').click()
+            dialog=p.get_by_role('dialog',name='Indicators')
+            expect(dialog).to_be_visible()
+            expect(dialog).to_be_in_viewport()
+            p.screenshot(path=output/'indicator-mobile.png')
+            rect=dialog.bounding_box()
+            assert rect['x']>=0 and rect['x']+rect['width']<=width,rect
+            assert rect['y']>=0 and rect['y']+rect['height']<=height,rect
+            button('Close indicators').click()
+    p.set_viewport_size(dict(width=1440,height=960))
+    search=p.get_by_label('Search markets')
+    search.fill('LINKEDFIXTURE')
+    expect(p.locator('.ta-screen tbody tr')).to_have_count(1)
+    expect(p.locator('.ta-screen tbody')).to_contain_text('Crypto · Equity-linked')
+    expect(p.locator('.ta-screen tbody')).to_contain_text('12.35K')
+    search.fill('ETH')
+    button('Favorite ETHUSD').click()
+    button('Clear search').click()
+    button('Favorites').click()
+    expect(p.locator('.ta-screen tbody tr')).to_have_count(1)
+    button('All').click()
+    p.get_by_label('Instrument type').select_option('equity')
+    expect(p.locator('.ta-screen tbody tr')).to_have_count(1)
+    expect(p.locator('.ta-screen tbody')).to_contain_text('SHAREFIXTURE')
+    button('Clear filters').click()
+    p.locator('.ta-screen th button').nth(1).click()
+    expect(p.locator('.ta-screen tbody tr').first).to_contain_text('BTCUSD')
+    button('Watchlist').click()
+    expect(p.get_by_role('dialog',name='Watchlist')).to_contain_text('ETHUSD')
+    p.keyboard.press('Escape')
+    box=p.locator('.ta-canvas').bounding_box()
+    button('Indicators').click()
+    expect(p.get_by_role('dialog',name='Indicators')).to_be_visible()
+    assert p.locator('.ta-canvas').bounding_box()==box
+    p.get_by_label('Search indicators').fill('RSI')
+    expect(p.get_by_label('RSI Period',exact=True)).to_be_visible()
+    p.keyboard.press('Escape')
+    expect(button('Indicators')).to_be_focused()
+    button('Fullscreen').click()
+    expect(button('Exit fullscreen')).to_be_visible()
+    expect(p.locator('.ta-screen')).to_be_hidden()
+    button('Exit fullscreen').click()
+    expect(p.locator('.ta-screen')).to_be_visible()
+    button('Zoom in').click()
+    search.focus()
+    table=p.locator('.ta-scroll')
+    table.evaluate('el=>el.scrollTop=180')
+    bounds=table.bounding_box()
+    chart=p.locator('.ta-canvas').bounding_box()
+    before=calls.count('/market/intelligence')
+    assert before==1,calls
+    for n in range(5):
+        quotes[0]['price']=str(94671+n) if n%2==0 else '100000.01234567'
+        p.clock.fast_forward(16000)
+        p.wait_for_timeout(120)
+        expect(search).to_be_focused()
+        assert p.locator('.ta-canvas').bounding_box()==chart
+        assert table.bounding_box()==bounds and table.evaluate('el=>el.scrollTop')==180
+        expect(p.locator('.ta-screen tr[data-active=true]')).to_contain_text('BTCUSD')
+    expect(p.locator('.ta-summary h2')).to_contain_text('94,675.00')
+    assert calls.count('/market/intelligence')==before
+    button('Retry intelligence').click()
+    expect(p.locator('section.ta-intelligence')).to_contain_text('service temporarily unavailable')
+    p.get_by_label('Timeframe',exact=True).select_option('15m')
+    expect(p.locator('section.ta-intelligence')).to_contain_text('Access denied')
+    assert calls.count('/market/intelligence')==before+2
+    p.set_viewport_size(dict(width=1366,height=660))
+    p.goto(origin+'/analysis?symbol=BTCUSD')
+    expect(p.locator('.ta-canvas canvas').first).to_be_visible()
+    canvas=p.locator('.ta-canvas').bounding_box()
+    print('Analysis',canvas)
+    assert canvas['y']+canvas['height']<=660
+    button('Indicators').click()
+    expect(p.get_by_role('dialog',name='Indicators')).to_be_visible()
+    p.screenshot(path=output/'analysis.png')
+    assert not errors and not writes,(errors,writes)
+    print('PASS markets and analysis')
+
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
     p=b.new_page(service_workers='block')
@@ -373,6 +486,10 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    if '--markets' in sys.argv:
+        markets(p,errors)
+        b.close()
+        sys.exit(0)
     if '--advanced' in sys.argv:
         advanced(p,errors)
         b.close()

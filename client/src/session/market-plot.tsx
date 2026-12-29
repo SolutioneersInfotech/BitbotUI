@@ -172,14 +172,16 @@ export default function Plot({
   }
   return (
     <div className="ta-plot">
-      <div className="ta-row">
-        <span>
-          {idx < 0 ? "Closed" : "Cursor"} · {new Date(b.time * 1000).toISOString().slice(0, 16).replace("T", " ")}{" "}
-          UTC
-        </span>
-        <b>
-          O {b.open}　H {b.high}　L {b.low}　C {b.close}　V <span title={b.volume ?? undefined}>{volumeLabel(b.volume)}</span>
-        </b>
+      <div className="ta-row ta-bar">
+        <div className="ta-ohlc">
+          <span>
+            {idx < 0 ? "Closed" : "Cursor"} · {new Date(b.time * 1000).toISOString().slice(0, 16).replace("T", " ")}{" "}
+            UTC
+          </span>
+          <b>
+            O {b.open}　H {b.high}　L {b.low}　C {b.close}　V <span title={b.volume ?? undefined}>{volumeLabel(b.volume)}</span>
+          </b>
+        </div>
         <div className="ta-row ta-end">
           <button aria-label="Zoom in" onClick={() => zoom(0.7)}>
             +
@@ -215,8 +217,8 @@ export default function Plot({
         ref={host}
         className="ta-canvas"
         style={{
-          height: large ? "max(55dvh, calc(100dvh - 340px))" : 340,
-          minHeight: 240 + model.filter((s) => s.pane).length * 92,
+          height: large ? "calc(100dvh - 354px)" : "var(--ta-chart-height, 340px)",
+          minHeight: 200 + model.filter((s) => s.pane).length * 92,
         }}
       />
     </div>
