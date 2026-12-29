@@ -116,6 +116,19 @@ export function PortfolioFacts({portfolio,detail=false}:{portfolio:Models["Portf
     </>;
 }
 
+const rowBatch=25;
+
+// Page through an already authorized snapshot. The parent keys the window by its filters.
+export function useTableWindow(total:number) {
+    const [limit,setLimit]=useState(rowBatch);
+    const shown=Math.min(limit,total);
+    const onScroll:UIEventHandler<HTMLDivElement>=({currentTarget:table})=>{
+        if(shown<total&&table.scrollHeight-table.clientHeight-table.scrollTop<=100)
+            setLimit(shown+rowBatch);
+    };
+    return {shown,onScroll};
+}
+
 export function Table({labels,children,label,onScroll}:{labels:string[];children:ReactNode;label:string;onScroll?:UIEventHandler<HTMLDivElement>}) {
     return <div className="futures-table-scroll" onScroll={onScroll} tabIndex={0} role="region" aria-label={label}>
         <table className="futures-table"><thead><tr>{labels.map(title=><th scope="col" key={title}>{title}</th>)}</tr></thead>

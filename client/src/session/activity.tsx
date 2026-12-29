@@ -1,6 +1,6 @@
 import {useState,type ReactNode} from "react";
 import {Dialog,DialogContent,DialogDescription,DialogTitle} from "@/components/ui/dialog";
-import {Table,type Models} from "./futures/shared";
+import {Table,useTableWindow,type Models} from "./futures/shared";
 import {formatDecimal as amount} from "@/components/terminal/financial";
 import {reasonText,type Life} from "./retirement-state";
 
@@ -80,7 +80,7 @@ export function Activity({items,recent=false,fees=false}:{items:EventRow[];recen
  const ordered=items.filter(r=>(!date||r.at?.startsWith(date))&&keys.every(k=>!filter[k]||r[k]===filter[k])&&
   Object.values(r).join(" ").toLowerCase().includes(text.trim().toLowerCase()))
   .sort((a,b)=>(b.at??"").localeCompare(a.at??""));
- return <section className="ws-panel"><h2>{recent?"Recent activity":fees?"Reported fills & fees":"Event ledger"}</h2>
+ return <section className={recent?"ws-panel":"ws-panel windowed-table"}><h2>{recent?"Recent activity":fees?"Reported fills & fees":"Event ledger"}</h2>
  {!recent&&<div className="ws-fields">
   <input type="search" aria-label="Search events" placeholder="Search evidence" value={text} onChange={e=>search(e.target.value)}/>
   {keys.map(k=><select key={k} value={filter[k]??""} aria-label={"Event "+k} onChange={e=>set({...filter,[k]:e.target.value})}>
@@ -90,13 +90,25 @@ export function Activity({items,recent=false,fees=false}:{items:EventRow[];recen
   <label>UTC <input type="date" value={date} onChange={e=>day(e.target.value)}/></label>
   <button className="terminal-button" onClick={()=>{set({});day("");search("");}}>Clear</button>
  </div>}
- {!ordered.length?<p>No matching observations in this window.</p>:<Table label="Activity evidence" labels={["Time · UTC","Instrument","Source","Category",fees?"Fee evidence":"Outcome"]}>
- {ordered.slice(0,recent?5:undefined).map((r,i)=><tr key={i}>
-  <td>{r.at?.replace("T"," ").slice(0,19)??"Undated"}</td><td>{r.symbol}</td><td>{r.bot?r.bot.slice(-8):"Account"}</td>
-  <td>{r.category}</td><td><button key={JSON.stringify(r)} className="ws-link" onClick={e=>{setOpener(e.currentTarget);show(r);}}>{fees?r.detail:r.summary}</button></td>
- </tr>)}</Table>}
+ {!ordered.length?<p>No matching observations in this window.</p>:
+  <ActivityTable key={JSON.stringify([text,date,filter,fees])} ordered={ordered} fees={fees} recent={recent}
+   open={(button,row)=>{setOpener(button);show(row);}}/>}
  <small>Available window only. Undated records appear last and are excluded by date filters.</small>
  {selected&&<Drawer opener={opener} title={selected.category+" · "+selected.symbol} close={()=>show(undefined)}>
   <strong>{selected.summary}</strong><p>{selected.detail}</p><p>{selected.at??"Time not supplied"}</p><p>{selected.bot||"Account activity without bot attribution"}</p>
  </Drawer>}</section>;
+}
+
+function ActivityTable({ordered,fees,recent,open}:{
+ ordered:EventRow[];fees:boolean;recent:boolean;open:(button:HTMLButtonElement,row:EventRow)=>void;
+}){
+ const {shown,onScroll}=useTableWindow(ordered.length);
+ return <>
+ <Table onScroll={recent?undefined:onScroll} label="Activity evidence" labels={["Time · UTC","Instrument","Source","Category",fees?"Fee evidence":"Outcome"]}>
+ {ordered.slice(0,recent?5:shown).map((r,i)=><tr key={i}>
+  <td>{r.at?.replace("T"," ").slice(0,19)??"Undated"}</td><td>{r.symbol}</td><td>{r.bot?r.bot.slice(-8):"Account"}</td>
+  <td>{r.category}</td><td><button key={JSON.stringify(r)} className="ws-link" onClick={e=>open(e.currentTarget,r)}>{fees?r.detail:r.summary}</button></td>
+ </tr>)}</Table>
+ {!recent&&<small role="status">{shown} of {ordered.length} matching records</small>}
+ </>;
 }
