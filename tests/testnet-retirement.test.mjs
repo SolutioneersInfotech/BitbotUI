@@ -21,7 +21,7 @@ test("activation requires a matching current lifecycle, independent from account
         assert.equal(canActivate({...row,...changes},bot,true),false);
     assert.equal(canActivate({...row,lifecycle:"paused",reason:"not_stopped",quarantined:true},{...bot,state:"paused"},true),false);
     assert.deepEqual(permitted(row,false),[]);
-    assert.deepEqual(permitted({...row,quarantined:true,actions:["archive","delete","preview"]},true),["archive"]);
+    assert.deepEqual(permitted({...row,quarantined:true,actions:["archive","delete","preview"]},true),[]);
     assert.deepEqual(permitted({...row,lifecycle:"archived"},true),[]);
     assert.equal(label({...row,reason:"inventory_mismatch"}),"Reconciliation Required");
     const emergency=deriveTestnetBotDisplay({...bot,state:"emergency_stopped"},"connected");
@@ -167,4 +167,23 @@ test("retirement during background reads preserves scoped grants and both eviden
             assert.deepEqual(permitted(item,displayableBrokerQuery({...query,isStale:true})),[]);
         }
     }
+});
+
+test("DOGEUSD archival needs a fresh matching server decision, never a closing order or restart",async()=>{
+ const {verifiedArchive}=await import("../client/src/session/retirement-state.ts");
+ const doge={...row,symbol:"DOGEUSD",instrumentId:"92",lifecycle:"quarantined",reason:"quarantined",
+   quarantined:true,disposition:"owner_flat_attribution_unknown",confirmedLots:null,verifiedAt:new Date().toISOString()};
+ assert.deepEqual(permitted({...doge,actions:["archive","delete","preview"]},true),["archive"]);
+ for(const change of [{lifecycle:"stopped"},{lifecycle:"reconciled"},{quarantined:false},{disposition:null}]){
+   assert.deepEqual(permitted({...doge,...change},true),[]);
+ }
+ assert.equal(canActivate(doge,{...bot,instrumentId:"92"},true),false);
+ assert.doesNotThrow(()=>verifiedArchive(doge,{...doge}));
+ for(const change of [{actions:[]},{id:"other"},{instrumentId:"other"},{revision:"9"},{generation:"9"},{snapshotFresh:false},
+  {disposition:null},{quarantined:false},{lifecycle:"archived"},{reason:"invalid_disposition"},
+  {reason:"pending_execution"},{reason:"outstanding_orders"},{reason:"account_not_flat"},{reason:"administrative_grant_required"}]){
+  assert.throws(()=>verifiedArchive(doge,{...doge,...change}));
+ }
+ assert.match(retirementBlock({...doge,reason:"outstanding_orders"},true,"archive"),/open orders/);
+ assert.match(retirementBlock({...doge,reason:"invalid_disposition"},true,"archive"),/administrator/);
 });
