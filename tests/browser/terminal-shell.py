@@ -568,6 +568,48 @@ def markets(p,errors):
     assert not errors and not writes,(errors,writes)
     print('PASS markets and analysis')
 
+def portfolio(p,errors):
+    from playwright.sync_api import expect
+    broker=data['/testnet/broker']
+    broker['balances']+=[dict(asset=a,balance='0',available='0',blockedMargin='0') for a in ('INR','BTC','ETH')]
+    broker['fills']=[dict(id=f'{i:032x}',productId=str(84+i%2),symbol=symbols[i%2],side=['buy','sell'][i%2],
+                          size='1',price=prices[i%2],fee='0.012',createdAt=stamp) for i in range(63)]
+    broker['positions']=[dict(productId='86',symbol='SOLUSD',size='1',entryPrice='165',markPrice='165.09',
+                              margin='50',liquidationPrice=None,unrealizedPnl='0.09')]
+    p.goto(origin+'/portfolio?mode=testnet')
+    table=p.get_by_role('region',name='TESTNET recent fills')
+    rows=table.locator('tbody tr')
+    expect(rows).to_have_count(25)
+    panels=p.locator('.portfolio-accounts > section')
+    for width in (1920,1440,1280,390):
+        p.set_viewport_size(dict(width=width,height=900))
+        left,right=[panels.nth(i).bounding_box() for i in range(2)]
+        if width>=1280:
+            assert left['y']==right['y'] and left['height']==right['height'] and left['x']+left['width']<right['x']
+        else:
+            assert left['y']+left['height']<right['y']
+        assert p.locator('#terminal-content').evaluate('el=>el.scrollWidth<=el.clientWidth')
+        assert table.evaluate('el=>el.clientHeight<=384 && el.scrollHeight>el.clientHeight')
+        panels.first.evaluate("el=>el.scrollIntoView({block:'start'})")
+        p.screenshot(path=output/f'portfolio-{width}.png')
+    table.focus()
+    for count in (50,63):
+        table.press('End')
+        expect(rows).to_have_count(count)
+        assert table.evaluate("el=>el.scrollTop>0 && Math.abs(el.querySelector('th').getBoundingClientRect().top-el.getBoundingClientRect().top)<2")
+    assert len(set(rows.locator('td:first-child').all_text_contents()))==63
+    select=p.get_by_label('Activity instrument')
+    select.select_option('BTCUSD')
+    expect(rows).to_have_count(25)
+    assert table.evaluate('el=>el.scrollTop')==0
+    table.evaluate('el=>el.scrollTop=el.scrollHeight')
+    expect(rows).to_have_count(32)
+    assert set(rows.locator('td:nth-child(2)').all_text_contents())=={'BTCUSD'}
+    select.select_option('SOLUSD')
+    expect(p.get_by_text('No matching fills in this snapshot.')).to_be_visible()
+    assert not errors and not writes,(errors,writes)
+    print('PASS portfolio layout, scrolling, sticky headers, instrument filters and empty state')
+
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
     p=b.new_page(service_workers='block')
@@ -575,6 +617,10 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    if '--portfolio' in sys.argv:
+        portfolio(p,errors)
+        b.close()
+        sys.exit(0)
     if '--markets' in sys.argv:
         markets(p,errors)
         b.close()

@@ -1,5 +1,5 @@
 import {LifecycleError} from "../retirement-state";
-import {useEffect,useRef,useState,type ReactNode} from "react";
+import {useEffect,useRef,useState,type ReactNode,type UIEventHandler} from "react";
 import {useQuery,type UseQueryResult,type UseQueryOptions} from "@tanstack/react-query";
 import type {components} from "@/api/futures.generated";
 import {DataState} from "@/components/terminal/states";
@@ -116,8 +116,8 @@ export function PortfolioFacts({portfolio,detail=false}:{portfolio:Models["Portf
     </>;
 }
 
-export function Table({labels,children,label}:{labels:string[];children:ReactNode;label:string}) {
-    return <div className="futures-table-scroll" tabIndex={0} role="region" aria-label={label}>
+export function Table({labels,children,label,onScroll}:{labels:string[];children:ReactNode;label:string;onScroll?:UIEventHandler<HTMLDivElement>}) {
+    return <div className="futures-table-scroll" onScroll={onScroll} tabIndex={0} role="region" aria-label={label}>
         <table className="futures-table"><thead><tr>{labels.map(title=><th scope="col" key={title}>{title}</th>)}</tr></thead>
         <tbody>{children}</tbody></table>
     </div>;
