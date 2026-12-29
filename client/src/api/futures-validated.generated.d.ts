@@ -1,4 +1,14 @@
 import type {components} from "./futures.generated";
+export function BrokerDirectory(value: unknown): value is components["schemas"]["BrokerDirectory"];
+export function BrokerObservation(value: unknown): value is components["schemas"]["BrokerObservation"];
+export function CryptoObservation(value: unknown): value is components["schemas"]["CryptoObservation"];
+export function BrokerRead(value: unknown): value is components["schemas"]["BrokerRead"];
+export function KiteRead(value: unknown): value is components["schemas"]["KiteRead"];
+export function DhanRead(value: unknown): value is components["schemas"]["DhanRead"];
+export function DhanSandboxRead(value: unknown): value is components["schemas"]["DhanSandboxRead"];
+export function AngelRead(value: unknown): value is components["schemas"]["AngelRead"];
+export function FyersRead(value: unknown): value is components["schemas"]["FyersRead"];
+export function CryptoRead(value: unknown): value is components["schemas"]["CryptoRead"];
 export function MarketIntelligence(value: unknown): value is components["schemas"]["MarketIntelligence"];
 export function BrokerBotBoard(value: unknown): value is components["schemas"]["BrokerBotBoard"];
 export function ExpertPickBoard(value: unknown): value is components["schemas"]["ExpertPickBoard"];
