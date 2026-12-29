@@ -5,10 +5,9 @@ import type {Models} from "./futures/shared";
 
 // The authenticated socket only invalidates local reads. Neither its clock nor
 // a successful HTTP read extends the exchange verification timestamp.
-export function TestnetSync({status,current}:{status?:Models["TestnetBrokerStatus"];current:boolean}){
+export function useTestnetSync(available:boolean){
     const {workspace,stream:{delivery}}=useSessionFoundation();
     const [streaming,setStreaming]=useState(false);
-    const available=!!status;
     useEffect(()=>{
         let previous=delivery.snapshot().testnet;
         setStreaming(available&&!!previous);
@@ -35,6 +34,22 @@ export function TestnetSync({status,current}:{status?:Models["TestnetBrokerStatu
             release();if(available)delivery.requestTestnet(false);
         };
     },[workspace,delivery,available]);
+    return streaming;
+}
+
+export function BrokerVerification({status,current,refreshing,failed,connected}:{
+    status?:Models["TestnetBrokerStatus"];current:boolean;refreshing:boolean;failed:boolean;connected:boolean;
+}){
+    const verifiedAt=Date.parse(status?.lastVerifiedAt??"");
+    const label=failed?"Broker read failed":!connected||status?.state==="disconnected"?"Disconnected":
+        status?.state==="unauthorized"?"Unauthorized":status?.state==="error"||status?.lastError?"Broker error":
+        refreshing?"Refreshing…":current&&verifiedSnapshot(status)?"Verified":
+        Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?"Stale":"Unverified";
+    return <span>{label} · Last verified {Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?new Date(verifiedAt).toLocaleTimeString():"unavailable"}</span>;
+}
+
+export function TestnetSync({status,current}:{status?:Models["TestnetBrokerStatus"];current:boolean}){
+    const streaming=useTestnetSync(!!status);
     if(!status?.enrolled)return null;
     return <div className="desk-strip">
         <span>TESTNET · {streaming?"Streaming updates":"REST fallback · awaiting updates"}</span>

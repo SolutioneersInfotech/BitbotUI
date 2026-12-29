@@ -1,4 +1,4 @@
-import {TestnetSync} from "./testnet-sync";
+import {BrokerVerification,useTestnetSync} from "./testnet-sync";
 import {Wizard,Problem,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
 import {Insights} from "./insights";
 import {Drawer} from "./activity";
@@ -93,6 +93,7 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
         board.strategies.some(s=>s.id===strategyId)&&board.frames.includes(frame),
         integer(positionSize)&&Number(positionSize)<=1000&&integer(maxPositionSize)&&Number(maxPositionSize)<=10000&&Number(maxPositionSize)>=Number(positionSize),
         [maxDailyLoss,stopLossPct,takeProfitPct,leverage].every(positive)&&Number(leverage)>=1&&Number(leverage)<=maxLeverage&&Number(stopLossPct)<=100&&Number(takeProfitPct)<=1000&&Number(maxDailyLoss)<=1000000];
+    const configurationValid=allowed.slice(1).every(Boolean);
     const valid=allowed.every(Boolean);
 
     return <form className="futures-panel bot-config" onSubmit={(e) => {
@@ -112,7 +113,7 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
         });
     }}>
         <Wizard step={step} move={move} allowed={allowed}>
-        <Step n={1} title="Broker & mode">Delta India · TESTNET</Step>
+        <Step n={1} title="Broker & mode">Delta India · TESTNET. Requires current broker verification and lifecycle permissions.</Step>
         <Step n={2} title="Market & instrument"><label>Delta TESTNET instrument
             <select value={instrumentId} onChange={(e) => setInstrumentId(e.target.value)}>
                 <option value="">Select instrument</option>
@@ -156,13 +157,14 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
         <small>Max {maxPositionSize} contracts · Loss limit {maxDailyLoss} · SL {stopLossPct}% · TP {takeProfitPct}% · {leverage}×</small>
         <button type="submit" className="terminal-button futures-primary" disabled={busy || !valid}>Create stopped TESTNET bot</button>
         {!board.instruments.length && <DataState state="empty">No eligible TESTNET instruments. Refresh the broker snapshot.</DataState>}
-        {!valid&&<small>Verify connectivity, whole contract sizes, maximum exposure and positive risk limits.</small>}</Step>
+        {!configurationValid&&<small>Verify connectivity, whole contract sizes, maximum exposure and positive risk limits.</small>}</Step>
         </Wizard>
-        {step<5&&!allowed[step]&&<small role="status">{["Refresh the broker and lifecycle permissions.","Select an eligible instrument.","Select a supported strategy and timeframe.","Use 1–1,000 contracts with a cap up to 10,000.",`Use positive limits. Loss ≤ 1,000,000, stop ≤ 100%, target ≤ 1,000%, leverage 1–${maxLeverage}×.`][step]}</small>}
+        {step>0&&step<5&&!allowed[step]&&<small role="status">{[null,"Select an eligible instrument.","Select a supported strategy and timeframe.","Use 1–1,000 contracts with a cap up to 10,000.",`Use positive limits. Loss ≤ 1,000,000, stop ≤ 100%, target ≤ 1,000%, leverage 1–${maxLeverage}×.`][step]}</small>}
     </form>;
 }
 
-function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, title, manage, refreshBusy}: {
+function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus, brokerCurrent, refresh, title, manage, refreshBusy}: {
+    streaming:boolean;refreshing:boolean;failed:boolean;
     route:Destination;
     board: Board;
     brokerStatus?: BrokerStatus;
@@ -241,13 +243,12 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
             </div>
         </Header>
 
-        <div className="desk-strip" role="status"><strong>TESTNET</strong>
-            <span>{board.brokerState}</span><span>{account?"Verified "+new Date(account.lastVerifiedAt!).toLocaleTimeString():"Snapshot unverified"}</span>
+        <div className="desk-strip broker-sync-strip" role="status"><strong>TESTNET · {lifecycle.isPending?"Checking permissions…":streaming?"Streaming":"REST fallback"}</strong>
+            <BrokerVerification status={brokerStatus} connected={connected} current={brokerCurrent} refreshing={refreshing} failed={failed}/>
             <span>{armed===undefined?"API status unavailable":armed?"API armed":"API disarmed"}</span>
             <Link href="/integrations?mode=testnet">Broker settings</Link>
         </div>
         {!connected&&<p role="status">Exchange unavailable. <Link href="/integrations?mode=testnet">Review TESTNET enrollment and connectivity</Link> before starting bots.</p>}
-        {lifecycle.isPending&&<p role="status">Checking lifecycle permissions…</p>}
         {lifecycle.isError&&<p role="alert">{lifecycle.error instanceof LifecycleError?lifecycle.error.message:"Check the deployed TESTNET lifecycle API and retry."} <Button onClick={()=>void lifecycle.refetch()}>Retry</Button></p>}
         {action.problem&&<DataState state="error">{action.problem}</DataState>}
         {!manage?<Insights route={route} board={{...board,items:active}} account={account} rows={rows} entries={entries} complete={complete} eligible={eligibleInstruments}
@@ -259,8 +260,6 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
             const report=active.find(b=>b.id===selected.id&&b.revision===selected.revision);
             if(report)workspace.queries.setQueryData(historyKey(report.id,report.revision,selected.generation),report);
         }} op={dialog.op} close={()=>setDialog(undefined)}/>}
-        {connected&&!brokerCurrent&&!adding&&<p role="status">Waiting for current TESTNET verification. Refresh manually if synchronization stalls.</p>}
-        {filter!=="archived" && manage && connected && adding && !brokerCurrent && <p role="status">{refreshBusy?"Refreshing Delta snapshot…":"Snapshot stale or unavailable. Refresh before creating a bot."}</p>}
 
         {filter!=="archived" && manage && connected && adding && <CreateTestnetBot board={{...board,instruments:eligibleInstruments}} busy={busy} eligible={complete&&brokerCurrent && brokerStatus?.state === "connected" && !brokerStatus.lastError && board.instruments.every(i => brokerStatus.instruments.some(j => j.id === i.id))} submit={submit}/>}
         {desk.filter}
@@ -335,7 +334,7 @@ export default function TestnetBots({route="/Automation-page",title = "Delta TES
             await Promise.all(["testnet-bots","testnet-broker","testnet-lifecycle"].map(name=>workspace.queries.invalidateQueries({queryKey:workspace.viewKey("futures:PAPER:"+name)})));
         });
     };
-    const sync=<TestnetSync status={brokerQuery.isSuccess?brokerQuery.data:undefined} current={brokerCurrent}/>;
-    if(query.isError)return <>{sync}<DataState state="error" retry={()=>void query.refetch()}>{query.error instanceof LifecycleError?query.error.message:"Unable to read TESTNET bots. Check your session and broker connection, then retry."}</DataState></>;
-    return <>{sync}{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}{brokerQuery.data?.lastError && <DataState state="error">{brokerQuery.data.lastError}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard route={route} key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent && !manualBusy} refresh={refreshBroker} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
+    const streaming=useTestnetSync(brokerQuery.isSuccess&&!!brokerQuery.data);
+    if(query.isError)return <DataState state="error" retry={()=>void query.refetch()}>{query.error instanceof LifecycleError?query.error.message:"Unable to read TESTNET bots. Check your session and broker connection, then retry."}</DataState>;
+    return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}{brokerQuery.data?.lastError && <DataState state="error">{brokerQuery.data.lastError}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard streaming={streaming} refreshing={brokerQuery.isFetching||manualBusy} failed={brokerQuery.isError} route={route} key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={brokerQuery.data} brokerCurrent={brokerCurrent && !manualBusy} refresh={refreshBroker} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
 }

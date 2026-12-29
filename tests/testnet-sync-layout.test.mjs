@@ -1,0 +1,46 @@
+import {Router} from "wouter";
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createElement as h} from "react";
+import {renderToStaticMarkup as render} from "react-dom/server";
+import {createServer} from "vite";
+import {resolve} from "node:path";
+
+test("TESTNET refresh cycles keep a single status strip and stable layout before search",async()=>{
+ const server=await createServer({configFile:false,ssr:{noExternal:["@tanstack/react-query"]},resolve:{alias:{"@":resolve("client/src")}},
+  esbuild:{jsx:"automatic"},server:{middlewareMode:true,watch:null,hmr:false},optimizeDeps:{noDiscovery:true},
+  plugins:[{name:"testnet-query-fixtures",enforce:"pre",
+   resolveId(id){
+    if(id==="@tanstack/react-query")return "\0queries";
+    if(id==="./provider"||id==="../provider")return "\0session";
+   },
+   load(id){
+    if(id==="\0session")return "export const useSessionFoundation=()=>({workspace:{viewKey:k=>[k]},stream:{delivery:{}}})";
+    if(id==="\0queries")return "export const queries={}; export const useQuery=({queryKey})=>queries[queryKey[0]]";
+   }
+  }]});
+ try{
+  const {default:Bots}=await server.ssrLoadModule("/client/src/session/testnet-bots.tsx");
+  const {queries}=await server.ssrLoadModule("\0queries");
+  const success={isSuccess:true,isFetchedAfterMount:true,fetchStatus:"idle"};
+  queries["testnet-execution"]={...success,data:{armed:false}};
+  queries["futures:PAPER:testnet-bots"]={...success,data:{items:[],brokerState:"connected",instruments:[],strategies:[],frames:[]}};
+  queries["futures:PAPER:testnet-lifecycle"]={...success,data:{items:[]}};
+  let baseline;
+  for(const state of ["Verified","Refreshing","Verified","Refreshing","Stale","Broker read failed","Verified"]){
+   const fetching=state==="Refreshing",failed=state==="Broker read failed";
+   queries["futures:PAPER:testnet-broker"]={...success,isSuccess:!failed,isError:failed,isFetching:fetching,
+    fetchStatus:fetching?"fetching":"idle",data:{enrolled:true,state:"connected",lastError:null,instruments:[],
+     lastVerifiedAt:new Date(Date.now()-(state==="Stale"?16000:0)).toISOString()}};
+   const html=render(h(Router,{ssrPath:"/Automation-page?mode=testnet"},h(Bots)));
+   const search=html.indexOf('aria-label="Find trading bots"');
+   assert.ok(search>0);
+   const prefix=html.slice(0,search);
+   assert.equal(prefix.match(/broker-sync-strip/g)?.length,1);
+   assert.ok(prefix.includes(state+" ·")||prefix.includes(state+"…"));
+   const structure=prefix.match(/<\/?[a-z0-9-]+/gi);
+   baseline??=structure;
+   assert.deepEqual(structure,baseline);
+  }
+ }finally{await server.close();}
+});

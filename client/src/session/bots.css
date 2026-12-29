@@ -62,3 +62,18 @@
  .studio-list .bot-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
  .studio-list .bot-stats dt{font-size:11px}
 }
+
+/* Keep transport and verification changes in fixed tracks above the bot desk. */
+.desk-strip.broker-sync-strip {
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ min-width:0;
+}
+.broker-sync-strip>* {white-space:nowrap;overflow:auto;scrollbar-width:none}
+@media(min-width:1100px){
+ .desk-strip.broker-sync-strip {grid-template-columns:1fr 1.5fr 1fr auto}
+}
+@media(max-width:640px){
+ .desk-strip.broker-sync-strip {grid-template-columns:minmax(0,1fr)}
+ .desk-strip.broker-sync-strip a {margin-left:0}
+}
