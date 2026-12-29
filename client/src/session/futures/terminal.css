@@ -32,7 +32,23 @@
 .futures-actions, .futures-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .futures-pagination > span { font-size: .77rem; color: var(--astra-muted); margin-right: auto; }
 .futures-terminal .terminal-button { min-height: 2.05rem; }
-.futures-terminal .terminal-button.futures-primary:not(:disabled) { background: var(--astra-accent); border-color: transparent; color: var(--astra-bg); font-weight: 700; }
+.futures-terminal .terminal-button.futures-primary:not(:disabled) {
+  --primary-edge: color-mix(in srgb, var(--astra-accent) 40%, transparent);
+  background: transparent;
+  box-shadow: inset 0 0 6px var(--primary-edge);
+  border-color: var(--primary-edge);
+  color: var(--astra-ink);
+  font-weight: 700;
+}
+.futures-terminal .terminal-button.futures-primary:not(:disabled):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--astra-accent) 64%, transparent);
+  box-shadow: none;
+  border-color: transparent;
+  color: var(--astra-bg);
+}
+[data-theme="light"] .futures-terminal .terminal-button.futures-primary:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--astra-ink);
+}
 .futures-terms { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .4rem .75rem; color: var(--astra-ink); }
 .futures-terms dt, .futures-metrics dt { color: var(--astra-muted); font-size: .75rem; }
 .futures-terms dd { margin-top: .15rem; overflow-wrap: anywhere; text-transform: capitalize; }
@@ -77,3 +93,27 @@
 .futures-progress progress::-moz-progress-bar { background: var(--astra-accent); }
 
 .futures-terminal .verification-time {display:inline-block;min-width:8ch;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.portfolio-accounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: var(--desk-gap, .875rem);
+  min-width: 0;
+}
+.windowed-table .futures-table-scroll {
+  max-height: clamp(14rem, 38dvh, 24rem);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.windowed-table .futures-table { border-collapse: separate; border-spacing: 0; }
+.windowed-table th { position: sticky; top: 0; z-index: 1; }
+.terminal-shell .portfolio-accounts .futures-table :is(td,th) { padding-inline: 6px; }
+@media (max-width: 620px) {
+  .terminal-shell .windowed-table .futures-table :is(td,th) { padding-inline: 6px; }
+  .portfolio-fills td:first-child {
+    width: 12ch;
+    min-width: 12ch;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

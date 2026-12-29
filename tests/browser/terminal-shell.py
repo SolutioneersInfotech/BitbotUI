@@ -171,6 +171,33 @@ def workspaces(p,errors):
             goto(path)
             p.get_by_text(marker,exact=True).first.wait_for()
             expect(p.locator('main h1').first).to_have_text(title)
+            if path in ('/', '/Automation-page'):
+                create=p.get_by_role('link' if path=='/' else 'button',name='New Bot',exact=True)
+                expect(create).to_be_visible()
+                p.mouse.move(0,0)
+                assert 'inset' in create.evaluate('e=>getComputedStyle(e).boxShadow')
+                create.hover()
+                expect(create).to_have_css('opacity','1')
+                expect(create).to_have_css('background-image','none')
+                expect(create).to_have_css('box-shadow','none')
+                assert '0.64' in create.evaluate('e=>getComputedStyle(e).backgroundColor')
+                p.mouse.move(0,0)
+                if path=='/Automation-page':
+                    setup=p.get_by_role('dialog',name='New Bot')
+                    top=p.locator('.bot-card').first.bounding_box()['y']
+                    create.click()
+                    expect(setup).to_be_visible()
+                    assert p.locator('.bot-card').first.bounding_box()['y']==top
+                    button('Continue').click()
+                    expect(setup).to_contain_text('Step 2 of 6')
+                    assert setup.evaluate('e=>e.scrollWidth<=e.clientWidth')
+                    box,anchor=setup.bounding_box(),create.bounding_box()
+                    assert box['y']>=anchor['y']+anchor['height']
+                    assert 0<box['x'] and box['x']+box['width']<width
+                    p.screenshot(path=output/f'bot-setup-{width}.png')
+                    p.keyboard.press('Escape')
+                    expect(setup).to_be_hidden()
+                    expect(create).to_be_focused()
             if path!='/Automation-page':
                 assert not p.locator('main .bot-card,main .desk-filter').count()
             else:
@@ -188,6 +215,7 @@ def workspaces(p,errors):
     goto('/strategies')
     p.get_by_text('Configure Channel Breaker',exact=True).click()
     button('Continue').click()
+    p.get_by_label('Delta TESTNET instrument').select_option(index=1)
     button('Continue').click()
     expect(p.get_by_role('combobox',name='Strategy',exact=True)).to_have_value(strategies[1]['id'])
     button('Continue').click()
@@ -197,7 +225,7 @@ def workspaces(p,errors):
     size.fill('1')
     button('Continue').click()
     button('Continue').click()
-    expect(button('Create stopped TESTNET bot')).to_be_enabled()
+    expect(button('Create stopped bot')).to_be_enabled()
     button('Back').click()
     expect(p.get_by_label('Stop-loss %')).to_be_visible()
     p.go_back()
@@ -568,6 +596,89 @@ def markets(p,errors):
     assert not errors and not writes,(errors,writes)
     print('PASS markets and analysis')
 
+def portfolio(p,errors):
+    from playwright.sync_api import expect
+    broker=data['/testnet/broker']
+    broker['balances']+=[dict(asset=a,balance='0',available='0',blockedMargin='0') for a in ('INR','BTC','ETH')]
+    broker['fills']=[dict(id=f'{i:032x}',productId=str(84+i%2),symbol=symbols[i%2],side=['buy','sell'][i%2],
+                          size='1',price=prices[i%2],fee='0.012',createdAt=stamp) for i in range(63)]
+    broker['positions']=[dict(productId='86',symbol='SOLUSD',size='1',entryPrice='165',markPrice='165.09',
+                              margin='50',liquidationPrice=None,unrealizedPnl='0.09')]
+    p.goto(origin+'/portfolio?mode=testnet')
+    table=p.get_by_role('region',name='TESTNET recent fills')
+    rows=table.locator('tbody tr')
+    expect(rows).to_have_count(25)
+    panels=p.locator('.portfolio-accounts > section')
+    for width in (1920,1440,1280,390):
+        p.set_viewport_size(dict(width=width,height=900))
+        left,right=[panels.nth(i).bounding_box() for i in range(2)]
+        if width>=1280:
+            assert left['y']==right['y'] and left['height']==right['height'] and left['x']+left['width']<right['x']
+        else:
+            assert left['y']+left['height']<right['y']
+        assert p.locator('#terminal-content').evaluate('el=>el.scrollWidth<=el.clientWidth')
+        assert table.evaluate('el=>el.clientHeight<=384 && el.scrollHeight>el.clientHeight')
+        panels.first.evaluate("el=>el.scrollIntoView({block:'start'})")
+        p.screenshot(path=output/f'portfolio-{width}.png')
+    table.focus()
+    for count in (50,63):
+        table.press('End')
+        expect(rows).to_have_count(count)
+        assert table.evaluate("el=>el.scrollTop>0 && Math.abs(el.querySelector('th').getBoundingClientRect().top-el.getBoundingClientRect().top)<2")
+    assert len(set(rows.locator('td:first-child').all_text_contents()))==63
+    select=p.get_by_label('Activity instrument')
+    select.select_option('BTCUSD')
+    expect(rows).to_have_count(25)
+    assert table.evaluate('el=>el.scrollTop')==0
+    table.evaluate('el=>el.scrollTop=el.scrollHeight')
+    expect(rows).to_have_count(32)
+    assert set(rows.locator('td:nth-child(2)').all_text_contents())=={'BTCUSD'}
+    select.select_option('SOLUSD')
+    expect(p.get_by_text('No matching fills in this snapshot.')).to_be_visible()
+    assert not errors and not writes,(errors,writes)
+    print('PASS portfolio layout, scrolling, sticky headers, instrument filters and empty state')
+
+def activity_tables(p,errors):
+    from playwright.sync_api import expect
+    data['/testnet/broker']['fills']=[
+        dict(id=f'fill-{i:03}',productId=str(84+i%2),symbol=symbols[i%2],side=['buy','sell'][i%2],
+             size=str(i+1),price=prices[i%2],fee='0.012',createdAt=stamp) for i in range(63)]
+    for route,title in [('flight-recorder','Event ledger'),('profit','Reported fills & fees')]:
+        p.goto(origin+'/'+route+'?mode=testnet')
+        expect(p.get_by_role('heading',name=title,exact=True)).to_be_visible()
+        table=p.get_by_role('region',name='Activity evidence')
+        rows=table.locator('tbody tr')
+        expect(rows).to_have_count(25)
+        for width in (1440,390):
+            p.set_viewport_size(dict(width=width,height=900))
+            assert p.locator('#terminal-content').evaluate('el=>el.scrollWidth<=el.clientWidth')
+            assert table.evaluate('el=>el.clientHeight<=384 && el.scrollHeight>el.clientHeight')
+            p.screenshot(path=output/f'{route}-{width}.png')
+        p.get_by_label('Event category').select_option('Fill')
+        table.focus()
+        for count in (50,63):
+            table.press('End')
+            expect(rows).to_have_count(count)
+            assert table.evaluate("el=>el.scrollTop>0 && Math.abs(el.querySelector('th').getBoundingClientRect().top-el.getBoundingClientRect().top)<2")
+        assert len(set(rows.locator('button').all_text_contents()))==63
+        rows.last.get_by_role('button').click()
+        expect(p.get_by_role('dialog')).to_contain_text('fill-062')
+        p.keyboard.press('Escape')
+        expect(rows.last.get_by_role('button')).to_be_focused()
+        p.get_by_label('Event symbol').select_option('BTCUSD')
+        expect(rows).to_have_count(25)
+        assert table.evaluate('el=>el.scrollTop')==0
+        search=p.get_by_label('Search events')
+        search.fill('fill-062')
+        expect(rows).to_have_count(1)
+        expect(search).to_be_focused()
+        p.locator('input[type=date]').fill('1999-01-01')
+        expect(p.get_by_text('No matching observations',exact=False)).to_be_visible()
+        p.get_by_role('button',name='Clear',exact=True).click()
+        expect(rows).to_have_count(25)
+    assert not errors and not writes,(errors,writes)
+    print('PASS activity table scrolling, filtering, drawers and reset')
+
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
     p=b.new_page(service_workers='block')
@@ -575,6 +686,14 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    if '--activity' in sys.argv:
+        activity_tables(p,errors)
+        b.close()
+        sys.exit(0)
+    if '--portfolio' in sys.argv:
+        portfolio(p,errors)
+        b.close()
+        sys.exit(0)
     if '--markets' in sys.argv:
         markets(p,errors)
         b.close()

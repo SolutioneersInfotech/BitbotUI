@@ -1,6 +1,7 @@
 import {readList,saveList} from "./bot-view";
 import {Children,useState,type ReactNode} from "react";
-import {LayoutGrid,Rows3,Search} from "lucide-react";
+import * as Popover from "@radix-ui/react-popover";
+import {LayoutGrid,Rows3,Search,Plus,X} from "lucide-react";
 import {Dialog,DialogTitle,DialogContent,DialogDescription,DialogFooter} from "@/components/ui/dialog";
 import {DataState} from "@/components/terminal/states";
 import {Button} from "./futures/shared";
@@ -69,6 +70,21 @@ export function Confirm({name,description,disabled,run}:{name:string;description
                 <Button primary disabled={disabled} onClick={()=>{set(false);run();}}>Confirm {name.toLowerCase()}</Button></DialogFooter>
         </DialogContent>
     </Dialog>;
+}
+
+export function BotSetup({open,onOpenChange,children}:{open:boolean;onOpenChange:(open:boolean)=>void;children:ReactNode}) {
+    return <Popover.Root open={open} onOpenChange={onOpenChange}>
+        <Popover.Trigger asChild>
+            <button type="button" className="terminal-button futures-primary"><Plus size={15}/>New Bot</button>
+        </Popover.Trigger>
+        <Popover.Content className="bot-setup-popover futures-panel" aria-label="New Bot" align="end" sideOffset={8} collisionPadding={12}>
+            <div className="futures-section-title">
+                <h2>New Bot</h2>
+                <Popover.Close className="terminal-icon" aria-label="Close bot setup"><X size={16}/></Popover.Close>
+            </div>
+            {children}
+        </Popover.Content>
+    </Popover.Root>;
 }
 
 export function Wizard({children,allowed,step,move}:{children:ReactNode;allowed:boolean[];step:number;move:(step:number)=>void}){

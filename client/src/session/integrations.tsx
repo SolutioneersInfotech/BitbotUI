@@ -6,7 +6,7 @@ import {DataState} from "@/components/terminal/states";
 import {formatDecimal,formatLeverage} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
 import {standardEnabled} from "./demo-gate";
-import {Button,FuturesData,Header,Metrics,Table,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
+import {Button,FuturesData,Header,Metrics,Table,useTableWindow,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
 import "./futures/terminal.css";
 
 function ReadOnlyProjection({data}:{data:Models["BrokerSnapshot"]}) {
@@ -79,6 +79,21 @@ function Connector({provider}:{provider:Models["BrokerCatalogue"]["items"][numbe
     </section>;
 }
 
+function ExchangeFills({fills}:{fills:Models["TestnetBrokerStatus"]["fills"]}) {
+    const {shown,onScroll}=useTableWindow(fills.length);
+    return <section className="futures-panel portfolio-fills windowed-table">
+        <div className="futures-section-title">
+            <h2>Recent exchange fills</h2>
+            {fills.length>0&&<span role="status">{shown} of {fills.length} in this snapshot</span>}
+        </div>
+        {fills.length?<Table label="TESTNET recent fills" labels={["Fill","Symbol","Side","Size","Price","Fee"]}
+            onScroll={onScroll}>
+            {fills.slice(0,shown).map(f=><tr key={f.id}><td>{f.id}</td><td>{f.symbol}</td><td>{f.side??"Unavailable"}</td>
+                <td>{formatDecimal(f.size)}</td><td>{formatDecimal(f.price)}</td><td>{formatDecimal(f.fee)}</td></tr>)}
+        </Table>:<DataState state="empty">No matching fills in this snapshot.</DataState>}
+    </section>;
+}
+
 export function TestnetProjection({status,portfolio=false}:{portfolio?:boolean;status:Models["TestnetBrokerStatus"]}) {
     const [instrument,choose]=useState("");
     const symbols=Array.from(new Set([...status.positions,...status.orders,...status.fills].map(x=>x.symbol)));
@@ -89,31 +104,28 @@ export function TestnetProjection({status,portfolio=false}:{portfolio?:boolean;s
         <label>Account activity · <select className="terminal-button" aria-label="Activity instrument" value={instrument} onChange={e=>choose(e.target.value)}>
             <option value="">All instruments</option>{Array.from(new Set([...symbols,instrument].filter(Boolean))).map(x=><option key={x}>{x}</option>)}
         </select></label>
-        <section className="futures-panel"><h2>Wallet balances</h2>
-            {status.balances.length?<Table label="TESTNET wallet balances" labels={["Asset","Balance","Available","Blocked margin"]}>
-                {status.balances.map(b=><tr key={b.asset}><td>{b.asset}</td><td>{formatDecimal(b.balance)}</td>
-                    <td>{formatDecimal(b.available)}</td><td>{formatDecimal(b.blockedMargin)}</td></tr>)}
-            </Table>:<DataState state="empty">No TESTNET wallet balances returned.</DataState>}
-        </section>
-        <section className="futures-panel"><h2>Positions &amp; open orders</h2>
-            <p>{positions.length} open positions · {orders.length} open orders</p>
-            {positions.length>0?<Table label="TESTNET positions" labels={["Symbol","Size","Entry","Mark","Margin","Liquidation","Unrealized P&L"]}>
-                {positions.map(p=><tr key={p.productId}><td>{p.symbol}</td><td>{formatDecimal(p.size)}</td>
-                    <td>{formatDecimal(p.entryPrice)}</td><td>{formatDecimal(p.markPrice)}</td><td>{formatDecimal(p.margin)}</td>
-                    <td>{formatDecimal(p.liquidationPrice)}</td><td>{formatDecimal(p.unrealizedPnl)}</td></tr>)}
-            </Table>:<DataState state="empty">No matching positions in this snapshot.</DataState>}
-            {orders.length>0?<Table label="TESTNET open orders" labels={["Order","Symbol","Side","Size","Remaining","Limit","State","Reduce-only"]}>
-                {orders.map(o=><tr key={o.id}><td>{o.id}</td><td>{o.symbol}</td><td>{o.side??"Unavailable"}</td>
-                    <td>{formatDecimal(o.size)}</td><td>{formatDecimal(o.remaining)}</td><td>{formatDecimal(o.limitPrice)}</td>
-                    <td>{o.state}</td><td>{o.reduceOnly?"Yes":"No"}</td></tr>)}
-            </Table>:<DataState state="empty">No matching orders in this snapshot.</DataState>}
-        </section>
-        <section className="futures-panel"><h2>Recent exchange fills</h2>
-            {fills.length?<Table label="TESTNET recent fills" labels={["Fill","Symbol","Side","Size","Price","Fee"]}>
-                {fills.map(f=><tr key={f.id}><td>{f.id}</td><td>{f.symbol}</td><td>{f.side??"Unavailable"}</td>
-                    <td>{formatDecimal(f.size)}</td><td>{formatDecimal(f.price)}</td><td>{formatDecimal(f.fee)}</td></tr>)}
-            </Table>:<DataState state="empty">No matching fills in this snapshot.</DataState>}
-        </section>
+        <div className="portfolio-accounts">
+            <section className="futures-panel"><h2>Wallet balances</h2>
+                {status.balances.length?<Table label="TESTNET wallet balances" labels={["Asset","Balance","Available","Blocked margin"]}>
+                    {status.balances.map(b=><tr key={b.asset}><td>{b.asset}</td><td>{formatDecimal(b.balance)}</td>
+                        <td>{formatDecimal(b.available)}</td><td>{formatDecimal(b.blockedMargin)}</td></tr>)}
+                </Table>:<DataState state="empty">No TESTNET wallet balances returned.</DataState>}
+            </section>
+            <section className="futures-panel"><h2>Positions &amp; open orders</h2>
+                <p>{positions.length} open {positions.length===1?"position":"positions"} · {orders.length} open {orders.length===1?"order":"orders"}</p>
+                {positions.length>0?<Table label="TESTNET positions" labels={["Symbol","Size","Entry","Mark","Margin","Liquidation","Unrealized P&L"]}>
+                    {positions.map(p=><tr key={p.productId}><td>{p.symbol}</td><td>{formatDecimal(p.size)}</td>
+                        <td>{formatDecimal(p.entryPrice)}</td><td>{formatDecimal(p.markPrice)}</td><td>{formatDecimal(p.margin)}</td>
+                        <td>{formatDecimal(p.liquidationPrice)}</td><td>{formatDecimal(p.unrealizedPnl)}</td></tr>)}
+                </Table>:<DataState state="empty">No matching positions in this snapshot.</DataState>}
+                {orders.length>0?<Table label="TESTNET open orders" labels={["Order","Symbol","Side","Size","Remaining","Limit","State","Reduce-only"]}>
+                    {orders.map(o=><tr key={o.id}><td>{o.id}</td><td>{o.symbol}</td><td>{o.side??"Unavailable"}</td>
+                        <td>{formatDecimal(o.size)}</td><td>{formatDecimal(o.remaining)}</td><td>{formatDecimal(o.limitPrice)}</td>
+                        <td>{o.state}</td><td>{o.reduceOnly?"Yes":"No"}</td></tr>)}
+                </Table>:<DataState state="empty">No matching orders in this snapshot.</DataState>}
+            </section>
+        </div>
+        <ExchangeFills key={instrument} fills={fills}/>
         </>}
         {!portfolio&&<section className="futures-panel"><h2>Discovered Delta TESTNET instruments</h2>
             {status.instruments.length?<Table label="TESTNET instruments" labels={["Symbol","Kind","Tick","Lot","Settlement","Mark","Max leverage"]}>

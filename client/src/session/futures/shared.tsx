@@ -1,5 +1,5 @@
 import {LifecycleError} from "../retirement-state";
-import {useEffect,useRef,useState,type ReactNode} from "react";
+import {useEffect,useRef,useState,type ReactNode,type UIEventHandler} from "react";
 import {useQuery,type UseQueryResult,type UseQueryOptions} from "@tanstack/react-query";
 import type {components} from "@/api/futures.generated";
 import {DataState} from "@/components/terminal/states";
@@ -116,8 +116,21 @@ export function PortfolioFacts({portfolio,detail=false}:{portfolio:Models["Portf
     </>;
 }
 
-export function Table({labels,children,label}:{labels:string[];children:ReactNode;label:string}) {
-    return <div className="futures-table-scroll" tabIndex={0} role="region" aria-label={label}>
+const rowBatch=25;
+
+// Page through an already authorized snapshot. The parent keys the window by its filters.
+export function useTableWindow(total:number) {
+    const [limit,setLimit]=useState(rowBatch);
+    const shown=Math.min(limit,total);
+    const onScroll:UIEventHandler<HTMLDivElement>=({currentTarget:table})=>{
+        if(shown<total&&table.scrollHeight-table.clientHeight-table.scrollTop<=100)
+            setLimit(shown+rowBatch);
+    };
+    return {shown,onScroll};
+}
+
+export function Table({labels,children,label,onScroll}:{labels:string[];children:ReactNode;label:string;onScroll?:UIEventHandler<HTMLDivElement>}) {
+    return <div className="futures-table-scroll" onScroll={onScroll} tabIndex={0} role="region" aria-label={label}>
         <table className="futures-table"><thead><tr>{labels.map(title=><th scope="col" key={title}>{title}</th>)}</tr></thead>
         <tbody>{children}</tbody></table>
     </div>;

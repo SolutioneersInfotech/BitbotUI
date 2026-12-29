@@ -217,3 +217,20 @@ test("renewal follows venue verification time even without bots and stops on fai
  assert.equal(refreshDelay({...s,state:"error"},30000),null);
  assert.equal(refreshDelay({...s,enrolled:false},30000),null);
 });
+
+test("BTCUSD margin rejection recovery supersedes only the historical warning, preserving open exposure",async()=>{
+    const {deriveTestnetBotDisplay}=await import("../client/src/session/testnet-state.ts");
+    const warning={event:"order_uncertain",detail:"Order submission uncertain/rejected (insufficient_margin); reconciliation required."};
+    const recovered={event:"margin_rejection_verified",detail:"Entry rejected by Delta TESTNET (insufficient_margin)."};
+    const display=(activity,lastError=recovered.detail)=>deriveTestnetBotDisplay({
+        instrumentId:"84",symbol:"BTCUSD",state:"running",activity,lastError,orders:[],fills:[{size:"10",side:"sell"}]},
+        "connected",{current:true,snapshot:{state:"connected",enrolled:true,lastVerifiedAt:new Date().toISOString(),
+        lastError:null,orders:[],positions:[{productId:"84",size:"-10",symbol:"BTCUSD"}]}});
+    assert.equal(display([warning],warning.detail).status,"reconciliation_pending");
+    const result=display([warning,recovered]);
+    assert.equal(result.status,"running");
+    assert.match(result.positionNote,/-10 contracts/);
+    assert.equal(display([recovered,warning]).status,"reconciliation_pending");
+    assert.equal(display([{event:"order_unknown"},recovered]).status,"reconciliation_pending");
+    assert.equal(display([warning,recovered],warning.detail).status,"reconciliation_pending");
+});
