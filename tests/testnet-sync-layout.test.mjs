@@ -22,7 +22,7 @@ test("TESTNET refresh cycles keep a single status strip and stable layout before
  try{
   const {default:Bots}=await server.ssrLoadModule("/client/src/session/testnet-bots.tsx");
   const {queries}=await server.ssrLoadModule("\0queries");
-  const success={isSuccess:true,isFetchedAfterMount:true,fetchStatus:"idle"};
+  const success={dataUpdatedAt:Date.now(),isSuccess:true,isFetchedAfterMount:true,fetchStatus:"idle"};
   queries["testnet-execution"]={...success,data:{armed:false}};
   queries["futures:PAPER:testnet-bots"]={...success,data:{items:[],brokerState:"connected",instruments:[],strategies:[],frames:[]}};
   queries["futures:PAPER:testnet-lifecycle"]={...success,data:{items:[]}};
@@ -31,7 +31,7 @@ test("TESTNET refresh cycles keep a single status strip and stable layout before
    const fetching=state==="Refreshing",failed=state==="Broker read failed";
    queries["futures:PAPER:testnet-broker"]={...success,isSuccess:!failed,isError:failed,isFetching:fetching,
     fetchStatus:fetching?"fetching":"idle",data:{enrolled:true,state:"connected",lastError:null,instruments:[],
-     lastVerifiedAt:new Date(Date.now()-(state==="Stale"?16000:0)).toISOString()}};
+     lastVerifiedAt:new Date(success.dataUpdatedAt-(state==="Stale"?16000:0)).toISOString()}};
    const html=render(h(Router,{ssrPath:"/Automation-page?mode=testnet"},h(Bots)));
    const search=html.indexOf('aria-label="Find trading bots"');
    assert.ok(search>0);
@@ -43,4 +43,23 @@ test("TESTNET refresh cycles keep a single status strip and stable layout before
    assert.deepEqual(structure,baseline);
   }
  }finally{await server.close();}
+});
+
+test("invalidation retains scoped display only until exchange expiry, never command authority",async()=>{
+ const {brokerPresentation}=await import("../client/src/session/testnet-state.ts");
+ const now=Date.now();
+ const data={state:"connected",enrolled:true,lastError:null,lastVerifiedAt:new Date(now-14000).toISOString()};
+ const query={data,dataUpdatedAt:now,isSuccess:true,isFetchedAfterMount:true,isStale:true,fetchStatus:"fetching"};
+ const pending=brokerPresentation(query,now);
+ assert.equal(pending.displayCurrent,true);
+ assert.equal(pending.actionCurrent,false);
+ assert.equal(pending.retirementCurrent,false);
+ assert.equal(brokerPresentation(query,now+1000).displayCurrent,false);
+ for(const change of [{isSuccess:false},{isFetchedAfterMount:false},{isPlaceholderData:true}]){
+    const result=brokerPresentation({...query,...change},now);
+    assert.equal(result.status,undefined);
+    assert.equal(result.displayCurrent,false);
+ }
+ for(const state of ["unauthorized","error","disconnected"])
+    assert.equal(brokerPresentation({...query,data:{...data,state}},now).displayCurrent,false);
 });

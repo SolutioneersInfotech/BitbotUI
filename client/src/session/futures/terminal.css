@@ -75,3 +75,5 @@
 .futures-progress progress::-webkit-progress-bar { background: var(--astra-raised); }
 .futures-progress progress::-webkit-progress-value { background: var(--astra-accent); }
 .futures-progress progress::-moz-progress-bar { background: var(--astra-accent); }
+
+.futures-terminal .verification-time {display:inline-block;min-width:8ch;font-variant-numeric:tabular-nums;white-space:nowrap}

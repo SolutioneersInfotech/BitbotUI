@@ -38,6 +38,20 @@ export function displayableBrokerQuery(query: BrokerQuery): boolean {
         (query.fetchStatus === "idle" || query.fetchStatus === "fetching") && !query.isPlaceholderData;
 }
 
+// Query invalidation requests another read. Only presentation can retain the
+// same-scope result during that read, and never past the venue deadline.
+export function brokerPresentation(query: BrokerQuery & {data?:BrokerStatus;dataUpdatedAt:number}, now=Date.now()) {
+    const visible=query.isSuccess&&query.isFetchedAfterMount&&!query.isPlaceholderData;
+    const status=visible?query.data:undefined;
+    const verified=verifiedSnapshot(status,now)&&testnetBrokerStaleTime(status,query.dataUpdatedAt)>0;
+    return {
+        status,
+        displayCurrent:verified&&(displayableBrokerQuery(query)||query.fetchStatus==="fetching"),
+        retirementCurrent:verified&&displayableBrokerQuery(query),
+        actionCurrent:verified&&isCurrentTestnetBrokerQuery(query),
+    };
+}
+
 export function isCurrentTestnetBrokerQuery(query: BrokerQuery): boolean {
     return query.fetchStatus === "idle" && displayableBrokerQuery(query);
 }

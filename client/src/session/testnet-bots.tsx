@@ -1,4 +1,4 @@
-import {verificationTime,BrokerVerification,useTestnetSync} from "./testnet-sync";
+import {useTestnetBroker,verificationTime,BrokerVerification,useTestnetSync} from "./testnet-sync";
 import {Wizard,Problem,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
 import {Insights} from "./insights";
 import {Drawer} from "./activity";
@@ -13,7 +13,7 @@ import {OctagonAlert,Plus,RefreshCw} from "lucide-react";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
-import {verifiedSnapshot,refreshDelay,deriveTestnetBotDisplay,displayableBrokerQuery,isCurrentTestnetBrokerQuery,isTestnetStopReconciled,testnetBrokerStaleTime,testnetCommandIntent} from "./testnet-state";
+import {verifiedSnapshot,refreshDelay,deriveTestnetBotDisplay,isTestnetStopReconciled,testnetCommandIntent} from "./testnet-state";
 import {Button,FuturesData,Header,Metrics,Table,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
 import "./futures/terminal.css";
 import "./bots.css";
@@ -163,12 +163,13 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
     </form>;
 }
 
-function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus, displayCurrent, brokerCurrent, refresh, title, manage, refreshBusy}: {
+function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus, displayCurrent, retirementVerified, brokerCurrent, refresh, title, manage, refreshBusy}: {
     streaming:boolean;refreshing:boolean;failed:boolean;
     route:Destination;
     board: Board;
     brokerStatus?: BrokerStatus;
     displayCurrent: boolean;
+    retirementVerified: boolean;
     brokerCurrent: boolean;
     refresh: () => void;
     refreshBusy?: boolean;
@@ -233,7 +234,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     const account=connected&&displayCurrent&&verifiedSnapshot(brokerStatus)&&brokerStatus?.enrolled&&brokerStatus.state==="connected"&&!brokerStatus.lastError?brokerStatus:null;
     // Retirement revalidates at the server. A background read alone does not
     // revoke fresh lifecycle evidence. Keep execution on the stricter idle gate.
-    const retirementCurrent=!!account&&!busy&&!refreshBusy&&lifecycle.isSuccess&&
+    const retirementCurrent=retirementVerified&&!!account&&!busy&&!refreshBusy&&lifecycle.isSuccess&&
         lifecycle.isFetchedAfterMount&&!lifecycle.isPlaceholderData&&lifecycle.fetchStatus!=="paused";
     const complete=lifecycle.isSuccess&&lifecycle.isFetchedAfterMount&&active.every(b=>rows.some(r=>fresh(r)&&r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId));
     const emergency=active.length>0&&<Confirm name="Emergency stop all" disabled={busy}
@@ -321,11 +322,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
 
 export default function TestnetBots({route="/Automation-page",title = "Delta TESTNET Automation", manage = true}: {route?:Destination;title?: string; manage?: boolean}) {
     const query = useFuturesQuery("PAPER", "testnet-bots", (api) => api.testnetBotBoard());
-    const brokerQuery = useFuturesQuery("PAPER", "testnet-broker", (api) => api.testnetBrokerStatus(), true, {
-        staleTime: (query) => testnetBrokerStaleTime(query.state.data,query.state.dataUpdatedAt),
-        refetchOnMount: "always",
-    });
-    const brokerCurrent = isCurrentTestnetBrokerQuery(brokerQuery)&&verifiedSnapshot(brokerQuery.data);
+    const {query:brokerQuery,status,displayCurrent,retirementCurrent,actionCurrent}=useTestnetBroker();
     const {workspace} = useSessionFoundation();
     const refreshAction = useFuturesAction();
     const manualBusy = Boolean(refreshAction.busy);
@@ -340,5 +337,5 @@ export default function TestnetBots({route="/Automation-page",title = "Delta TES
     };
     const streaming=useTestnetSync(brokerQuery.isSuccess&&!!brokerQuery.data);
     if(query.isError)return <DataState state="error" retry={()=>void query.refetch()}>{query.error instanceof LifecycleError?query.error.message:"Unable to read TESTNET bots. Check your session and broker connection, then retry."}</DataState>;
-    return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard streaming={streaming} refreshing={brokerQuery.isFetching||manualBusy} failed={brokerQuery.isError} route={route} key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={brokerQuery.data} displayCurrent={displayableBrokerQuery(brokerQuery)&&verifiedSnapshot(brokerQuery.data)} brokerCurrent={brokerCurrent && !manualBusy} refresh={refreshBroker} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
+    return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard streaming={streaming} refreshing={brokerQuery.isFetching||manualBusy} failed={brokerQuery.isError} route={route} key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={status} displayCurrent={displayCurrent} retirementVerified={retirementCurrent} brokerCurrent={actionCurrent && !manualBusy} refresh={refreshBroker} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
 }
