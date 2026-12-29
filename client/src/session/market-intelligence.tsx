@@ -1,3 +1,5 @@
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "../api/futures.generated";
 import { useSessionFoundation } from "./provider";
@@ -94,8 +96,22 @@ export function MarketIntelligence({ choice, symbol, frame }: { choice: Choice; 
   });
   if (!request) return <p className="ta-intelligence">Select a supported Delta India TESTNET instrument for intelligence.</p>;
   return <section className="ta-intelligence">
-    <h2>{symbol} · Delta India TESTNET</h2>
-    {query.isError && <button onClick={() => void query.refetch()} disabled={query.isFetching}>Retry intelligence</button>}
+    <div className="ta-intelligence-heading">
+      <h2>{symbol} · Delta India TESTNET</h2>
+      {query.isError && <Tooltip.Provider delayDuration={250}>
+        <Tooltip.Root>
+          <Tooltip.Trigger asChild>
+            <button type="button" aria-label="Retry intelligence" disabled={query.isFetching}
+              onClick={() => void query.refetch()}>
+              <RefreshCw size={16} aria-hidden="true" />
+            </button>
+          </Tooltip.Trigger>
+          <Tooltip.Content className="ta-retry-tip" align="end" sideOffset={6}>
+            Retry intelligence
+          </Tooltip.Content>
+        </Tooltip.Root>
+      </Tooltip.Provider>}
+    </div>
     <IntelligencePanels frame={frame} data={query.isError ? undefined : query.data}
       message={query.isError ? failure(query.error) : query.isPending ? "Loading evidence…" : undefined}/>
   </section>;

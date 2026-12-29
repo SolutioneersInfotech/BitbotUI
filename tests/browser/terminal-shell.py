@@ -462,7 +462,22 @@ def markets(p,errors):
         expect(p.locator('.ta-screen tr[data-active=true]')).to_contain_text('BTCUSD')
     expect(p.locator('.ta-summary h2')).to_contain_text('94,675.00')
     assert calls.count('/market/intelligence')==before
-    button('Retry intelligence').click()
+    retry=button('Retry intelligence')
+    expect(retry.locator('svg')).to_be_visible()
+    assert retry.inner_text()==''
+    heading=p.locator('.ta-intelligence-heading').bounding_box()
+    icon=retry.bounding_box()
+    assert abs(icon['x']+icon['width']-heading['x']-heading['width'])<1
+    assert abs(icon['y']-heading['y'])<1
+    tip=p.get_by_role('tooltip',name='Retry intelligence')
+    retry.hover()
+    expect(tip).to_be_visible()
+    p.screenshot(path=output/'retry.png')
+    p.mouse.move(500,400,steps=12)
+    expect(tip).to_be_hidden()
+    retry.focus()
+    expect(tip).to_be_visible()
+    retry.click()
     expect(p.locator('section.ta-intelligence')).to_contain_text('service temporarily unavailable')
     p.get_by_label('Timeframe',exact=True).select_option('15m')
     expect(p.locator('section.ta-intelligence')).to_contain_text('Access denied')
