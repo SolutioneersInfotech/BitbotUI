@@ -1,14 +1,14 @@
 import {Activity as Ledger,paperEvents,Drawer} from "./activity";
 import {Strategies} from "./insights";
 import type {Destination} from "./standard-routes";
-import {Wizard,Step,Confirm,Counters,useDesk} from "./desk";
+import {Wizard,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
 import {Link,useSearchParams} from "wouter";
 import {DemoRequestError} from "./workspace";
 import {brokerInstruments,instrumentSelection,validBotSelection,contractState} from "./bot-selection";
 import {needsBoardRead,paperDisplay} from "./delivery";
 import {useSessionFoundation} from "./provider";
 import {useEffect,useState,useSyncExternalStore} from "react";
-import {Activity,ChevronDown,ChevronUp,Plus,RefreshCw} from "lucide-react";
+import {Plus,RefreshCw} from "lucide-react";
 import {formatDecimal} from "@/components/terminal/financial";
 import {DataState} from "@/components/terminal/states";
 import {Button,FuturesData,Header,Metrics,Table,percent,sideLabel,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
@@ -43,8 +43,20 @@ function Curve({bot}:{bot:Bot}){
     </svg>;
 }
 
-function Details({bot:b}:{bot:Bot}){
+function Details({bot:b,source}:{bot:Bot;source?:string}){
+    const m=b.metrics;
     return <div className="bot-details">
+        <p>{b.variant} · {b.frame} · {b.scenario} · {sideLabel(b.lots)} · {Math.abs(b.lots)} lots · Event {b.cursor}</p>
+        <div className="bot-line"><div><small>Equity · {source}</small>
+            <strong>{value(b.equity)}</strong>
+            <span className={tint(m.netPnlUSD)}>Net {value(m.netPnlUSD)}</span></div><Curve bot={b}/></div>
+        <dl className="bot-numbers">{[
+            ["Realized",value(b.realized)],["Unrealized",value(b.unrealized)],[b.contract.kind==="future"?"Stress exposure":"Gross exposure",value(b.exposure)],
+            ["Commissions",value(m.feesUSD)],["Funding",value(m.fundingUSD)],["Drawdown",ratio(m.drawdown)],
+            ["Win rate",ratio(m.winRate)],["Profit factor",value(m.profitFactor)],["Fills",b.fillCount]
+        ].map(([label,x])=><div key={label}><dt>{label}</dt><dd>{x}</dd></div>)}</dl>
+        <p>{contractState(b.contract)} · Current contract {b.contract.revision}</p>
+        {b.contract.kind==="future"&&<p>Expiry simulation cut {b.contract.expiry??"Unavailable"} · Settlement model {b.contract.settlement??"Unavailable"} · Successor {b.contract.successor??"None"}</p>}
         <Metrics items={[
             {label:"Worker",value:b.health},{label:"Feed",value:b.feed},{label:"Valuation",value:b.valuation},
             {label:"Collateral",value:value(b.margin)},{label:"Maintenance",value:value(b.maintenance)},
@@ -134,7 +146,6 @@ function Dashboard({board,refresh,stale,eligibilityStale,title="Paper bots",mana
     const [params]=useSearchParams();
     const [adding,setAdding]=useState(!board.items.length||params.has("strategy"));
     const [opener,setOpener]=useState<HTMLButtonElement>();
-    const [managed,selectManaged]=useState("");
     const [open,setOpen]=useState("");
     const busy=Boolean(action.busy)||eligibilityStale;
     const submit=(command:Command)=>action.run(command.action,async(api,signal,key)=>{
@@ -176,33 +187,16 @@ function Dashboard({board,refresh,stale,eligibilityStale,title="Paper bots",mana
         <div className="futures-section-title"><h2>Wallet comparison · USD</h2>
             <span>{board.items.filter(b=>b.state==="running").length} running / {board.items.length} configured</span></div>
         {!board.items.length&&<DataState state="empty">Create a bot to compare isolated PAPER wallets.</DataState>}
-        {desk.compact&&visible.length>0&&<Table label="PAPER wallets" labels={["Instrument","Strategy","State","Lots","Equity USD","Net USD","Fills","Controls"]}>
-            {visible.map(b=><tr key={b.id}><td>{b.instrument} · {b.id.slice(0,6)}</td>
-                <td>{family(board,b.variant)} · {b.frame}</td><td>{rows.find(r=>r.id===b.id)?.state}</td>
-                <td>{b.lots}</td><td>{value(b.equity)}</td><td>{value(b.metrics.netPnlUSD)}</td><td>{b.fillCount}</td>
-                <td><Button onClick={()=>selectManaged(managed===b.id?"":b.id)}>{managed===b.id?"Close":"Manage"}</Button></td></tr>)}
-        </Table>}
-        <div className={"bot-grid "+(desk.compact?"desk-compact":"")}>{visible.filter(b=>!desk.compact||b.id===managed).map(b=>{
+        <div className={"studio-cards"+(desk.compact?" studio-list":"")}>{visible.map(b=>{
             const instrument=board.instruments.find(i=>i.id===b.instrument);
-            const m=b.metrics,expanded=b.id===open;
+            const expanded=b.id===open;
             const control=(name:"start"|"pause"|"resume"|"stop")=>name==="stop"?<Confirm name="Stop" disabled={busy||!instrument?.lifecycle.includes("stop")} description={"Stop new entries on "+b.instrument+"? Any remaining position still needs supervision."} run={()=>submit({action:name,id:b.id,revision:b.revision})}/>:<Button disabled={busy||!instrument?.lifecycle.includes(name)||(["start","resume"].includes(name)&&["awaiting_successor","terminal_flat","reconciliation_required"].includes(b.contract.expiryState??""))} primary={name==="start"||name==="resume"}
                 onClick={()=>submit({action:name,id:b.id,revision:b.revision})}>{name[0].toUpperCase()+name.slice(1)}</Button>;
-            return <article className={"futures-panel bot-card"+(expanded?" expanded":"")} key={b.id} aria-label={family(board,b.variant)}>
-                <div className="futures-section-title"><div>
-                    <h3>{family(board,b.variant)} <small>· {b.frame}</small></h3>
-                    <small>{instrument?.label??b.instrument} · {b.brokerSelection.provider} · {b.scenario} · {b.id.slice(0,6)}</small>
-                </div><span className="bot-state" data-state={b.state}><Activity size={13}/>{b.state}</span></div>
-                <div className="bot-line"><div><small>Equity · {instrument?.source}</small>
-                    <strong>{value(b.equity)}</strong>
-                    <span className={tint(m.netPnlUSD)}>Net {value(m.netPnlUSD)}</span></div><Curve bot={b}/></div>
-                <dl className="bot-numbers">{[
-                    ["Realized",value(b.realized)],["Unrealized",value(b.unrealized)],[b.contract.kind==="future"?"Stress exposure":"Gross exposure",value(b.exposure)],
-                    ["Commissions",value(m.feesUSD)],["Funding",value(m.fundingUSD)],["Drawdown",ratio(m.drawdown)],
-                    ["Win rate",ratio(m.winRate)],["Profit factor",value(m.profitFactor)],["Fills",b.fillCount]
-                ].map(([label,x])=><div key={label}><dt>{label}</dt><dd>{x}</dd></div>)}</dl>
-                <p>{contractState(b.contract)} · Current contract {b.contract.revision}</p>
-                {b.contract.kind==="future"&&<p>Expiry simulation cut {b.contract.expiry??"Unavailable"} · Settlement model {b.contract.settlement??"Unavailable"} · Successor {b.contract.successor??"None"}</p>}
-                <small>{sideLabel(b.lots)} · {Math.abs(b.lots)} lots · Event {b.cursor} · Worker {b.health} · Feed {b.feed}</small>
+            return <article className="futures-panel bot-card" key={b.id} aria-label={family(board,b.variant)}>
+                <BotSummary instrument={instrument?.label??b.instrument} strategy={family(board,b.variant)} frame={b.frame}
+                    status={<span className="bot-state" data-state={b.state}>{rows.find(r=>r.id===b.id)?.state}</span>}
+                    inventory={b.lots} fills={b.fillCount} realized={value(b.realized)} unrealized={value(b.unrealized)}
+                    note={`#${b.id.slice(0,6)} · USD · ${b.health} · ${stale?"Stale snapshot":b.feed}`}/>
                 {b.lots!==0&&(b.feed!=="fresh"||!b.stop||!["leased","recent"].includes(b.health))&&
                     <p className="loss">Protection degraded. Check the worker, feed and stop.</p>}
                 <div className="futures-actions">
@@ -210,9 +204,9 @@ function Dashboard({board,refresh,stale,eligibilityStale,title="Paper bots",mana
                     {manage&&control(b.state==="running"?"pause":b.state==="paused"?"resume":"start")}
                     {manage&&b.state!=="stopped"&&control("stop")}
                     <button className="terminal-button bot-more" aria-expanded={expanded} onClick={e=>{setOpener(e.currentTarget);setOpen(expanded?"":b.id);}}>
-                        Details {expanded?<ChevronUp size={14}/>:<ChevronDown size={14}/>}</button>
+                        View details</button>
                 </div>
-                {expanded&&<Drawer opener={opener} title={b.instrument+" · PAPER"} close={()=>setOpen("")}><Details bot={b}/></Drawer>}
+                {expanded&&<Drawer opener={opener} title={b.instrument+" · PAPER"} close={()=>setOpen("")}><Details bot={b} source={instrument?.source}/></Drawer>}
             </article>;
         })}</div>
         <p className="futures-caption">Synthetic PAPER · Eight wallets per anchor. Only qualified successors advertised by the server are supported. Synthetic sessions and settlement terms apply.</p>

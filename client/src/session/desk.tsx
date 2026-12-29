@@ -1,3 +1,4 @@
+import {readList,saveList} from "./bot-view";
 import {Children,useState,type ReactNode} from "react";
 import {LayoutGrid,Rows3,Search} from "lucide-react";
 import {Dialog,DialogTitle,DialogContent,DialogDescription,DialogFooter} from "@/components/ui/dialog";
@@ -16,7 +17,7 @@ const fields=["instrument","strategy","broker","state"] as const;
 export function useDesk(rows:Row[]){
     const [search,find]=useState("");
     const [sort,order]=useState("");
-    const [compact,toggle]=useState(false);
+    const [compact,toggle]=useState(readList);
     const [choices,set]=useState<Record<string,string>>({});
     const results=rows.filter(r=>fields.every(k=>!choices[k]||choices[k]===r[k]||(k==="state"&&choices[k]==="Attention required"&&priority(r)>0)||(k==="state"&&choices[k]==="Reconciliation Required"&&needsReview(r)))&&
         [r.id,r.instrument,r.strategy,r.frame,r.broker,r.state].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
@@ -33,7 +34,10 @@ export function useDesk(rows:Row[]){
                 <option value="">Default order</option>
                 {[...fields,"frame"].map(k=><option key={k} value={k}>Sort by {k}</option>)}
             </select>
-            <button type="button" className="terminal-button" aria-pressed={compact} onClick={()=>toggle(!compact)}>{compact?<LayoutGrid size={15}/>:<Rows3 size={15}/>}{compact?"Cards":"Compact"}</button>
+            <div className="bot-switch" role="group" aria-label="Bot layout">
+                {[false,true].map(list=><button type="button" key={String(list)} className="terminal-button" aria-pressed={list===compact}
+                    onClick={()=>{toggle(list);saveList(list);}}>{list?<><Rows3 size={15}/>List</>:<><LayoutGrid size={15}/>Grid</>}</button>)}
+            </div>
             {(search||sort||Object.values(choices).some(Boolean))&&<button type="button" className="terminal-button" onClick={()=>{find("");set({});order("");}}>Clear</button>}
         </div>
         {!results.length&&rows.length>0&&<DataState state="empty">No bots match these filters.</DataState>}
@@ -81,4 +85,20 @@ export function Wizard({children,allowed,step,move}:{children:ReactNode;allowed:
 
 export function Problem({message}:{message:string}){
     return <details className="ws-problem"><summary>Check bot status and review the failure before retrying</summary>{message}</details>;
+}
+
+export function BotSummary({instrument,strategy,frame,status,inventory,fills,realized,unrealized,note}:{
+    instrument:string;strategy:string;frame:string;status:ReactNode;inventory:string|number;
+    fills:number;realized:string;unrealized:string;note:string;
+}){
+    return <>
+        <header><div><h3>{instrument}</h3><small>{strategy} · {frame}</small></div>{status}</header>
+        <dl className="bot-stats">
+            <div><dt>Inventory · lots</dt><dd>{inventory}</dd></div>
+            <div><dt>Fills</dt><dd>{fills}</dd></div>
+            <div><dt>Realized P&amp;L</dt><dd>{realized}</dd></div>
+            <div><dt>Unrealized P&amp;L</dt><dd>{unrealized}</dd></div>
+        </dl>
+        <small className="bot-evidence">{note}</small>
+    </>;
 }

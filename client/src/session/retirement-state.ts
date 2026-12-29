@@ -63,3 +63,18 @@ export function badge(row:Life|undefined,display:{status:string;label:string}){
     if(display.status==="reconciliation_pending")return "Reconciliation Required";
     return row&&row.lifecycle===display.status?label(row):display.label;
 }
+
+export function retirementBlock(row:Life|undefined,current:boolean,op:Operation){
+    if(!row)return "Refresh to verify this bot’s revision and lifecycle permissions.";
+    if(row.lifecycle==="archived"||row.archivedAt)return "Archived bots are read-only.";
+    if(["administrative_grant_required","invalid_disposition"].includes(row.reason))return reasonText(row.reason);
+    if(op!=="archive"&&(row.quarantined||row.lifecycle==="quarantined"))return "Permanent quarantine preserves history and blocks reuse.";
+    if(!["stopped","reconciled","quarantined"].includes(row.lifecycle))return "Stop the bot and verify outstanding obligations first.";
+    if(!current||!fresh(row)||!row.generation)return reasonText("refresh_required");
+    if(permitted(row,current).includes(op))return "";
+    if(op==="delete")return "Only unused bots with explicit deletion approval can be deleted.";
+    if(op==="preview")return row.reason==="inventory_mismatch"
+        ?"The server has not authorized a preview. Check account ownership and administrative permissions."
+        :"Requires a verified flat exchange account and a confirmed inventory discrepancy.";
+    return reasonText(row.reason)||"Archive requires verified closure and server approval.";
+}
