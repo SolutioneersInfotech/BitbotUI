@@ -77,3 +77,5 @@
  .desk-strip.broker-sync-strip {grid-template-columns:minmax(0,1fr)}
  .desk-strip.broker-sync-strip a {margin-left:0}
 }
+.broker-sync-strip .verification-time,.bot-card .bot-evidence {font-variant-numeric:tabular-nums;white-space:nowrap}
+.broker-sync-strip .verification-time {display:inline-block;min-width:8ch}

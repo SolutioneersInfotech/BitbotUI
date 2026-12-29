@@ -24,15 +24,22 @@ export function verifiedSnapshot(status: BrokerStatus | undefined, now = Date.no
         testnetBrokerStaleTime(status, now) > 0;
 }
 
-export function isCurrentTestnetBrokerQuery(query: {
+type BrokerQuery = {
     isSuccess: boolean;
     isFetchedAfterMount: boolean;
     isStale: boolean;
     fetchStatus: string;
     isPlaceholderData: boolean;
-}): boolean {
+};
+
+// A background read does not invalidate still-current display evidence.
+export function displayableBrokerQuery(query: BrokerQuery): boolean {
     return query.isSuccess && query.isFetchedAfterMount && !query.isStale &&
-        query.fetchStatus === "idle" && !query.isPlaceholderData;
+        (query.fetchStatus === "idle" || query.fetchStatus === "fetching") && !query.isPlaceholderData;
+}
+
+export function isCurrentTestnetBrokerQuery(query: BrokerQuery): boolean {
+    return query.fetchStatus === "idle" && displayableBrokerQuery(query);
 }
 
 type BrokerObservation = {

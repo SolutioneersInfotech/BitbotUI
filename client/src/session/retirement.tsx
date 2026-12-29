@@ -19,8 +19,8 @@ export function ArchiveCard({row,children}:{row:Life;children?:React.ReactNode})
     </article>;
 }
 const names={archive:"Archive",delete:"Delete",preview:"Reconcile"};
-export function RetirementActions({row,current,choose,refresh,refreshBusy}:{
-    row?:Life;current:boolean;choose:(op:Operation)=>void;refresh:()=>void;refreshBusy?:boolean;
+export function RetirementActions({row,current,displayCurrent=current,choose,refresh,refreshBusy}:{
+    row?:Life;current:boolean;displayCurrent?:boolean;choose:(op:Operation)=>void;refresh:()=>void;refreshBusy?:boolean;
 }){
     if(row?.archivedAt||row?.lifecycle==="archived")return null;
     return <details className="bot-secondary" onKeyDown={e=>{
@@ -28,13 +28,13 @@ export function RetirementActions({row,current,choose,refresh,refreshBusy}:{
     }}>
         <summary className="terminal-button">More actions ▾</summary>
         <div>
-            {(!current||!row||!fresh(row)||!row.generation)&&<Button disabled={refreshBusy} onClick={refresh}>
+            {(!displayCurrent||!row||!fresh(row)||!row.generation)&&<Button disabled={refreshBusy} onClick={refresh}>
                 {refreshBusy?"Refreshing…":"Refresh broker"}
             </Button>}
             {(["archive","delete","preview"] as const).map(op=>{
-                const block=retirementBlock(row,current,op);
+                const block=retirementBlock(row,displayCurrent,op);
                 return <div key={op}>
-                    <Button disabled={!!block} onClick={()=>{if(!retirementBlock(row,current,op))choose(op);}}>{names[op]}</Button>
+                    <Button disabled={!current||!!block} onClick={()=>{if(!retirementBlock(row,current,op))choose(op);}}>{names[op]}</Button>
                     {block&&<small>{block}</small>}
                 </div>;
             })}
