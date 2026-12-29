@@ -131,3 +131,4 @@
  .terminal-shell.atlas .bot-actions .terminal-button{min-height:40px}
  .atlas .futures-metrics>div{border-bottom:1px solid var(--astra-line)}
 }
+.atlas-mode{font-size:11px;font-weight:600;max-width:min(24vw,19rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--astra-ink)}

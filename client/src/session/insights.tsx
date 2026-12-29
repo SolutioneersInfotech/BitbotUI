@@ -32,7 +32,7 @@ export function Strategies({items,mode,ready}:{items:Strategy[];mode:"testnet"|"
   <strong>Eligible instruments</strong><p>{s.instruments.join(" · ")||"None verified"}</p>
   <strong>Timeframes</strong><p>{s.frames.join(" · ")||"Unavailable"}</p>
   <p>{mode==="testnet"?"Configure contracts, exposure cap, daily loss, leverage and stop / target percentages.":"Configure a virtual wallet, scenario and timeframe. Eligibility varies by instrument."}</p>
-  {ready&&s.frames.length>0&&s.instruments.length>0?<Link className="terminal-button futures-primary" href={"/Automation-page?mode="+mode+"&strategy="+encodeURIComponent(s.id)}>Configure {s.label}</Link>:<small>Refresh eligibility before configuring.</small>}
+  {ready&&s.frames.length>0&&s.instruments.length>0?<Link className="terminal-button futures-primary" href={"/Automation-page?strategy="+encodeURIComponent(s.id)}>Configure {s.label}</Link>:<small>Refresh eligibility before configuring.</small>}
  </article>)}</div>{!items.length&&<p>No authorized strategies available.</p>}</section>;
 }
 function Allocation({account}:{account:Account}){
@@ -59,7 +59,7 @@ function Markets({instruments}:{instruments:Board["instruments"]|null}){
  return <><section className="ws-panel"><h2>TESTNET instruments</h2>
   <div className="ws-fields"><input type="search" aria-label="Instrument search" placeholder="Search contracts" value={search} onChange={e=>set(e.target.value)}/></div>
   {!instruments?<p role="status">A verified TESTNET snapshot is required. Check broker status above.</p>:results.length?<Table label="TESTNET catalogue" labels={["Symbol","Contract","Tick","Lot","Settlement","Mark","Max leverage"]}>
-   {results.map(i=><tr key={i.id}><td><Link className="ws-link" href={"/analysis?symbol="+encodeURIComponent(i.symbol)+"&mode=testnet"}>{i.symbol}</Link></td>
+   {results.map(i=><tr key={i.id}><td><Link className="ws-link" href={"/analysis?symbol="+encodeURIComponent(i.symbol)}>{i.symbol}</Link></td>
     <td>{i.kind}</td><td>{i.tick}</td><td>{i.lot}</td><td>{i.settlementCurrency??"Unavailable"}</td><td>{amount(i.markPrice)}</td><td>{amount(i.maxLeverage,"×")}</td></tr>)}
   </Table>:<p>No verified matching contracts.</p>}</section></>;
 }
@@ -74,9 +74,9 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
  const problems=entries.filter(priority).sort((a,b)=>priority(a)-priority(b));
  const archived=rows.filter(r=>r.quarantined&&r.lifecycle==="archived");
  const alerts=<section className="ws-panel ws-alerts"><h2>Needs attention</h2>
-  {!account&&<Link href="/integrations?mode=testnet">Verify account connectivity and refresh the snapshot</Link>}
+  {!account&&<Link href="/integrations">Verify account connectivity and refresh the snapshot</Link>}
   {!complete&&<p>Lifecycle evidence incomplete. Refresh before acting.</p>}
-  {problems.map(e=><Link key={e.id} href={"/Automation-page?mode=testnet&bot="+encodeURIComponent(e.id)}>
+  {problems.map(e=><Link key={e.id} href={"/Automation-page?bot="+encodeURIComponent(e.id)}>
    <strong>{e.instrument} · {e.state}</strong>
    <span>{reasonText(rows.find(r=>r.id===e.id)?.reason??"")||"Review the latest operational evidence."}</span>
   </Link>)}
@@ -107,8 +107,8 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
    <div className="ws-overview"><MarketView/><aside>{alerts}
     <section className="ws-panel"><h2>Automation health</h2>
     <p>{bots.length} active records · {bots.filter(b=>b.state==="paused").length} paused · {bots.filter(b=>b.state==="stopped").length} stopped</p>
-    <div className="ws-fields"><Link className="terminal-button futures-primary" href="/Automation-page?mode=testnet">Manage automation</Link>
-    <Link className="terminal-button" href="/risk?mode=testnet">Review risk</Link></div></section></aside></div>
+    <div className="ws-fields"><Link className="terminal-button futures-primary" href="/Automation-page">Manage automation</Link>
+    <Link className="terminal-button" href="/risk">Review risk</Link></div></section></aside></div>
    <Activity items={ledger} recent/></>;
   default:return null;
  }

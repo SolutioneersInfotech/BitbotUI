@@ -4,7 +4,7 @@ import {Fragment,useEffect} from "react";
 import "./desk.css";
 import { PanelsTopLeft,CandlestickChart,PanelLeftClose,PanelLeftOpen,ChevronsUpDown,UserRound,LockKeyhole,ShieldCheck,ScrollText,Target,PanelLeft,FlaskConical, Activity, Bot, ChartNoAxesCombined, Compass, Menu, Moon, Plug, Sparkles, Sun, Wallet } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Link, useLocation, useSearchParams } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 import { useTerminalTheme } from "./theme";
@@ -29,19 +29,17 @@ const items = [
   { path: "/Automation-page", name: "Automation", icon: Bot },
 ];
 
-export function TerminalShell({ profile, analysisHref, actions, children, account, ticker, notifications }: {
+export function TerminalShell({ profile, analysisHref, actions, children, account, ticker, notifications, modeLabel }: {
   profile: "legacy" | "session" | "demo" | "standard";
   account?:{name:string;directory:ReactNode};
   ticker?:ReactNode;
   notifications?:ReactNode;
+  modeLabel?:string;
   analysisHref?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
   const [path] = useLocation();
-  const [params]=useSearchParams();
-  const mode=params.get("mode");
-  const query=mode==="testnet"||mode==="research"?"?mode="+mode:"";
   const [narrow,collapse]=useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const routes=profile==="demo"||profile==="standard"?[
@@ -73,7 +71,7 @@ export function TerminalShell({ profile, analysisHref, actions, children, accoun
             {paths.map(key=>{
               const route=routes.find(r=>r.path===key)!;
               const Icon=key==="/"?PanelsTopLeft:key==="/analysis"?CandlestickChart:route.icon;
-              return <Link key={key} title={route.name} aria-label={route.name} href={key+query}
+              return <Link key={key} title={route.name} aria-label={route.name} href={key}
                 aria-current={key===path?"page":undefined} onClick={()=>setMenuOpen(false)}>
                 <Icon size={17} aria-hidden/>{!compact&&route.name}
               </Link>;
@@ -102,6 +100,7 @@ export function TerminalShell({ profile, analysisHref, actions, children, accoun
           </DialogContent>
         </Dialog>
         {ticker}
+        <span className="atlas-mode" title={modeLabel}>{modeLabel}</span>
         {notifications}
         <span className="atlas-locked"><LockKeyhole size={12}/> LIVE disabled</span>
       </header>

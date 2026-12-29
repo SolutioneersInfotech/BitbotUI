@@ -318,7 +318,7 @@ export default function MarketView({
   const bars = history.data?.bars ?? [],
     last = bars.at(-1);
   const href = (s: string) =>
-    "/analysis?symbol=" + encodeURIComponent(s) + (params.get("mode") === "testnet" ? "&mode=testnet" : "");
+    "/analysis?symbol=" + encodeURIComponent(s);
   if (q.isPending) return <p>Loading TESTNET market…</p>;
   if (q.isError || !rows.length)
     return (

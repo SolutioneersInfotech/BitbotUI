@@ -1,7 +1,7 @@
 import {needsMarketRead,overlayQuotes} from "./delivery";
 import {useSyncExternalStore,useEffect,useRef,useState} from "react";
 import {Pause,Play,Clock3} from "lucide-react";
-import {Link,useSearchParams} from "wouter";
+import {Link} from "wouter";
 import {useQuery} from "@tanstack/react-query";
 import {useSessionFoundation} from "./provider";
 import {quoteDelayed,signedChange,scheduleQuoteExpiry} from "./market";
@@ -43,8 +43,6 @@ export function useQuoteTime(data:ReturnType<typeof useQuotes>["data"]){
 }
 
 export function Ticker(){
-  const [params]=useSearchParams();
-  const mode=params.get("mode");
   const q=useQuotes(true);
   const [paused,setPaused]=useState(false);
 
@@ -78,7 +76,7 @@ export function Ticker(){
               const stamp=new Date(x.at);
               const when=Number.isFinite(stamp.getTime())?stamp.toISOString():"Unknown time";
               const change=signedChange(x.change);
-              return <Link key={x.symbol} href={"/analysis?symbol="+encodeURIComponent(x.symbol)+(mode==="testnet"||mode==="research"?"&mode="+mode:"")} tabIndex={copy?-1:0}
+              return <Link key={x.symbol} href={"/analysis?symbol="+encodeURIComponent(x.symbol)} tabIndex={copy?-1:0}
                 title={x.symbol+" · "+when+(late?" · Delayed":"")}
                 aria-label={x.symbol+" "+x.price+" · 24h "+change+" · "+when+(late?" · Delayed":"")} data-late={late}>
                 {late&&<Clock3 size={12}/>}<strong>{x.symbol}</strong><b>{x.price}</b>

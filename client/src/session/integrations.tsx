@@ -125,7 +125,7 @@ export function TestnetProjection({status,portfolio=false}:{portfolio?:boolean;s
     </div>;
 }
 
-function DeltaTestnetIntegration() {
+function DeltaTestnetIntegration({active}:{active:boolean}) {
     const {workspace}=useSessionFoundation();
     const {query,status:verifiedStatus,displayCurrent}=useTestnetBroker();
     const action=useFuturesAction();
@@ -159,7 +159,7 @@ function DeltaTestnetIntegration() {
                     {label:"Verified at",value:status.lastVerifiedAt?<span className="verification-time">{verificationTime(Date.parse(status.lastVerifiedAt))}</span>:"—"},
                     {label:"Synchronization",value:displayCurrent?"Verified":"Unverified"},
                 ]}/>
-                {status.enrolled&&status.state==="connected"&&<p role="status"><Link href="/portfolio?mode=testnet">View balances, positions and fills in Portfolio</Link></p>}
+                {active&&status.enrolled&&status.state==="connected"&&<p role="status"><Link href="/portfolio">View balances, positions and fills in Portfolio</Link></p>}
                 {status.state==="disconnected"&&<DataState state="unavailable">Broker disconnected. Submit Delta Exchange India TESTNET API credentials to verify connectivity.</DataState>}
                 {status.state==="unauthorized"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET rejected the credentials."}</DataState>}
                 {status.state==="error"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET unreachable."}</DataState>}
@@ -183,7 +183,7 @@ function DeltaTestnetIntegration() {
                 </form>:<div className="futures-actions">
                     <Button disabled={Boolean(action.busy)} onClick={()=>run("refresh",api=>api.testnetRefresh())}>Refresh snapshot</Button>
                     <Confirm name="Disconnect TESTNET" disabled={Boolean(action.busy)} description="Verify open orders and positions first. Disconnecting does not prove an account is flat." run={()=>run("disconnect",api=>api.testnetDisconnect())}/>
-                    <a className="terminal-button" href="/Automation-page?mode=testnet">Open TESTNET Automation</a>
+                    {active&&<Link className="terminal-button" href="/Automation-page">Open TESTNET Automation</Link>}
                 </div>}
             </section>
             {status.state==="connected"&&(!displayCurrent?
@@ -192,8 +192,8 @@ function DeltaTestnetIntegration() {
     </div>;
 }
 
-export default function Integrations() {
-    if(standardEnabled)return <DeltaTestnetIntegration/>;
+export default function Integrations({activeTestnet=false}:{activeTestnet?:boolean}={}) {
+    if(standardEnabled)return <DeltaTestnetIntegration active={activeTestnet}/>;
     const query=useFuturesQuery("PAPER","broker-catalogue",api=>api.brokerCatalogue());
     return <div className="futures-terminal futures-stack">
         <Header title="Integrations" description="Inspect approved testnet connector capabilities and scoped read-only projections."/>
