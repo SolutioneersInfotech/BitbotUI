@@ -10,9 +10,12 @@ export function quotes(v:unknown):v is {quotes:Quote[]}{
 export function candles(symbol:string,frame:string){
  return (v:unknown):v is {bars:Bar[]}=>{
  const data=v as {symbol:string;frame:string;bars:Bar[]};
- return valid(v)&&data.symbol===symbol&&data.frame===frame&&Array.isArray(data.bars)&&data.bars.every((b,i)=>b&&Number.isSafeInteger(b.time)&&b.time<8640000000000&&b.time>(data.bars[i-1]?.time??0)&&[b.open,b.high,b.low,b.close].every(number)&&
-   +b.high>=Math.max(+b.open,+b.close)&&+b.low<=Math.min(+b.open,+b.close)&&(b.volume===null||(number(b.volume)&&+b.volume>=0)));
+ return valid(v)&&data.symbol===symbol&&data.frame===frame&&validBars(data.bars);
  };
+}
+export function validBars(bars:Bar[]){
+ return Array.isArray(bars)&&bars.every((b,i)=>b&&Number.isSafeInteger(b.time)&&b.time<8640000000000&&b.time>(bars[i-1]?.time??0)&&[b.open,b.high,b.low,b.close].every(number)&&
+   +b.high>=Math.max(+b.open,+b.close)&&+b.low<=Math.min(+b.open,+b.close)&&(b.volume===null||(number(b.volume)&&+b.volume>=0)));
 }
 
 const quoteTTL=15_000;

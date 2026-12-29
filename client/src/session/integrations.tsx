@@ -145,7 +145,7 @@ function DeltaTestnetIntegration({active}:{active:boolean}) {
 
     return <div className="futures-terminal futures-stack">
         <TestnetSync status={verifiedStatus} current={displayCurrent}/>
-        <Header title="Broker integrations"
+        <Header title="Delta India connection"
             description="TESTNET only · Credentials are verified and encrypted on the server."/>
         <FuturesData query={query}>{status=><>
             <section className="futures-panel space-y-3" aria-label="Delta Exchange India TESTNET enrollment">
