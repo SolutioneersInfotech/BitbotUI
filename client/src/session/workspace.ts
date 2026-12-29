@@ -120,7 +120,7 @@ export class Workspace {
         if(!this.state.session?.permissions.includes("account.read"))throw new WorkspaceAuthError(403);
         // A missing news/analysis grant denies this resource only. Session and scope fences still apply.
         const data=await this.checked(this.futuresClient.GET("/market/intelligence",{...this.options(),
-            signal:AbortSignal.any([signal,this.controller.signal]),params:{query}}),picksValidate.MarketIntelligence,true,true);
+            signal:AbortSignal.any([signal,this.controller.signal]),params:{query:{...query,availability:"v1"}}}),picksValidate.MarketIntelligence,true,true);
         if(signal.aborted||data.provider!==query.provider||data.environment!==query.environment||
             data.symbol!==query.symbol||data.frame!==query.frame)throw Error("Unexpected intelligence scope");
         return data;

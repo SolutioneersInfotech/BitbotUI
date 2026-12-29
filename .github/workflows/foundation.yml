@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: SolutioneersInfotech/predator
-          ref: 6214345503ed375a70cee8706195cb00008aeed1
+          ref: 22ee51e1d3c39dc3bd1297f236f95e1407342dc7
           path: contract-source
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: SolutioneersInfotech/predator
-          ref: 6214345503ed375a70cee8706195cb00008aeed1
+          ref: 22ee51e1d3c39dc3bd1297f236f95e1407342dc7
           path: futures-contract-source
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit

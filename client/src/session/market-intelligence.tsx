@@ -14,6 +14,19 @@ export function intelligenceRequest(choice: Choice, symbol: string | undefined, 
   return { provider: choice.provider, environment: "india-testnet", symbol, frame } as const;
 }
 
+type Reason = NonNullable<Evidence["availability"]>["technical"];
+function explanation(reason: Reason | undefined, panel: "Technical analysis" | "News" | "AI analysis") {
+  switch (reason) {
+    case "permission_denied": return panel + " is outside the approved data rights.";
+    case "missing_configuration": return panel + " is not configured for this source.";
+    case "insufficient_candles": return "More consecutive closed candles are required for this timeframe.";
+    case "unsupported_instrument": return panel + " is unavailable for this type of instrument.";
+    case "budget_exhausted": return "AI request budget unavailable. Headlines may still be available.";
+    case "upstream_failure": return panel + " provider temporarily unavailable.";
+    case "no_evidence": return "No verified " + panel.toLowerCase() + " evidence.";
+  }
+}
+
 function failure(error: unknown) {
   switch ((error as {status?: number})?.status) {
     case 403: return "Intelligence access is not granted for this instrument and timeframe.";
@@ -45,13 +58,15 @@ export function IntelligencePanels({ data, message, frame }: { data?: Evidence; 
         </div>
         <div className="ta-votes"><span>{tech.bearish} bearish</span><span>{tech.neutral} neutral</span><span>{tech.bullish} bullish</span></div>
         <small>{data?.algorithm} · Observed {utc(tech.observedAt)}</small>
-      </> : <p>{message ?? "Insufficient qualified technical evidence."}</p>}
+      </> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
     </section>
     <section className="ws-panel">
       <h2>Market news</h2>
       {news && news.state !== "unavailable" ? <>
         <small>{news.source} · {news.observedAt === null ? "Observation time unavailable" : "Observed " + utc(news.observedAt)}</small>
         <strong>News sentiment · {news.overallSentiment ?? "Unclassified"}</strong>
+        {news.items.length > 0 && !news.overallSentiment && data?.availability?.ai &&
+          <small>{explanation(data.availability.ai, "AI analysis")}</small>}
         {news.state === "empty" ? <p>No matching recent articles.</p> : news.items.map(item =>
           <article key={item.url}>
             <small>{item.source} · {utc(item.publishedAt)}</small>
@@ -59,7 +74,7 @@ export function IntelligencePanels({ data, message, frame }: { data?: Evidence; 
             <small>{item.sentiment ?? "Unclassified"} · {item.impact ? item.impact + " estimated impact" : "Impact unavailable"} · {item.category ?? "Uncategorized"}</small>
             {item.summary && <p>{item.summary}</p>}
           </article>)}
-      </> : <p>{message ?? "Verified news unavailable for this instrument."}</p>}
+      </> : <p>{message ?? explanation(data?.availability?.news, "News") ?? "Verified news unavailable for this instrument."}</p>}
     </section>
   </div>;
 }

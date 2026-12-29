@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "34218c329b8fa983115a662c1101e8dde0e4e17cb07bc5202c812cfd7ffda6b5" as const;
+export const futuresContractDigest = "e6c8f1c1c35c59bdb49937cfb66726544bb72a1bee0abaad91331522c05f3a3f" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -601,6 +601,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/market": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticated account.read screener without symbol or frame. Existing historical bar requests are unchanged. */
+        get: operations["getMarketScreener"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -642,6 +659,7 @@ export interface components {
             leverage: number[];
             expiry: number | null;
             strategies: components["schemas"]["Strategy"][];
+            classification?: components["schemas"]["InstrumentClassification"];
         };
         Catalogue: {
             /** @constant */
@@ -1890,6 +1908,14 @@ export interface components {
                 overallSentiment: ("positive" | "negative" | "neutral") | null;
                 keyThemes: string[];
             };
+            availability?: {
+                /** @enum {unknown} */
+                technical: null | "permission_denied" | "missing_configuration" | "unsupported_instrument" | "budget_exhausted" | "insufficient_candles" | "upstream_failure" | "no_evidence";
+                /** @enum {unknown} */
+                news: null | "permission_denied" | "missing_configuration" | "unsupported_instrument" | "budget_exhausted" | "insufficient_candles" | "upstream_failure" | "no_evidence";
+                /** @enum {unknown} */
+                ai: null | "permission_denied" | "missing_configuration" | "unsupported_instrument" | "budget_exhausted" | "insufficient_candles" | "upstream_failure" | "no_evidence";
+            };
         };
         IntelligenceCacheHealth: {
             /** @enum {string} */
@@ -1900,6 +1926,51 @@ export interface components {
             coalesced: number;
             errors: number;
             denied: number;
+        };
+        /** @description Display only. assetClass describes the underlying, exposureClass its economic reference. Spot includes cash shares and ETF units. Never grants data or execution rights. */
+        InstrumentClassification: {
+            provider: string;
+            environment: string;
+            exchange: string | null;
+            /** @enum {string} */
+            contractType: "spot" | "perpetual" | "future" | "option" | "index" | "unknown";
+            /** @enum {string} */
+            assetClass: "crypto" | "equity" | "index" | "etf" | "metal" | "energy" | "forex" | "other" | "unknown";
+            /** @enum {string} */
+            exposureClass: "crypto" | "equity" | "index" | "etf" | "metal" | "energy" | "forex" | "other" | "unknown";
+            underlying: string | null;
+            underlyingAssetId: string | null;
+            referenceAsset: string | null;
+            isin: string | null;
+            quoteCurrency: string | null;
+            settlementCurrency: string | null;
+            calendar: string;
+            /** Format: date-time */
+            expiry: string | null;
+            lotSize: string | null;
+            strike: string | null;
+            /** @enum {unknown} */
+            optionType: "call" | "put" | null;
+        };
+        MarketScreener: {
+            /** @constant */
+            source: "DELTA_INDIA_TESTNET";
+            quotes: {
+                symbol: string;
+                at: number;
+                price: string;
+                change: string | null;
+                volume: string | null;
+                /** @enum {unknown} */
+                transport?: "websocket" | "rest";
+                statisticsAt?: number;
+                classification?: components["schemas"]["InstrumentClassification"];
+            }[];
+            stream?: {
+                connection?: string;
+                subscriptions?: number;
+                fresh?: number;
+            };
         };
     };
     responses: never;
@@ -1912,7 +1983,10 @@ export type $defs = Record<string, never>;
 export interface operations {
     getFuturesCatalogue: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opt in to underlying classification without changing legacy responses. */
+                classification?: "v1";
+            };
             header?: never;
             path: {
                 mode: "PAPER" | "BACKTEST";
@@ -3197,6 +3271,8 @@ export interface operations {
                 environment: "india-testnet";
                 symbol: string;
                 frame: "1m" | "5m" | "15m" | "30m" | "1h" | "1d";
+                /** @description Request independent technical, discovery and analysis reasons. */
+                availability?: "v1";
             };
             header?: never;
             path?: never;
@@ -3267,6 +3343,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getMarketScreener: {
+        parameters: {
+            query?: {
+                /** @description Opt in to underlying classification without changing legacy responses. */
+                classification?: "v1";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public TESTNET display quotes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketScreener"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
         };
     };
