@@ -1,10 +1,11 @@
+import {connected,type Profile} from "./broker-read.ts";
 import type {components} from "../api/futures.generated";
 import {brokerInstruments} from "./bot-selection.ts";
 import {verifiedSnapshot} from "./testnet-state.ts";
 
 type Board=components["schemas"]["BrokerBotBoard"];
 type Status=components["schemas"]["TestnetBrokerStatus"];
-export type Choice={id:string;mode:"paper"|"testnet"|"research";label:string;provider?:string;accountId?:string};
+export type Choice={id:string;mode:"paper"|"testnet"|"research"|"read";profile?:Profile;label:string;provider?:string;accountId?:string};
 export const preferenceKey=(user:string,tenant:string)=>JSON.stringify(["tradeastra.workspace.1",user,tenant]);
 export function preference(key:string,value?:string){
     try{
@@ -18,7 +19,7 @@ export const delta:Choice={mode:"testnet",provider:"delta-india",id:"india-testn
 const research:Choice={mode:"research",id:"research",label:"BACKTEST / PAPER research"};
 const paper:Choice={mode:"paper",id:"paper",label:"PAPER · Synthetic"};
 export function resolveSelection(previous:Choice|undefined,saved:string|null,board:Board|undefined,
-    status:Status|undefined,access:{testnet:boolean;research:boolean;bots:boolean}){
+    status:Status|undefined,access:{testnet:boolean;research:boolean;bots:boolean},directory?:Profile[]){
     const known=access.testnet&&status?.mode==="TESTNET"&&status.provider===delta.provider&&status.environment==="india-testnet";
     const connected=known&&verifiedSnapshot(status);
     const disconnected=known&&status.state==="disconnected"&&!status.enrolled;
@@ -27,7 +28,8 @@ export function resolveSelection(previous:Choice|undefined,saved:string|null,boa
             mode:"paper" as const,id:JSON.stringify(["paper",b.provider,a.id]),provider:b.provider,
             accountId:a.id,label:"PAPER · "+b.label+" · "+a.label
         }))):[];
-    const options=[...(connected?[delta]:[]),...virtual,...(access.research?[research]:[])];
+    const reads=readChoices(directory);
+    const options=[...(connected?[delta]:[]),...reads,...virtual,...(access.research?[research]:[])];
     const wanted=previous?.id??saved;
     const match=options.find(x=>x.id===wanted);
     // Temporary loss of verification must not redirect an existing workspace.
@@ -35,13 +37,23 @@ export function resolveSelection(previous:Choice|undefined,saved:string|null,boa
     const pendingPaper=previous?.mode==="paper"&&access.bots&&!board;
     let active=match;
     if(!active){
-        if(retain)active=delta;
+        if(previous?.mode==="read"&&!directory)active={...previous,profile:undefined};
+        else if(wanted?.startsWith("read:"))active=virtual[0]??paper;
+        else if(retain)active=delta;
         else if(pendingPaper)active=previous;
-        else if(previous?.mode==="paper"||disconnected||wanted===paper.id)active=virtual[0]??paper;
+        else if(previous?.mode==="paper"||disconnected&&wanted===delta.id||wanted===paper.id)active=virtual[0]??paper;
         else if(connected)active=delta;
+        else if(!wanted&&reads.length)active=reads[0]!;
         else active=access.bots?virtual[0]??paper:access.research?research:paper;
     }
     return {active,options,disconnected};
+}
+
+function readChoices(directory:Profile[]=[]):Choice[]{
+    return directory.filter(p=>connected(p)).map(profile=>({
+        mode:"read",provider:profile.provider,id:"read:"+profile.environment,profile,
+        label:profile.label+" · "+profile.environment+" · Read only"
+    }));
 }
 
 export function selectedBoard(board:Board,choice:Choice){

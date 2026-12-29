@@ -1,7 +1,8 @@
 import {lazy,Suspense,useSyncExternalStore} from 'react';import {useLocation,useSearchParams,Link} from 'wouter';
 import {useSessionFoundation} from './provider';import {standardRoute,destinations,isDestination} from './standard-routes';
-import {DataState} from '@/components/terminal/states';import './workspaces.css';
-const Bots=lazy(()=>import('./bots'));const TestnetBots=lazy(()=>import('./testnet-bots'));const Integrations=lazy(()=>import('./integrations'));const Picks=lazy(()=>import('./expert-picks'));
+import './workspaces.css';
+const Bots=lazy(()=>import('./bots'));const TestnetBots=lazy(()=>import('./testnet-bots'));const BrokerDirectory=lazy(()=>import('./broker-directory').then(m=>({default:m.BrokerDirectory})));
+const BrokerWorkspace=lazy(()=>import('./broker-workspace'));const Picks=lazy(()=>import('./expert-picks'));
 const PickChart=lazy(()=>import('./expert-picks').then(m=>({default:m.PickChartHandoff})));
 const Research=lazy(()=>import('./demo/workspace').then(m=>({default:m.DemoWorkspace})));
 const MarketView=lazy(()=>import("./market-view"));
@@ -14,15 +15,18 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
  const [route]=useLocation(),{workspace}=useSessionFoundation();const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
 
  const [params]=useSearchParams();
- const surface=standardRoute(route,state.session?.permissions??[],params.has('pickId'));
+ const read=selection.active.mode==="read";
+ const surface=read&&isDestination(route)?route:standardRoute(route,state.session?.permissions??[],params.has('pickId'));
  const hasResearch=Boolean(state.session?.permissions.includes('research.read'));
  const hasTestnetAccess=selection.testnet;
  const choice=isDestination(surface);
  if(selection.pending)return <Launch message="Discovering authorized brokers…"/>;
  const profileView=selection.active.mode;
  return <><Suspense fallback={<Launch message="Loading view…"/>}>
- {surface==="/markets"&&state.session?.permissions.includes("account.read")&&<div className="terminal-page"><MarketView screen instruments={selection.instruments} choice={selection.active}/></div>}
- {choice?<div key={JSON.stringify([surface,selection.active.id,params.get("strategy")])} className="workspace-route">
+ {!read&&surface==="/markets"&&state.session?.permissions.includes("account.read")&&<div className="terminal-page"><MarketView screen instruments={selection.instruments} choice={selection.active}/></div>}
+ {read&&(choice||surface==="analysis")?
+  <BrokerWorkspace key={JSON.stringify([selection.active.id,selection.active.profile?.expiresAt])} active={selection.active} route={surface}/>:
+ choice?<div key={JSON.stringify([surface,selection.active.id,params.get("strategy")])} className="workspace-route">
    {profileView==="research"?(hasResearch?<Research/>:<Restricted feature="Research"/>):
     profileView==="testnet"&&surface==="/markets"?null:
     profileView==="testnet"?!hasTestnetAccess?<Restricted feature="Delta India TESTNET"/>:
@@ -37,7 +41,7 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
     </select></label>
     {selection.failed&&<button className="terminal-button" onClick={selection.retry}>Retry broker discovery</button>}
    </section>
-   {hasTestnetAccess?<Integrations activeTestnet={profileView==="testnet"}/>:<DataState state="error">Unauthorized: TESTNET broker integrations require bot, account, and audit permissions.</DataState>}
+   <BrokerDirectory selection={selection}/>
  </div>:
  surface==='research'?<Research/>:surface==='picks'?<Picks/>:surface==='pick-chart'?<PickChart/>:
  surface==='analysis'&&state.session?.permissions.includes("account.read")?<section className="terminal-page"><h1>Technical Analysis</h1><MarketView large/></section>:

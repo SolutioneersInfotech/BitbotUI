@@ -1,3 +1,4 @@
+import {adapter,connected,matchesRead,oauthDestination,supports,type Profile,type Read,type Observation} from "./broker-read.ts";
 import type {MarketFilters} from "./market-picks-state.ts";
 import {quotes,candles} from "./market.ts";
 import * as picksValidate from "../api/futures-validated.generated.js";
@@ -115,6 +116,38 @@ export class Workspace {
                     {...this.headers(),"Content-Type":"application/json"},body),check,true);
             }
         });
+    }
+    brokerDirectory(signal:AbortSignal){
+        if(!this.state.session?.permissions.includes("catalog.read"))throw new WorkspaceAuthError(403);
+        return this.checked(this.futuresClient.GET("/broker-connections",{...this.options(),
+            signal:AbortSignal.any([signal,this.controller.signal])}),picksValidate.BrokerDirectory,true,true);
+    }
+    private brokerAdapter(profile:Profile){
+        const permissions=this.state.session?.permissions;
+        const route=adapter(profile);
+        if(!route||!permissions?.includes("catalog.read")||!permissions.includes("account.read")||
+           profile.connection==="unavailable"||!profile.enabled.length)throw new WorkspaceAuthError(403);
+        return route;
+    }
+    async brokerCommand(profile:Profile,action:"connect"|"disconnect"){
+        const {environment,route,oauth}=this.brokerAdapter(profile);
+        if(action!=="connect"&&action!=="disconnect")throw new DemoRequestError(422);
+        const path=`/broker-connections/${route}/${action}` as const;
+        const redirect=action==="connect"&&oauth;
+        const origin=new URL(this.baseUrl).origin;
+        const result=await this.checked(this.futuresClient.POST(path,{...this.options(),params:{header:this.headers()},
+            body:{environment}}),(v):v is undefined|{authorizationUrl:string}=>redirect?!!oauthDestination(profile,v,origin):v===undefined,true,true);
+        return result?oauthDestination(profile,result,origin):undefined;
+    }
+    async brokerRead(profile:Profile,query:Read,signal:AbortSignal){
+        const {route,crypto,validate}=this.brokerAdapter(profile);
+        if(!connected(profile))throw new WorkspaceAuthError(403);
+        if(!supports(profile,query.resource)||!validate(query))throw new DemoRequestError(422);
+        const result=await this.checked(this.futuresClient.GET(`/broker-connections/${route}/read`,{
+            ...this.options(),signal:AbortSignal.any([signal,this.controller.signal]),params:{query}}),
+            (v):v is Observation=>crypto?picksValidate.CryptoObservation(v):picksValidate.BrokerObservation(v),true,true);
+        if(signal.aborted||!connected(profile)||!matchesRead(profile,query,result))throw Error("Broker scope changed");
+        return result;
     }
     async getMarketIntelligence(query:operations["getMarketIntelligence"]["parameters"]["query"],signal:AbortSignal){
         if(!this.state.session?.permissions.includes("account.read"))throw new WorkspaceAuthError(403);

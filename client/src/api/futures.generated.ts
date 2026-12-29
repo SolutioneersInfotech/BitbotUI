@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "e6c8f1c1c35c59bdb49937cfb66726544bb72a1bee0abaad91331522c05f3a3f" as const;
+export const futuresContractDigest = "f781d8b4167be7b61098b4e75b92d0db35d23ec5b8ef1827ba068bb2a473be29" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -610,6 +610,473 @@ export interface paths {
         };
         /** @description Authenticated account.read screener without symbol or frame. Existing historical bar requests are unchanged. */
         get: operations["getMarketScreener"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBrokerConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/upstox/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["beginUpstoxAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/upstox/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectUpstox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/upstox/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readUpstox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/kite/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectKite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/kite/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectKite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/kite/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readKite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/dhan/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectDhan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/dhan/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectDhan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/dhan/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readDhan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/dhan/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["renewDhan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/dhan-sandbox/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectDhanSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/dhan-sandbox/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectDhanSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/dhan-sandbox/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readDhanSandbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/angel/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectAngel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/angel/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAngel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/angel/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectAngel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/fyers/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectFyers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/fyers/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readFyers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/fyers/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectFyers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/bybit-testnet/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectBybitTestnet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/bybit-testnet/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectBybitTestnet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/bybit-testnet/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Exact symbol query for search, instrumentId (venue symbol) for account, quote and history. History covers the last 100 completed intervals. Private stream hints invalidate REST evidence only. */
+        get: operations["readBybitTestnet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/binance-spot-testnet/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectBinanceSpotTestnet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/binance-spot-testnet/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectBinanceSpotTestnet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/binance-spot-testnet/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Exact symbol query for search, instrumentId (venue symbol) for account, quote and history. History covers the last 100 completed intervals. Private stream hints invalidate REST evidence only. */
+        get: operations["readBinanceSpotTestnet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/binance-usdm-demo/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectBinanceUsdmDemo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/binance-usdm-demo/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectBinanceUsdmDemo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/binance-usdm-demo/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Exact symbol query for search, instrumentId (venue symbol) for account, quote and history. History covers the last 100 completed intervals. Private stream hints invalidate REST evidence only. */
+        get: operations["readBinanceUsdmDemo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1972,9 +2439,509 @@ export interface components {
                 fresh?: number;
             };
         };
+        BrokerDirectory: {
+            items: {
+                provider: string;
+                label: string;
+                environment: string;
+                /** @enum {string} */
+                mode: "READ_ONLY" | "SANDBOX" | "PAPER" | "BACKTEST" | "LIVE";
+                /** @enum {string} */
+                access: "synthetic-paper" | "market-paper" | "sandbox" | "uat" | "testnet" | "production-read" | "production-execution";
+                /** @enum {string} */
+                authentication: "oauth-code" | "sandbox-token" | "request-token" | "access-token";
+                markets: string[];
+                instruments: string[];
+                /** @constant */
+                execution: false;
+                synthetic: boolean;
+                documented: ("search" | "calendar" | "quotes" | "history" | "balances" | "holdings" | "positions" | "orders" | "fills" | "marketStream" | "portfolioStream" | "place" | "modify" | "cancel")[];
+                enabled: ("search" | "calendar" | "quotes" | "history" | "balances" | "holdings" | "positions" | "orders" | "fills" | "marketStream" | "portfolioStream" | "place" | "modify" | "cancel")[];
+                restriction: string;
+                /** @enum {string} */
+                connection: "connected" | "disconnected" | "unavailable";
+                expiresAt: number | null;
+            }[];
+        };
+        BrokerConnect: {
+            /** @constant */
+            environment: "upstox-read";
+        };
+        BrokerRead: {
+            /** @constant */
+            resource: "search";
+            query: string;
+            page?: string;
+        } | {
+            /** @constant */
+            resource: "calendar";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+        } | {
+            /** @constant */
+            resource: "history";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+            /** @enum {string} */
+            minutes?: "1" | "5" | "15" | "30" | "60";
+        } | {
+            /** @constant */
+            resource: "quote";
+            instrumentId: string;
+        } | {
+            /** @constant */
+            resource: "account";
+        };
+        BrokerInventory: {
+            /** @constant */
+            currency: "INR";
+            observedAt: number;
+            available: string;
+            holdings: {
+                instrumentId: string;
+                product: string;
+                quantity: string;
+                pnl: string | null;
+                average: string | null;
+            }[];
+            positions: {
+                instrumentId: string;
+                product: string;
+                quantity: string;
+                pnl: string | null;
+                average: string | null;
+            }[];
+            orders: {
+                instrumentId: string;
+                product: string;
+                quantity: string;
+                orderId: string;
+                side: string;
+                state: string;
+                filled: string;
+            }[];
+            fills: {
+                instrumentId: string;
+                product: string;
+                quantity: string;
+                orderId: string;
+                side: string;
+                tradeId: string;
+                price: string;
+            }[];
+        };
+        BrokerInstruments: {
+            items: {
+                id: string;
+                symbol: string;
+                name: string;
+                segment: string;
+                classification: components["schemas"]["InstrumentClassification"];
+                expiryDate: string | null;
+                tickMinor: string | null;
+                freezeQuantity: string | null;
+                /** @constant */
+                executionEligible: false;
+            }[];
+            page: number;
+            totalPages: number;
+        };
+        BrokerCalendar: {
+            timezone: string;
+            date: string;
+            segment: string;
+            windows: {
+                start: number;
+                end: number;
+            }[];
+            /** @enum {string} */
+            state: "open" | "closed" | "unknown";
+        };
+        BrokerQuote: {
+            id: string;
+            at: number;
+            price: string;
+            bid: string | null;
+            ask: string | null;
+            volume: string | null;
+            openInterest: string | null;
+        };
+        BrokerHistory: {
+            at: number;
+            open: string;
+            high: string;
+            low: string;
+            close: string;
+            volume: string;
+            openInterest: string | null;
+        }[];
+        BrokerObservation: {
+            provider: string;
+            environment: string;
+            /** @constant */
+            resource: "account";
+            observedAt: number;
+            /** @enum {string} */
+            freshness: "fresh" | "stale" | "historical";
+            stream: boolean;
+            data: components["schemas"]["BrokerInventory"];
+        } | {
+            provider: string;
+            environment: string;
+            /** @constant */
+            resource: "search";
+            observedAt: number;
+            /** @enum {string} */
+            freshness: "fresh" | "stale" | "historical";
+            stream: boolean;
+            data: components["schemas"]["BrokerInstruments"];
+        } | {
+            provider: string;
+            environment: string;
+            /** @constant */
+            resource: "calendar";
+            observedAt: number;
+            /** @enum {string} */
+            freshness: "fresh" | "stale" | "historical";
+            stream: boolean;
+            data: components["schemas"]["BrokerCalendar"];
+        } | {
+            provider: string;
+            environment: string;
+            /** @constant */
+            resource: "quote";
+            observedAt: number;
+            /** @enum {string} */
+            freshness: "fresh" | "stale" | "historical";
+            stream: boolean;
+            data: components["schemas"]["BrokerQuote"];
+        } | {
+            provider: string;
+            environment: string;
+            /** @constant */
+            resource: "history";
+            observedAt: number;
+            /** @enum {string} */
+            freshness: "fresh" | "stale" | "historical";
+            stream: boolean;
+            data: components["schemas"]["BrokerHistory"];
+        };
+        KiteConnect: {
+            /** @constant */
+            environment: "kite-read";
+        };
+        KiteRead: {
+            /** @constant */
+            resource: "search";
+            query: string;
+            page?: string;
+        } | {
+            /** @constant */
+            resource: "calendar";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+        } | {
+            /** @constant */
+            resource: "history";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+            /** @enum {string} */
+            minutes?: "1" | "5" | "15" | "30" | "60";
+        } | {
+            /** @constant */
+            resource: "quote";
+            instrumentId: string;
+        } | {
+            /** @constant */
+            resource: "account";
+        };
+        DhanConnect: {
+            /** @constant */
+            environment: "dhan-read";
+        };
+        DhanRead: {
+            /** @constant */
+            resource: "search";
+            query: string;
+            page?: string;
+        } | {
+            /** @constant */
+            resource: "calendar";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+        } | {
+            /** @constant */
+            resource: "history";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+            /** @enum {string} */
+            minutes?: "1" | "5" | "15" | "30" | "60";
+        } | {
+            /** @constant */
+            resource: "quote";
+            instrumentId: string;
+        } | {
+            /** @constant */
+            resource: "account";
+        };
+        DhanSandboxConnect: {
+            /** @constant */
+            environment: "dhan-sandbox";
+        };
+        DhanSandboxRead: {
+            /** @constant */
+            resource: "search";
+            query: string;
+            page?: string;
+        } | {
+            /** @constant */
+            resource: "calendar";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+        } | {
+            /** @constant */
+            resource: "history";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+            /** @enum {string} */
+            minutes?: "1" | "5" | "15" | "30" | "60";
+        } | {
+            /** @constant */
+            resource: "account";
+        };
+        AngelConnect: {
+            /** @constant */
+            environment: "angel-read";
+        };
+        AngelRead: {
+            /** @constant */
+            resource: "search";
+            query: string;
+            page?: string;
+        } | {
+            /** @constant */
+            resource: "calendar";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+        } | {
+            /** @constant */
+            resource: "history";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+            /** @enum {string} */
+            minutes?: "1" | "5" | "15" | "30" | "60";
+        } | {
+            /** @constant */
+            resource: "quote";
+            instrumentId: string;
+        } | {
+            /** @constant */
+            resource: "account";
+        };
+        FyersConnect: {
+            /** @constant */
+            environment: "fyers-read";
+        };
+        FyersRead: {
+            /** @constant */
+            resource: "search";
+            query: string;
+            page?: string;
+        } | {
+            /** @constant */
+            resource: "calendar";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+        } | {
+            /** @constant */
+            resource: "history";
+            instrumentId: string;
+            /** Format: date */
+            date?: string;
+            /** @enum {string} */
+            minutes?: "1" | "5" | "15" | "30" | "60";
+        } | {
+            /** @constant */
+            resource: "quote";
+            instrumentId: string;
+        } | {
+            /** @constant */
+            resource: "account";
+        };
+        CryptoListing: {
+            symbol: string;
+            key: string;
+            revision: string;
+            classification: components["schemas"]["InstrumentClassification"];
+            tick: string;
+            /** @constant */
+            executionEligible: false;
+        };
+        CryptoHistory: {
+            symbol: string;
+            resolution: string;
+            missing: number[];
+            candles: {
+                opensAt: number;
+                open: string;
+                high: string;
+                low: string;
+                close: string;
+                volume: string;
+            }[];
+        };
+        /** @description Account balances and selected symbol positions, up to 50 recent orders and 50 recent executions. No inference of closure or absence from this bounded, non-atomic history. */
+        CryptoEvidence: {
+            symbol: string;
+            balances: {
+                asset: string;
+                balance: string | null;
+                available: string | null;
+                locked: string | null;
+            }[];
+            positions: {
+                side: string | null;
+                quantity: string;
+                entry: string | null;
+            }[];
+            orders: {
+                id: string;
+                side: string;
+                status: string;
+                quantity: string;
+                filled: string;
+            }[];
+            fills: {
+                id: string;
+                orderId: string;
+                quantity: string;
+                price: string;
+                side: string;
+                fee: string;
+                feeAsset: string | null;
+                time: string;
+            }[];
+            truncated: boolean;
+            /** @constant */
+            history: "recent-only";
+            /** @constant */
+            executionEligible: false;
+        };
+        CryptoObservation: {
+            /** @constant */
+            resource: "account";
+            /** @enum {string} */
+            environment: "bybit-testnet" | "binance-spot-testnet" | "binance-usdm-demo";
+            /** @enum {string} */
+            provider: "bybit" | "binance";
+            observedAt: number;
+            stream: boolean;
+            /** @enum {string} */
+            freshness: "fresh" | "stale" | "historical";
+            data: components["schemas"]["CryptoEvidence"];
+        } | {
+            /** @constant */
+            resource: "quote";
+            /** @enum {string} */
+            environment: "bybit-testnet" | "binance-spot-testnet" | "binance-usdm-demo";
+            /** @enum {string} */
+            provider: "bybit" | "binance";
+            observedAt: number;
+            stream: boolean;
+            /** @enum {string} */
+            freshness: "fresh" | "stale" | "historical";
+            data: {
+                symbol: string;
+                price: string;
+                /** @enum {string} */
+                basis: "snapshot" | "window-close";
+            };
+        } | {
+            /** @constant */
+            resource: "history";
+            /** @enum {string} */
+            environment: "bybit-testnet" | "binance-spot-testnet" | "binance-usdm-demo";
+            /** @enum {string} */
+            provider: "bybit" | "binance";
+            observedAt: number;
+            stream: boolean;
+            /** @enum {string} */
+            freshness: "fresh" | "stale" | "historical";
+            data: components["schemas"]["CryptoHistory"];
+        } | {
+            /** @constant */
+            resource: "search";
+            /** @enum {string} */
+            environment: "bybit-testnet" | "binance-spot-testnet" | "binance-usdm-demo";
+            /** @enum {string} */
+            provider: "bybit" | "binance";
+            observedAt: number;
+            stream: boolean;
+            /** @enum {string} */
+            freshness: "fresh" | "stale" | "historical";
+            data: components["schemas"]["CryptoListing"][];
+        };
+        CryptoRead: {
+            /** @constant */
+            resource: "account";
+            instrumentId: string;
+        } | {
+            /** @constant */
+            resource: "quote";
+            instrumentId: string;
+        } | {
+            /** @constant */
+            resource: "history";
+            instrumentId: string;
+            /** @enum {string} */
+            minutes?: "1" | "5" | "15" | "30" | "60";
+        } | {
+            /** @constant */
+            resource: "search";
+            query: string;
+        };
+        BybitTestnetConnect: {
+            /** @constant */
+            environment: "bybit-testnet";
+        };
+        BinanceSpotTestnetConnect: {
+            /** @constant */
+            environment: "binance-spot-testnet";
+        };
+        BinanceUsdmDemoConnect: {
+            /** @constant */
+            environment: "binance-usdm-demo";
+        };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        BrokerXCSRFToken: string;
+        Brokerresource: "search" | "calendar" | "history" | "quote" | "account";
+        Brokerquery: string;
+        Brokerpage: string;
+        KiteinstrumentId: string;
+        Brokerdate: string;
+        Brokerminutes: "1" | "5" | "15" | "30" | "60";
+        DhaninstrumentId: string;
+        Sandboxresource: "search" | "calendar" | "history" | "account";
+        AngelinstrumentId: string;
+        FyersinstrumentId: string;
+        Cryptoresource: "account" | "quote" | "history" | "search";
+        CryptoinstrumentId: string;
+        Cryptoquery: string;
+        Cryptominutes: "1" | "5" | "15" | "30" | "60";
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -3375,6 +4342,934 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                 };
+            };
+        };
+    };
+    listBrokerConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerDirectory"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    beginUpstoxAuthorization: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrokerConnect"];
+            };
+        };
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        authorizationUrl: string;
+                    };
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectUpstox: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrokerConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readUpstox: {
+        parameters: {
+            query: {
+                resource: "search" | "calendar" | "history" | "quote" | "account";
+                query?: string;
+                page?: string;
+                instrumentId?: string;
+                date?: string;
+                minutes?: "1" | "5" | "15" | "30" | "60";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectKite: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KiteConnect"];
+            };
+        };
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        authorizationUrl: string;
+                    };
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectKite: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KiteConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readKite: {
+        parameters: {
+            query: {
+                resource: components["parameters"]["Brokerresource"];
+                query?: components["parameters"]["Brokerquery"];
+                page?: components["parameters"]["Brokerpage"];
+                instrumentId?: components["parameters"]["KiteinstrumentId"];
+                date?: components["parameters"]["Brokerdate"];
+                minutes?: components["parameters"]["Brokerminutes"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectDhan: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DhanConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectDhan: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DhanConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readDhan: {
+        parameters: {
+            query: {
+                resource: components["parameters"]["Brokerresource"];
+                query?: components["parameters"]["Brokerquery"];
+                page?: components["parameters"]["Brokerpage"];
+                instrumentId?: components["parameters"]["DhaninstrumentId"];
+                date?: components["parameters"]["Brokerdate"];
+                minutes?: components["parameters"]["Brokerminutes"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    renewDhan: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DhanConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectDhanSandbox: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DhanSandboxConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectDhanSandbox: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DhanSandboxConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readDhanSandbox: {
+        parameters: {
+            query: {
+                resource: components["parameters"]["Sandboxresource"];
+                query?: components["parameters"]["Brokerquery"];
+                page?: components["parameters"]["Brokerpage"];
+                instrumentId?: components["parameters"]["DhaninstrumentId"];
+                date?: components["parameters"]["Brokerdate"];
+                minutes?: components["parameters"]["Brokerminutes"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectAngel: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AngelConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readAngel: {
+        parameters: {
+            query: {
+                resource: components["parameters"]["Brokerresource"];
+                query?: components["parameters"]["Brokerquery"];
+                page?: components["parameters"]["Brokerpage"];
+                instrumentId?: components["parameters"]["AngelinstrumentId"];
+                date?: components["parameters"]["Brokerdate"];
+                minutes?: components["parameters"]["Brokerminutes"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectAngel: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AngelConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectFyers: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FyersConnect"];
+            };
+        };
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        authorizationUrl: string;
+                    };
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readFyers: {
+        parameters: {
+            query: {
+                resource: components["parameters"]["Brokerresource"];
+                query?: components["parameters"]["Brokerquery"];
+                page?: components["parameters"]["Brokerpage"];
+                instrumentId?: components["parameters"]["FyersinstrumentId"];
+                date?: components["parameters"]["Brokerdate"];
+                minutes?: components["parameters"]["Brokerminutes"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectFyers: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FyersConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectBybitTestnet: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BybitTestnetConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectBybitTestnet: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BybitTestnetConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readBybitTestnet: {
+        parameters: {
+            query: {
+                resource: components["parameters"]["Cryptoresource"];
+                query?: components["parameters"]["Cryptoquery"];
+                instrumentId?: components["parameters"]["CryptoinstrumentId"];
+                minutes?: components["parameters"]["Cryptominutes"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CryptoObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectBinanceSpotTestnet: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BinanceSpotTestnetConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectBinanceSpotTestnet: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BinanceSpotTestnetConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readBinanceSpotTestnet: {
+        parameters: {
+            query: {
+                resource: components["parameters"]["Cryptoresource"];
+                query?: components["parameters"]["Cryptoquery"];
+                instrumentId?: components["parameters"]["CryptoinstrumentId"];
+                minutes?: components["parameters"]["Cryptominutes"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CryptoObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectBinanceUsdmDemo: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BinanceUsdmDemoConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectBinanceUsdmDemo: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BinanceUsdmDemoConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readBinanceUsdmDemo: {
+        parameters: {
+            query: {
+                resource: components["parameters"]["Cryptoresource"];
+                query?: components["parameters"]["Cryptoquery"];
+                instrumentId?: components["parameters"]["CryptoinstrumentId"];
+                minutes?: components["parameters"]["Cryptominutes"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CryptoObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
