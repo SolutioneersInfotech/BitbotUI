@@ -270,6 +270,11 @@ export default function MarketView({
     selected = params.get("symbol");
   const symbol = fixed || selected || rows.find((r) => r.symbol === prefs.symbol)?.symbol || rows[0]?.symbol || "";
   const current = rows.find((x) => x.symbol === symbol);
+  const { stream: { delivery } } = useSessionFoundation();
+  useEffect(() => {
+    delivery.prioritize([symbol, ...stars]);
+    return () => delivery.prioritize([]);
+  }, [delivery, symbol, stars]);
   function patch(p: Partial<Pref>) {
     const next = { ...prefs, ...p };
     set(next);
@@ -373,7 +378,7 @@ export default function MarketView({
                 {symbol}　{current.price}
               </h2>
               <p>
-                Latest quote · {new Date(current.at).toISOString().slice(11, 19)} UTC · 24h{" "}
+                Latest quote · {current.transport === "websocket" ? "WS" : "REST"} · {new Date(current.at).toISOString().slice(11, 19)} UTC · 24h{" "}
                 {signedChange(current.change)} · Vol {current.volume ?? "—"}{" "}
                 {quoteDelayed(current.at, now) ? " · Stale quote" : ""}
               </p>
