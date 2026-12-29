@@ -147,3 +147,17 @@
     font-size: 18px;
   }
 }
+
+.ta-intelligence { grid-column: 1 / -1; min-width: 0; margin-top: 12px; }
+.ta-intelligence .ws-panel { min-height: 11rem; }
+.ta-intelligence article { display: grid; gap: 6px; border-top: 1px solid var(--astra-line); padding-top: 12px; }
+.ta-intelligence small, .ta-votes { font-variant-numeric: tabular-nums; }
+.ta-votes { display: flex; justify-content: space-between; flex-wrap: wrap; font-size: 13px; }
+.ta-zones { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.ta-zones span { height: 12px; border-radius: 3px; background: var(--astra-muted); }
+.ta-zones span:nth-child(-n+2) { background: var(--astra-negative); }
+.ta-zones span:nth-child(n+4) { background: var(--astra-positive); }
+.ta-zones span:nth-child(even) { background: color-mix(in srgb, currentColor 30%, var(--astra-panel)); }
+.ta-zones span:nth-child(2) { color: var(--astra-negative); }
+.ta-zones span:nth-child(4) { color: var(--astra-positive); }
+.ta-zones span[data-selected=true] { outline: 2px solid var(--astra-ink); outline-offset: 2px; }

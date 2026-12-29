@@ -4,7 +4,7 @@ import * as picksValidate from "../api/futures-validated.generated.js";
 import {type PickCommand,type PickFilters} from "./picks-api.ts";
 import {QueryClient} from "@tanstack/react-query";
 import {createCanonicalClient, type components} from "../api/canonical.generated.ts";
-import {createFuturesClient} from "../api/futures.generated.ts";
+import {createFuturesClient,type operations} from "../api/futures.generated.ts";
 import {demoApi} from "./demo-api.ts";
 import {demoEnabled,stagingEnabled,standardEnabled} from "./demo-gate.ts";
 import * as validate from "./validated.generated.js";
@@ -66,13 +66,13 @@ export class Workspace {
     }
     private options(){return {baseUrl:this.baseUrl,signal:this.controller.signal};}
     private headers(){if(!this.state.session)throw Error("Session required");return {"X-CSRF-Token":this.state.session.csrfToken};}
-    private async checked<T>(call:Promise<Result>,check:Check<T>,demo=false):Promise<T>{
+    private async checked<T>(call:Promise<Result>,check:Check<T>,demo=false,resourceDenial=false):Promise<T>{
         const generation=this.generation;
         let result:Result;
         try{result=await call;}catch{throw Error("Workspace request unavailable");}
         if(generation!==this.generation)throw Error("Scope changed");
         if(result.response.status===401){this.dispose();throw new WorkspaceAuthError(401);}
-        if(result.response.status===403){this.reset({phase:"forbidden"});throw new WorkspaceAuthError(403);}
+        if(result.response.status===403&&!resourceDenial){this.reset({phase:"forbidden"});throw new WorkspaceAuthError(403);}
         if(demo&&!result.response.ok) throw new DemoRequestError(result.response.status);
         if(!result.response.ok || !check(result.data))throw Error("Invalid workspace response");
         return result.data;
@@ -115,6 +115,15 @@ export class Workspace {
                     {...this.headers(),"Content-Type":"application/json"},body),check,true);
             }
         });
+    }
+    async getMarketIntelligence(query:operations["getMarketIntelligence"]["parameters"]["query"],signal:AbortSignal){
+        if(!this.state.session?.permissions.includes("account.read"))throw new WorkspaceAuthError(403);
+        // A missing news/analysis grant denies this resource only. Session and scope fences still apply.
+        const data=await this.checked(this.futuresClient.GET("/market/intelligence",{...this.options(),
+            signal:AbortSignal.any([signal,this.controller.signal]),params:{query}}),picksValidate.MarketIntelligence,true,true);
+        if(signal.aborted||data.provider!==query.provider||data.environment!==query.environment||
+            data.symbol!==query.symbol||data.frame!==query.frame)throw Error("Unexpected intelligence scope");
+        return data;
     }
     marketQuotes(){return this.checked(this.local("/market","GET",{}),quotes,true);}
     marketBars(symbol:string,frame:string){return this.checked(this.local("/market?"+new URLSearchParams({symbol,frame}),"GET",{}),candles(symbol,frame),true);}
