@@ -1,5 +1,5 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { RefreshCw } from "lucide-react";
+import { ChevronDown, Clock3, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "../api/futures.generated";
 import { useSessionFoundation } from "./provider";
@@ -133,7 +133,37 @@ function NewsPanel({ data, message, search }: { data?: Evidence; message?: strin
   </section>;
 }
 
-export function IntelligencePanels({ data, message, frame, scope, search }: { data?: Evidence; message?: string; frame: Frame; scope?: string; search?: Search }) {
+type Timeframe = Frame | "chart";
+type FrameControl = { chart: Frame; value: Timeframe; change: (value: Timeframe) => void };
+
+function SentimentGauge({ technical, stale }: { technical: NonNullable<Evidence["technical"]>; stale: boolean }) {
+  const { classification, bearish, neutral, bullish } = technical;
+  const position = zones.indexOf(classification);
+  return <div className="ta-sentiment-reading">
+    <div className="ta-dial">
+      <svg viewBox="0 0 220 118" role="meter" aria-label="Technical sentiment" aria-valuemin={1}
+        aria-valuemax={zones.length} aria-valuenow={position + 1} aria-valuetext={classification}>
+        <g transform="translate(110 108)">
+          {zones.map((zone, index) => <path key={zone} data-selected={index === position}
+            transform={`rotate(${(index - 2) * 36})`} d="M -26.46 -92.28 A 96 96 0 0 1 26.46 -92.28"
+            fill="none" strokeWidth={index === position ? 16 : 12} />)}
+          <g fill="var(--astra-ink)" transform={`rotate(${(position - 2) * 36})`}>
+            <path d="M -4 0 L 0 -83 L 4 0 Z"/>
+            <circle r="8"/><circle r="3" fill="var(--astra-panel)"/>
+          </g>
+        </g>
+      </svg>
+      <strong>{classification}{stale && " · Stale"}</strong>
+    </div>
+    <div className="ta-votes">
+      <span>{bearish} bearish</span><span>{neutral} neutral</span><span>{bullish} bullish</span>
+    </div>
+  </div>;
+}
+
+export function IntelligencePanels({ data, message, frame, scope, search, control }: {
+  data?: Evidence; message?: string; frame: Frame; scope?: string; search?: Search; control?: FrameControl;
+}) {
   const tech = data?.technicalState !== "unavailable" && data?.technical;
   const deadline = tech ? tech.observedAt + frames[frame] * 1000 + 2000 : 0;
   const [, tick] = useState(0);
@@ -144,14 +174,21 @@ export function IntelligencePanels({ data, message, frame, scope, search }: { da
     return () => clearTimeout(timer);
   }, [deadline]);
   return <div className="ws-grid ta-intelligence">
-    <section className="ws-panel">
-      <h2>Technical sentiment · {frame}</h2>
+    <section className="ws-panel ta-sentiment">
+      <div className="ta-sentiment-heading">
+        <h2>Technical sentiment</h2>
+        {control && <label className="ta-sentiment-frame">
+          <Clock3 size={14} aria-hidden="true"/>
+          <select aria-label="Sentiment timeframe" value={control.value}
+            onChange={event => control.change(event.target.value as Timeframe)}>
+            <option value="chart">Chart · {control.chart}</option>
+            {Object.keys(frames).map(f => <option key={f}>{f}</option>)}
+          </select>
+          <ChevronDown size={14} aria-hidden="true"/>
+        </label>}
+      </div>
       {tech ? <>
-        <strong>{tech.classification} {(data?.technicalState === "stale" || Date.now() >= deadline) && "· Stale"}</strong>
-        <div className="ta-zones" aria-hidden="true">
-          {zones.map(zone => <span key={zone} data-selected={tech.classification === zone}/>)}
-        </div>
-        <div className="ta-votes"><span>{tech.bearish} bearish</span><span>{tech.neutral} neutral</span><span>{tech.bullish} bullish</span></div>
+        <SentimentGauge technical={tech} stale={data?.technicalState === "stale" || Date.now() >= deadline}/>
         <small>{data?.algorithm} · Observed {utc(tech.observedAt)}</small>
       </> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
     </section>
@@ -159,8 +196,10 @@ export function IntelligencePanels({ data, message, frame, scope, search }: { da
   </div>;
 }
 
-export function MarketIntelligence({ choice, symbol, frame }: { choice: Choice; symbol?: string; frame: Frame }) {
+export function MarketIntelligence({ choice, symbol, frame: chart }: { choice: Choice; symbol?: string; frame: Frame }) {
   const { workspace } = useSessionFoundation();
+  const [value, change] = useState<Timeframe>("chart");
+  const frame = value === "chart" ? chart : value;
   const request = intelligenceRequest(choice, symbol, frame);
   const queryKey = [...workspace.viewKey("market-intelligence"), choice.mode, choice.id, choice.accountId, request];
   const query = useQuery<Evidence>({
@@ -177,7 +216,7 @@ export function MarketIntelligence({ choice, symbol, frame }: { choice: Choice; 
       <h2>{symbol} · Delta India TESTNET</h2>
       {query.isError && <RetryControl pending={query.isFetching} onClick={() => void query.refetch()}/>}
     </div>
-    <IntelligencePanels scope={JSON.stringify([queryKey, query.data?.revision, blocked])}
+    <IntelligencePanels control={{ chart, value, change }} scope={JSON.stringify([queryKey, query.data?.revision, blocked])}
       search={!blocked && query.data ? signal => workspace.getMarketIntelligence(request, signal, "google-search-v1") : undefined}
       frame={frame} data={query.isError ? undefined : query.data}
       message={query.isError ? failure(query.error) : query.isPending ? "Loading evidence…" : undefined}/>
