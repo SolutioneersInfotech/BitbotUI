@@ -115,7 +115,7 @@ def workspaces(p,errors):
     data['/continuous']=dict(profile='broker-selection-v1',mode='PAPER',items=[],blocked=[],brokers=[],instruments=[],strategies=strategies,frames=['5m'])
     pages=[
         ('/','Command Center','Automation health'),
-        ('/Automation-page','Automation Studio','Reconcile'),
+        ('/Automation-page','Automation Studio','More actions ▾'),
         ('/portfolio','Portfolio Intelligence','Wallet balances'),
         ('/risk','Risk Guardian','Configured limits'),
         ('/profit','Profit Manager','Account performance'),
@@ -200,19 +200,25 @@ def workspaces(p,errors):
     button('Details for BTCUSD').click()
     expect(p.get_by_role('dialog')).to_be_visible()
     p.keyboard.press('Escape')
-    button('Reconcile').click()
+    btc=p.locator('.bot-card').filter(has_text='BTCUSD')
+    btc.locator('summary').click()
+    btc.get_by_role('button',name='Reconcile').click()
     expect(p.get_by_role('dialog')).to_be_visible()
     p.keyboard.press('Escape')
     p.get_by_label('Filter by state').select_option('Attention required')
     expect(p.locator('.bot-card')).to_have_count(2)
     button('Clear').click()
-    button('Compact').click()
-    expect(p.get_by_role('region',name='TESTNET bots')).to_be_visible()
-    p.get_by_role('row').filter(has_text='BTCUSD').get_by_role('button',name='Manage').click()
-    expect(button('Reconcile')).to_be_visible()
+    button('List').click()
+    expect(p.locator('.studio-list')).to_be_visible()
+    p.reload()
+    expect(p.locator('.studio-list')).to_be_visible()
+    btc.locator('summary').click()
+    reconcile=btc.get_by_role('button',name='Reconcile')
+    expect(reconcile).to_be_visible()
     button('Details for BTCUSD').click()
     p.keyboard.press('Escape')
-    expect(button('Reconcile')).to_be_visible()
+    expect(reconcile).to_be_visible()
+    button('Grid').click()
     goto('/flight-recorder')
     p.get_by_label('Event category').select_option('Fill')
     p.get_by_text('buy 1 @',exact=False).click()

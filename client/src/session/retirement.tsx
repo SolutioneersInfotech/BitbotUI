@@ -1,10 +1,10 @@
 import {useEffect,useState} from "react";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {Button,useFuturesAction} from "./futures/shared";
-import {LifecycleError,fresh,reasonText,permitted,label,type Filter,type Life,type Operation,type Preview} from "./retirement-state";
+import {LifecycleError,fresh,retirementBlock,reasonText,permitted,label,type Filter,type Life,type Operation,type Preview} from "./retirement-state";
 
 export function LifecycleFilters({value,change}:{value:Filter;change:(f:Filter)=>void}){
-    return <div className="flex flex-wrap gap-2" role="group" aria-label="TESTNET bot visibility">
+    return <div className="bot-switch" role="group" aria-label="TESTNET bot visibility">
         {(["active","archived","all"] as const).map(f=><button key={f} type="button" aria-pressed={value===f}
             className={"terminal-button capitalize "+(value===f?"futures-primary":"")} onClick={()=>change(f)}>{f}</button>)}
     </div>;
@@ -19,8 +19,27 @@ export function ArchiveCard({row,children}:{row:Life;children?:React.ReactNode})
     </article>;
 }
 const names={archive:"Archive",delete:"Delete",preview:"Reconcile"};
-export function RetirementActions({row,current,choose}:{row:Life;current:boolean;choose:(op:Operation)=>void}){
-    return <>{permitted(row,current).map(op=><Button key={op} onClick={()=>choose(op)}>{names[op]}</Button>)}</>;
+export function RetirementActions({row,current,choose,refresh,refreshBusy}:{
+    row?:Life;current:boolean;choose:(op:Operation)=>void;refresh:()=>void;refreshBusy?:boolean;
+}){
+    if(row?.archivedAt||row?.lifecycle==="archived")return null;
+    return <details className="bot-secondary" onKeyDown={e=>{
+        if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus();}
+    }}>
+        <summary className="terminal-button">More actions ▾</summary>
+        <div>
+            {(!current||!row||!fresh(row)||!row.generation)&&<Button disabled={refreshBusy} onClick={refresh}>
+                {refreshBusy?"Refreshing…":"Refresh broker"}
+            </Button>}
+            {(["archive","delete","preview"] as const).map(op=>{
+                const block=retirementBlock(row,current,op);
+                return <div key={op}>
+                    <Button disabled={!!block} onClick={()=>{if(!retirementBlock(row,current,op))choose(op);}}>{names[op]}</Button>
+                    {block&&<small>{block}</small>}
+                </div>;
+            })}
+        </div>
+    </details>;
 }
 export function RetirementDialog({row,op,close,current,onArchive}:{onArchive:()=>void;row:Life;op:Operation;close:()=>void;current:boolean}){
     const action=useFuturesAction();

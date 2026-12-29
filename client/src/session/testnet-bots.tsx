@@ -1,4 +1,4 @@
-import {Wizard,Problem,Step,Confirm,Counters,useDesk} from "./desk";
+import {Wizard,Problem,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
 import {Insights} from "./insights";
 import {Drawer} from "./activity";
 import type {Destination} from "./standard-routes";
@@ -8,7 +8,7 @@ import MarketView from "./market-view";
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useRef,useState} from "react";
 import {Link,useSearchParams} from "wouter";
-import {Activity,ChevronDown,ChevronUp,OctagonAlert,Plus,RefreshCw} from "lucide-react";
+import {OctagonAlert,Plus,RefreshCw} from "lucide-react";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
@@ -181,7 +181,6 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
     const armed = execution.isSuccess ? execution.data.armed : undefined;
     useEffect(()=>formChange(adding),[adding,formChange]);
     const [opener,setOpener]=useState<HTMLButtonElement>();
-    const [managed,selectManaged]=useState("");
     const [open, setOpen] = useState(params.get("bot")??"");
     const busy = Boolean(action.busy);
 
@@ -208,7 +207,14 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
     const active=board.items.filter(b=>!archived.some(r=>r.id===b.id));
     const selected=rows.find(r=>r.id===dialog?.id&&r.generation===dialog.generation&&r.revision===dialog.revision&&r.lifecycle!=="archived");
     const historyKey=(id:string,revision:string,generation:string|null)=>workspace.viewKey("retired:"+id+":"+revision+":"+generation);
-    const current=connected&&brokerCurrent&&!busy&&!lifecycle.isFetching&&brokerStatus?.lastError===null;
+    const [clock,tick]=useState(Date.now);
+    useEffect(()=>{
+        const deadline=Math.min(...rows.map(r=>Date.parse(r.verifiedAt??"")+15000).filter(t=>t>clock));
+        if(!Number.isFinite(deadline))return;
+        const timer=setTimeout(()=>tick(Date.now()),Math.max(0,deadline-Date.now())+1);
+        return ()=>clearTimeout(timer);
+    },[clock,rows]);
+    const current=connected&&brokerCurrent&&verifiedSnapshot(brokerStatus)&&!busy&&!lifecycle.isFetching&&brokerStatus?.lastError===null;
     useEffect(()=>{
         if(!board.items.some(b=>b.state==="running"||b.state==="emergency_stopped"&&!isTestnetStopReconciled(b)))return;
         const t=setInterval(()=>{if(!document.hidden)void lifecycle.refetch();},4000);
@@ -226,14 +232,14 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
         id:r.id,frame:"",broker:"Delta India",instrument:r.symbol,strategy:"Unavailable",state:"Archived"
     })))]);
     const visible=filter==="archived"?[]:desk.select(active);
-    const account=connected&&brokerCurrent&&brokerStatus?.enrolled&&brokerStatus.state==="connected"&&!brokerStatus.lastError?brokerStatus:null;
+    const account=connected&&brokerCurrent&&verifiedSnapshot(brokerStatus)&&brokerStatus?.enrolled&&brokerStatus.state==="connected"&&!brokerStatus.lastError?brokerStatus:null;
     const complete=lifecycle.isSuccess&&lifecycle.isFetchedAfterMount&&active.every(b=>rows.some(r=>fresh(r)&&r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId));
     const emergency=active.length>0&&<Confirm name="Emergency stop all" disabled={busy}
         description="Request an emergency stop for all TESTNET bots. Check reconciliation and residual positions before assuming closure." run={()=>submit({action:"emergency_stop"})}/>;
     return <div className={!manage?"futures-terminal futures-stack ws-route":"futures-terminal bots-shell bots futures-stack "+(desk.compact?"desk-compact":"")}>
         <Header title={title} description="Delta Exchange India · TESTNET">
             <div className="bots-toolbar flex flex-wrap gap-2">
-                <button type="button" className="terminal-button" aria-label="Refresh TESTNET bots" onClick={refresh} disabled={refreshBusy}><RefreshCw size={15}/></button>
+                <button type="button" className="terminal-button" aria-label="Refresh TESTNET bots" onClick={refresh} disabled={refreshBusy}><RefreshCw size={15}/>Refresh broker</button>
                 {manage && connected && <button type="button" className="terminal-button futures-primary" onClick={() => {if(filter==="archived"){setFilter("active");setAdding(true);}else setAdding(x=>!x);}}><Plus size={15}/>{adding && filter!=="archived" ? "Close" : "New TESTNET bot"}</button>}
                 {route==="/"&&<Link className="terminal-button futures-primary" href="/Automation-page?mode=testnet&create=1">New TESTNET bot</Link>}
                 {(manage||route==="/"||route==="/risk")&&emergency}
@@ -265,15 +271,8 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
         {desk.filter}
         {lifecycle.isSuccess&&!(filter!=="active"&&archived.length)&&!(filter!=="archived"&&active.length)&&
             <DataState state="empty">No {filter==="all"?"":filter} TESTNET bots.</DataState>}
-        {desk.compact&&visible.length>0&&<Table label="TESTNET bots" labels={["Instrument","Strategy","State","Size / limit","SL / TP","Inventory · lots","Orders","Fills","Realized","Unrealized","Controls"]}>
-            {visible.map(b=><tr key={b.id}><td>{b.symbol} · {b.id.slice(0,6)}</td>
-                <td>{strategyLabel(board,b.strategyId)} · {b.frame}</td><td>{entries.find(r=>r.id===b.id)?.state}</td>
-                <td>{b.positionSize} / {b.maxPositionSize}</td><td>{b.stopLossPct}% / {b.takeProfitPct}%</td>
-                <td>{rows.find(r=>r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId)?.confirmedLots??"—"}</td>
-                <td>{account?b.orders.length:"—"}</td><td>{b.fills.length}</td><td>{formatDecimal(b.pnl.realized)}</td><td>{formatDecimal(b.pnl.unrealized)}</td>
-                <td><Button onClick={()=>selectManaged(managed===b.id?"":b.id)}>{managed===b.id?"Close":"Manage"}</Button></td></tr>)}
-        </Table>}
-        {visible.filter(b=>!desk.compact||b.id===managed).map((bot) => {
+        <div className={"studio-cards"+(desk.compact?" studio-list":"")}>
+        {visible.map((bot) => {
             const row=rows.find(r=>r.id===bot.id&&r.revision===bot.revision&&r.instrumentId===bot.instrumentId);
             const frozen=row?.quarantined||row?.disposition||row?.lifecycle==="quarantined";
             const activate=canActivate(row,bot,current)&&brokerStatus?.instruments.some(i=>i.id===bot.instrumentId&&i.symbol===bot.symbol)&&
@@ -285,30 +284,29 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
                 display.status === "running" ? "running"
                 : display.status === "paused" || display.status === "reconciliation_pending" ? "paused"
                 : "stopped";
-            return <article className="futures-panel bot-card space-y-2" key={bot.id}>
-                <div className="bot-head flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <span className="bot-state" data-alert={badge(row,display)==="Reconciliation Required"} data-state={dataState}>{display.status==="running" && bot.activity.at(-1)?.event==="signal_only"?"Running · Signal only":badge(row,display)}</span>
-                        {row&&reasonText(row.reason)&&<p className="futures-caption">{reasonText(row.reason)}</p>}
-                        <h2>{bot.symbol} · {strategyLabel(board, bot.strategyId)} · {bot.frame}</h2>
-                        <p className="futures-caption">#{bot.id.slice(0,6)} · Size {bot.positionSize}/{bot.maxPositionSize} · SL {bot.stopLossPct}% / TP {bot.takeProfitPct}% · {account?display.evidenceNote:`${bot.fills.length} journal fills · Open orders unavailable until verified`}</p>
-                        <p className="futures-caption">Confirmed inventory {row?.confirmedLots??"—"} lots · Realized {formatDecimal(bot.pnl.realized)} · Unrealized {formatDecimal(bot.pnl.unrealized)}</p>
-                        {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
-                    </div>
-                    <div className="bot-actions flex flex-wrap items-center gap-2">
-                        {manage&&row&&<RetirementActions row={row} current={current} choose={op=>setDialog({id:bot.id,revision:row.revision,generation:row.generation,op})}/>}
+            return <article className="futures-panel bot-card" key={bot.id}>
+                <BotSummary instrument={bot.symbol} strategy={strategyLabel(board,bot.strategyId)} frame={bot.frame}
+                    status={<span className="bot-state" data-alert={badge(row,display)==="Reconciliation Required"} data-state={dataState}>
+                        {display.status==="running"&&bot.activity.at(-1)?.event==="signal_only"?"Running · Signal only":badge(row,display)}
+                    </span>}
+                    inventory={row?.confirmedLots??"—"} fills={bot.fills.length}
+                    realized={formatDecimal(bot.pnl.realized)} unrealized={formatDecimal(bot.pnl.unrealized)}
+                    note={`#${bot.id.slice(0,6)} · ${account&&row&&fresh(row)?"Verified "+new Date(row.verifiedAt!).toLocaleTimeString():"Snapshot unverified"}`}/>
+                {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
+                <div className="futures-actions">
                         {manage && activate && bot.state === "stopped" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}>Start</Button>}
                         {manage && bot.state === "running" && <Button disabled={busy} onClick={() => submit({action: "pause", id: bot.id, revision: bot.revision})}>Pause</Button>}
                         {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary disabled={busy || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}>Resume</Button>}
                         {manage && (bot.state === "running" || bot.state === "paused") && <Confirm name="Stop" disabled={busy} description={"Stop TESTNET "+bot.symbol+" automation? Check outstanding orders and positions separately."} run={()=>submit({action:"stop",id:bot.id,revision:bot.revision})}/>}
                         {manage && !frozen && <Confirm name="Emergency stop" disabled={busy} description={"Request TESTNET emergency stop for "+bot.symbol+". Closure requires separate verification."} run={()=>submit({action:"emergency_stop",id:bot.id,revision:bot.revision})}/>}
                         <button type="button" className="terminal-button" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={e=>{setOpener(e.currentTarget);setOpen(expanded ? "" : bot.id);}}>
-                            Details {expanded ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}
+                            View details
                         </button>
-                    </div>
+                        {manage&&<RetirementActions row={row} current={current} refresh={refresh} refreshBusy={refreshBusy||busy}
+                            choose={op=>{if(row)setDialog({id:bot.id,revision:row.revision,generation:row.generation,op});}}/>}
                 </div>
                 {!expanded&&bot.lastError && <Problem message={bot.lastError}/>}
-                {expanded&&<Drawer opener={opener} title={bot.symbol+" · TESTNET"} close={()=>setOpen("")}><BotDetails current={!!account} bot={bot} display={display}/></Drawer>}
+                {expanded&&<Drawer opener={opener} title={bot.symbol+" · TESTNET"} close={()=>setOpen("")}>{row&&<p>{reasonText(row.reason)} · Confirmed inventory {row.confirmedLots??"—"} lots · Revision {row.revision}</p>}<BotDetails current={!!account} bot={bot} display={display}/></Drawer>}
             </article>;
         })}
         {filter!=="active"&&desk.select(archived).map(row=>{
@@ -318,6 +316,7 @@ function TestnetDashboard({route,board, brokerStatus, brokerCurrent, refresh, ti
                 <BotDetails historical bot={report} display={deriveTestnetBotDisplay(report,"disconnected")}/>
             </details>}</ArchiveCard>;
         })}
+        </div>
     </>}
     </div>;
 }

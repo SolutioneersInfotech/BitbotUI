@@ -54,3 +54,15 @@ test("generated lifecycle reads and rejected mutations preserve filters, CSRF, k
     assert.doesNotMatch(lifecycleError(409,"sensitive raw text"),/sensitive/);
     assert.equal(validate.TestnetLifecycle({mode:"TESTNET",items:[{...row,actions:["start"]}]}),false);
 });
+
+test("retirement reasons preserve server denial, unused-only deletion and stale gates",async()=>{
+    const {retirementBlock}=await import("../client/src/session/retirement-state.ts");
+    const current={...row,verifiedAt:new Date().toISOString()};
+    assert.match(retirementBlock(current,true,"delete"),/unused/);
+    assert.equal(retirementBlock({...current,revision:"1",actions:["delete"]},true,"delete"),"");
+    assert.match(retirementBlock({...current,reason:"administrative_grant_required",actions:[]},true,"preview"),/administrator/);
+    assert.match(retirementBlock({...current,reason:"inventory_mismatch",actions:[]},true,"preview"),/not authorized/);
+    assert.match(retirementBlock({...current,verifiedAt:"2000-01-01T00:00:00Z"},true,"archive"),/Refresh/);
+    assert.match(retirementBlock(undefined,true,"archive"),/permissions/);
+    assert.match(retirementBlock({...current,lifecycle:"running"},true,"archive"),/Stop/);
+});

@@ -38,3 +38,18 @@ test("desk counts emergency obligations, reconciled stops and missing permission
         assert.match(render(h(Confirm,{name:"Stop",disabled:true})),/disabled=""/);
     }finally{await server.close();}
 });
+
+test("Automation layout defaults to Grid, persists List and tolerates blocked storage",async t=>{
+    const {readList,saveList}=await import("../client/src/session/bot-view.ts");
+    const original=Object.getOwnPropertyDescriptor(globalThis,"localStorage");
+    t.after(()=>{if(original)Object.defineProperty(globalThis,"localStorage",original);else delete globalThis.localStorage;});
+    const values=new Map();
+    Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{
+        getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)
+    }});
+    assert.equal(readList(),false);
+    saveList(true);assert.equal(readList(),true);
+    saveList(false);assert.equal(readList(),false);
+    Object.defineProperty(globalThis,"localStorage",{configurable:true,get(){throw Error("blocked");}});
+    assert.equal(readList(),false);assert.doesNotThrow(()=>saveList(true));
+});
