@@ -186,3 +186,28 @@ test("quote clock restores REST at 15 seconds with unchanged payloads and cancel
  assert.deepEqual(displayed,rows);
  assert.equal(scheduleQuoteExpiry(displayed,Date.now(),refresh),undefined);
 });
+
+test("TESTNET change watches use the current scope and invalidate on gaps",async t=>{
+ const {stream,ws,view,workspace}=await fixture(t);
+ stream.delivery.requestTestnet(true);
+ const request=ws.frames.at(-1);
+ assert.equal(request.topic,"testnet.changed");
+ const sub=id();
+ const event=sequence=>({...frame({...request,topic:"paper.account"},sub,sequence),topic:request.topic,data:"a".repeat(64)});
+ ws.emit(event(1));
+ assert.equal(view().testnet.digest,"a".repeat(64));
+ assert.equal(view().paper,undefined);
+ ws.emit(event(3));
+ assert.equal(view().testnet,undefined);
+ workspace.dispose();
+});
+
+test("TESTNET watch rejects cross-account updates",async t=>{
+ const {stream,ws,view,workspace}=await fixture(t);
+ stream.delivery.requestTestnet(true);
+ const request=ws.frames.at(-1);
+ ws.emit({...frame({...request,topic:"paper.account"}),topic:request.topic,data:"b".repeat(64),scope:{...scope,accountId:id()}});
+ assert.equal(view().testnet,undefined);
+ assert.equal(ws.readyState,3);
+ workspace.dispose();
+});

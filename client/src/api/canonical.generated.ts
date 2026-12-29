@@ -1,7 +1,7 @@
 // Generated from Predator. Edit the canonical specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const contractVersion = "1.1.0" as const;
-export const contractDigest = "4ebbfc4d1a3bc6ba03bb5e6351d54b0658e232502364e85ce77d3ae8ac9f01b1" as const;
+export const contractDigest = "c155be6393561a41fd9b6d41bfd82eac1940ab52352983f6b9fbeae505bc7ddf" as const;
 
 // Transport is supplied by the integration owner. Importing this module performs no I/O.
 export function createCanonicalClient(transport: NonNullable<ClientOptions["fetch"]>) {
@@ -1734,6 +1734,13 @@ export interface components {
             /** @constant */
             topic: "market.tickers";
             symbols: string[];
+        } | {
+            /** @constant */
+            type: "watch.v1";
+            requestId: components["schemas"]["Id"];
+            scope: components["schemas"]["WatchScope"];
+            /** @constant */
+            topic: "testnet.changed";
         };
         EventMarketBar: {
             /** @constant */
@@ -1958,6 +1965,19 @@ export interface components {
             /** @constant */
             topic: "market.tickers";
             data: components["schemas"]["DisplayTickers"];
+        } | {
+            /** @enum {string} */
+            type: "snapshot.v1" | "update.v1";
+            requestId: components["schemas"]["Id"];
+            scope: components["schemas"]["WatchScope"];
+            subscriptionId: components["schemas"]["Id"];
+            eventId: string;
+            sequence: number;
+            /** Format: date-time */
+            observedAt: string;
+            /** @constant */
+            topic: "testnet.changed";
+            data: string;
         };
         SnapshotPage: {
             snapshotId: components["schemas"]["Id"];

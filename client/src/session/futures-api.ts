@@ -40,6 +40,8 @@ export function futuresApi(ctx:Context) {
             ()=>client.POST("/testnet/bots/archive",{...options,params:{header:headers(key)},body}),validate.TestnetRetirementReceipt,body.id,"archive"),
         testnetDelete:(body:Models["TestnetDeleteRequest"],key:string)=>lifecycle(
             ()=>client.POST("/testnet/bots/delete",{...options,params:{header:headers(key)},body}),validate.TestnetRetirementReceipt,body.id,"delete"),
+        testnetDiscover:(body:Models["TestnetDiscoveryRequest"],key:string)=>lifecycle(
+            ()=>client.POST("/testnet/bots/reconciliation/discover",{...options,params:{header:headers(key)},body}),validate.TestnetDiscovery,body.id),
         testnetPreview:(body:Models["TestnetPreviewRequest"],key:string)=>lifecycle(
             ()=>client.POST("/testnet/bots/reconciliation/preview",{...options,params:{header:headers(key)},body}),validate.TestnetReconciliationPreview,body.id,body.orderId?"manual_close":"quarantine"),
         testnetConfirm:(body:Models["TestnetConfirmRequest"],key:string)=>lifecycle(

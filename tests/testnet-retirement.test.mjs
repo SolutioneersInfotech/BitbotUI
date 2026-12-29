@@ -50,6 +50,9 @@ test("generated lifecycle reads and rejected mutations preserve filters, CSRF, k
         await assert.rejects(api["testnet"+method](body,key),/reduce-only/);
         assert.deepEqual(seen.at(-1),["/api/v1/testnet/bots/"+path,key,body]);
     }
+    const discoveryKey=randomUUID();
+    await assert.rejects(api.testnetDiscover(base,discoveryKey),/reduce-only/);
+    assert.deepEqual(seen.at(-1),["/api/v1/testnet/bots/reconciliation/discover",discoveryKey,base]);
     assert.match(lifecycleError(403),/permissions/);
     assert.doesNotMatch(lifecycleError(409,"sensitive raw text"),/sensitive/);
     assert.equal(validate.TestnetLifecycle({mode:"TESTNET",items:[{...row,actions:["start"]}]}),false);
@@ -105,4 +108,16 @@ test("NVDAXUSD emergency retirement advances from preview to authorized archive 
         assert.deepEqual(permitted(denied,true),[]);
         assert.ok(retirementBlock(denied,true,"archive"));
     }
+});
+
+test("automatic closure discovery never promotes suggestions, stale tokens or another bot",async()=>{
+ const {discoveredPreview}=await import("../client/src/session/retirement-state.ts");
+ const current={...row,confirmedLots:"-20"};
+ const result={id,confirmedLots:"-20",disposition:"manual_close",candidates:["123"],truncated:false,
+    expiresAt:Date.now()+60000,token:"a".repeat(64)};
+ assert.ok(validate.TestnetDiscovery(result));
+ assert.equal(discoveredPreview(result,current).token,result.token);
+ for(const change of [{id:randomUUID()},{confirmedLots:"-10"},{truncated:true},{token:undefined},
+      {candidates:[]},{candidates:["123","234"]},{expiresAt:Date.now()-100},{disposition:"quarantine"}])
+    assert.equal(discoveredPreview({...result,...change},current),undefined);
 });

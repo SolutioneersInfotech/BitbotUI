@@ -1,3 +1,4 @@
+import {TestnetSync} from "./testnet-sync";
 import {Confirm} from "./desk";
 import {testnetBrokerStaleTime,verifiedSnapshot,isCurrentTestnetBrokerQuery} from "./testnet-state";
 import {useState} from "react";
@@ -144,6 +145,7 @@ function DeltaTestnetIntegration() {
     };
 
     return <div className="futures-terminal futures-stack">
+        <TestnetSync status={query.isSuccess?query.data:undefined} current={isCurrentTestnetBrokerQuery(query)}/>
         <Header title="Broker integrations"
             description="TESTNET only · Credentials are verified and encrypted on the server."/>
         <FuturesData query={query}>{status=><>

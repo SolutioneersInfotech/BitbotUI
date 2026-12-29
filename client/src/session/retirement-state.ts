@@ -22,6 +22,8 @@ const reasons:Record<string,string>={
     preview_expired_or_changed:"Evidence changed or expired. Request another preview.",
     refresh_required:"Refresh the exchange snapshot to check eligibility.",
     intervening_fills:"Other fills prevent unique attribution. Review account history.",
+    ambiguous_close:"Shared or conflicting history prevents automatic attribution. Request administrative review.",
+    invalid_history:"Invalid exchange history. Check your TESTNET fills before continuing.",
     incomplete_close_history:"Fill history cannot prove the entire closure. Check the order and fills.",
     history_conflict:"Exchange and local fill records conflict. Review execution evidence.",
     quarantined:"Attribution permanently frozen. This instrument cannot be reused.",
@@ -85,4 +87,12 @@ export function retirementBlock(row:Life|undefined,current:boolean,op:Operation)
         ?"The server has not authorized a preview. Check account ownership and administrative permissions."
         :"Requires a verified flat exchange account and a confirmed inventory discrepancy.";
     return reasonText(row.reason)||"Archive requires verified closure and server approval.";
+}
+
+export function discoveredPreview(result:Schema["TestnetDiscovery"],row:Life):Preview|undefined{
+    if(result.id!==row.id||result.truncated||result.candidates.length!==1||
+        result.confirmedLots!==row.confirmedLots||result.disposition!=="manual_close"||
+        !result.token||!result.expiresAt||result.expiresAt<=Date.now())return;
+    return {id:result.id,token:result.token,expiresAt:result.expiresAt,
+        confirmedLots:result.confirmedLots,disposition:result.disposition};
 }
