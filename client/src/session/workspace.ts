@@ -131,6 +131,11 @@ export class Workspace {
             await this.checked(this.futuresClient.GET("/expert-picks",{...this.options(),
                 params:{header:this.headers(),query:filters}}),picksValidate.ExpertPickBoard,true);
         if(generation!==this.generation)throw Error("Scope changed");
+        // Acknowledgements affect every filtered inbox page in this scope.
+        if(command?.action==="read"){
+            await this.queries.invalidateQueries({queryKey:this.viewKey("expert-picks")});
+            if(generation!==this.generation)throw Error("Scope changed");
+        }
         return result;
     }
     async futures(signal?:AbortSignal){
