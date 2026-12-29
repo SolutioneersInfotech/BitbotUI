@@ -231,6 +231,10 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     })))]);
     const visible=filter==="archived"?[]:desk.select(active);
     const account=connected&&displayCurrent&&verifiedSnapshot(brokerStatus)&&brokerStatus?.enrolled&&brokerStatus.state==="connected"&&!brokerStatus.lastError?brokerStatus:null;
+    // Retirement revalidates at the server. A background read alone does not
+    // revoke fresh lifecycle evidence. Keep execution on the stricter idle gate.
+    const retirementCurrent=!!account&&!busy&&!refreshBusy&&lifecycle.isSuccess&&
+        lifecycle.isFetchedAfterMount&&!lifecycle.isPlaceholderData&&lifecycle.fetchStatus!=="paused";
     const complete=lifecycle.isSuccess&&lifecycle.isFetchedAfterMount&&active.every(b=>rows.some(r=>fresh(r)&&r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId));
     const emergency=active.length>0&&<Confirm name="Emergency stop all" disabled={busy}
         description="Request an emergency stop for all TESTNET bots. Check reconciliation and residual positions before assuming closure." run={()=>submit({action:"emergency_stop"})}/>;
@@ -256,7 +260,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             description={"Request a TESTNET emergency stop for "+b.symbol+" · "+b.id+". Verify residual positions separately."} run={()=>submit({action:"emergency_stop",id:b.id,revision:b.revision})}/>)}/>:<>
         <Counters rows={entries} complete={complete} issues={()=>{setFilter("active");desk.issues();}}/>
         <LifecycleFilters value={filter} change={setFilter}/>
-        {dialog&&selected&&manage&&<RetirementDialog row={selected} current={current} onArchive={()=>{
+        {dialog&&selected&&manage&&<RetirementDialog row={selected} current={retirementCurrent} onArchive={()=>{
             const report=active.find(b=>b.id===selected.id&&b.revision===selected.revision);
             if(report)workspace.queries.setQueryData(historyKey(report.id,report.revision,selected.generation),report);
         }} op={dialog.op} close={()=>setDialog(undefined)}/>}
@@ -296,7 +300,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                         <button type="button" className="terminal-button" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={e=>{setOpener(e.currentTarget);setOpen(expanded ? "" : bot.id);}}>
                             View details
                         </button>
-                        {manage&&<RetirementActions row={row} current={current} displayCurrent={!!account} refresh={refresh} refreshBusy={refreshBusy||busy}
+                        {manage&&<RetirementActions row={row} current={retirementCurrent} displayCurrent={!!account} refresh={refresh} refreshBusy={refreshBusy||busy}
                             choose={op=>{if(row)setDialog({id:bot.id,revision:row.revision,generation:row.generation,op});}}/>}
                 </div>
                 {!expanded&&bot.lastError && <Problem message={bot.lastError}/>}

@@ -13,7 +13,7 @@ const reasons:Record<string,string>={
     pending_execution:"Reconcile outstanding account orders and intents first.",
     account_busy:"Stop running bots and complete pending stops before retiring.",
     account_not_flat:"Resolve open orders and positions on the TESTNET account.",
-    administrative_grant_required:"An administrator must authorize this owner before proceeding.",
+    administrative_grant_required:"Ask your administrator to verify the tenant and member, then grant retirement access under B19-A-R4. Refresh broker and retry the authorized action. Quarantine remains permanent.",
     invalid_disposition:"Ownership or quarantine evidence changed. Request an administrative review.",
     revision_or_state:"Bot state changed. Refresh and review its latest revision.",
     account_changed:"Account binding changed. Refresh and verify the account.",
@@ -76,16 +76,19 @@ export function badge(row:Life|undefined,display:{status:string;label:string}){
 export function retirementBlock(row:Life|undefined,current:boolean,op:Operation){
     if(!row)return "Refresh to verify this bot’s revision and lifecycle permissions.";
     if(row.lifecycle==="archived"||row.archivedAt)return "Archived bots are read-only.";
-    if(["administrative_grant_required","invalid_disposition"].includes(row.reason))return reasonText(row.reason);
+    if(row.reason==="invalid_disposition")return reasonText(row.reason);
     if(op!=="archive"&&(row.quarantined||row.lifecycle==="quarantined"))return "Permanent quarantine preserves history and blocks reuse.";
+    if(row.reason==="administrative_grant_required")return reasonText(row.reason);
     if(!["stopped","emergency_stopped","reconciled","quarantined"].includes(row.lifecycle))return "Stop the bot and verify outstanding obligations first.";
     if(row.lifecycle==="emergency_stopped"&&["not_stopped","emergency_pending"].includes(row.reason))return reasonText("emergency_pending");
     if(!current||!fresh(row)||!row.generation)return reasonText("refresh_required");
+    if(["account_busy","account_not_flat","pending_execution","incomplete_inventory","refresh_required"].includes(row.reason))return reasonText(row.reason);
     if(permitted(row,current).includes(op))return "";
-    if(op==="delete")return "Only unused bots with explicit deletion approval can be deleted.";
+    if(op==="delete")return "Only unused bots with explicit deletion approval can be deleted. Archive traded bots after verification.";
     if(op==="preview")return row.reason==="inventory_mismatch"
-        ?"The server has not authorized a preview. Check account ownership and administrative permissions."
+        ?"The server has not authorized a preview. Ask an administrator to review shared instrument history and retirement access."
         :"Requires a verified flat exchange account and a confirmed inventory discrepancy.";
+    if(["flat","manual_close","quarantined"].includes(row.reason))return "Archive permission is missing. Refresh lifecycle permissions and verify owner access.";
     return reasonText(row.reason)||"Archive requires verified closure and server approval.";
 }
 
