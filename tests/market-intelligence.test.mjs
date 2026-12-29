@@ -68,6 +68,12 @@ test("five gauge zones, actual counts, independent news ordering and unsupported
  assert.ok(MarketIntelligence(evidence),JSON.stringify(MarketIntelligence.errors));
  const html=render(evidence);
  assert.equal(html.match(/data-selected=/g).length,5);
+ for(const [index,classification] of ["Strong Bearish","Bearish","Neutral","Bullish","Strong Bullish"].entries()){
+  const reading=render({...evidence,technical:{...evidence.technical,classification}});
+  assert.match(reading,new RegExp('role="meter".*aria-valuenow="'+(index+1)+'" aria-valuetext="'+classification+'"'));
+  assert.equal(reading.match(/data-selected="true"/g).length,1);
+ }
+ assert.doesNotMatch(render({...evidence,technicalState:"unavailable"}),/role="meter"/);
  assert.match(html,/3 bullish/);assert.match(html,/1 bearish/);assert.match(html,/1 neutral/);
  assert.match(html,/Bullish.*negative.*Z first.*A second/);
  assert.match(render({...evidence,technical:null,technicalState:"unavailable"}),/Insufficient.*Z first/);
