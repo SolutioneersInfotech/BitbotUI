@@ -1,6 +1,7 @@
 import type {components} from "./futures.generated";
 export function BrokerBotBoard(value: unknown): value is components["schemas"]["BrokerBotBoard"];
 export function ExpertPickBoard(value: unknown): value is components["schemas"]["ExpertPickBoard"];
+export function MarketPickBoard(value: unknown): value is components["schemas"]["MarketPickBoard"];
 export function ExpertPickCommand(value: unknown): value is components["schemas"]["ExpertPickCommand"];
 export function BotBoard(value: unknown): value is components["schemas"]["BotBoard"];
 export function MultiMarketBotBoard(value: unknown): value is components["schemas"]["MultiMarketBotBoard"];

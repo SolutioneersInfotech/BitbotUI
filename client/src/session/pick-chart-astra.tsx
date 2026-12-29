@@ -16,7 +16,7 @@ export default function Astra({frame,view}:{frame:ChartFrame;view:ChartView}) {
             datasets.push({label:label+" "+value,borderColor:label==="Stop"?"#ef4444":"#6366f1",
                 data:frame.series.map(b=>({x:Date.parse(b.closesAt)/1000,y:Number(value)})),pointRadius:0});
         const chart=new Chart(canvas.current,{type:"line",data:{datasets},options:{responsive:true,maintainAspectRatio:false,animation:false,
-            scales:{x:{type:"linear",min:view.from,max:view.to,ticks:{color,callback:v=>new Date(Number(v)*1000).toISOString().slice(0,10)}},y:{ticks:{color}}},
+            scales:{x:{type:"linear",min:view.from,max:view.to,ticks:{color,callback:v=>new Date(Number(v)*1000).toISOString().slice(0,frame.timeframe==="1d"?10:16)}},y:{ticks:{color}}},
             plugins:{legend:{labels:{color}}}}});
         api.current=chart;
         return ()=>{api.current=null;chart.destroy();};
@@ -27,5 +27,5 @@ export default function Astra({frame,view}:{frame:ChartFrame;view:ChartView}) {
         x.min=view.from;x.max=view.to;
         chart.update("none");
     },[view.from,view.to,frame,theme]);
-    return <div style={{height:360}}><canvas ref={canvas} aria-label="Astra synthetic HLC chart"/></div>;
+    return <div style={{height:360}}><canvas ref={canvas} aria-label="Astra authorized HLC chart"/></div>;
 }

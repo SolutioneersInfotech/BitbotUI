@@ -13,8 +13,15 @@ export default function PickChart({frame,view,onView}:{frame:ChartFrame;view:Cha
         if(!host.current)return;
         const chart=createChart(host.current,{width:host.current.clientWidth,height:360,layout:{background:{color:theme==="dark"?"#101820":"#ffffff"},textColor:theme==="dark"?"#e2e8f0":"#0f172a"}});
         api.current=chart;
+        const market=frame.source==="DELTA_INDIA_TESTNET";
+        const precision=market?Math.min(15,Math.max(...[
+            ...frame.series.flatMap(b=>[b.high,b.low,b.close]),frame.levels.stop,frame.levels.entryRange.low,
+            frame.levels.entryRange.high,...frame.levels.targets.map(t=>t.price)
+        ].map(value=>value.split(".")[1]?.length??0))):2;
+        if(market)chart.timeScale().applyOptions({timeVisible:frame.timeframe!=="1d",secondsVisible:false});
         for(const [field,color] of [["high","#94a3b8"],["low","#94a3b8"],["close","#14b8a6"]] as const){
-            const series=chart.addSeries(LineSeries,{color,lineWidth:field==="close"?2:1,title:field});
+            const series=chart.addSeries(LineSeries,{color,lineWidth:field==="close"?2:1,title:field,
+                ...(market?{priceFormat:{type:"price" as const,precision,minMove:10**-precision}}:{})});
             series.setData(frame.series.map(bar=>({time:Date.parse(bar.closesAt)/1000 as UTCTimestamp,value:Number(bar[field])})));
             if(field==="close"){
                 const levels=[["Entry low",frame.levels.entryRange.low],["Entry high",frame.levels.entryRange.high],
@@ -78,5 +85,5 @@ export default function PickChart({frame,view,onView}:{frame:ChartFrame;view:Cha
         try{chart.timeScale().setVisibleRange({from:view.from as UTCTimestamp,to:view.to as UTCTimestamp});}
         finally{syncing.current=false;}
     },[view.from,view.to,frame,theme]);
-    return <div ref={host} style={{height:360,width:"100%"}} aria-label="Synthetic high, low and close chart"/>;
+    return <div ref={host} style={{height:360,width:"100%"}} aria-label="Authorized high, low and close chart"/>;
 }

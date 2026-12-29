@@ -1,3 +1,5 @@
+import {MarketPicks} from "./market-picks";
+import {standardEnabled} from "./demo-gate";
 import PickChart from "./pick-chart-comparison";
 import {authorizedFrame} from "./pick-chart-state";
 import {useEffect,useState} from "react";
@@ -61,6 +63,19 @@ function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean
 }
 
 export default function ExpertPicks(){
+    const params=new URLSearchParams(useSearch());
+    const simulation=params.get("view")==="simulation"||params.has("pickId");
+    if(!standardEnabled)return <Simulation/>;
+    return <>
+        <nav className="terminal-page pick-actions" aria-label="Expert Picks source">
+            <Link className="terminal-button" href="/expert-picks" aria-current={!simulation?"page":undefined}>Delta TESTNET</Link>
+            <Link className="terminal-button" href="/expert-picks?view=simulation" aria-current={simulation?"page":undefined}>Simulation · Inbox &amp; preferences</Link>
+        </nav>
+        {simulation?<Simulation/>:<MarketPicks/>}
+    </>;
+}
+
+function Simulation(){
     const {workspace}=useSessionFoundation();
     const canWrite=workspace.snapshot().session?.permissions.includes("notifications.manageOwn");
     const search=useSearch();
@@ -157,5 +172,5 @@ export function PickChartHandoff(){
         <><p>SIMULATED · {frame.instrumentId} · {frame.timeframe} · Revision {frame.revision}</p>
             <p>As of {frame.asOf} · {frame.source} · {frame.featureVersion}</p><p>Data hash {frame.dataHash}</p>
             <PickChart key={workspace.viewKey("chart-render").join(":")} frame={frame}/></>}
-        <Link className="terminal-button" href="/expert-picks">Return to Expert Picks</Link></section>;
+        <Link className="terminal-button" href="/expert-picks?view=simulation">Return to Expert Picks</Link></section>;
 }

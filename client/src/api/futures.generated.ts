@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "e2bcae4b5b63999a6a0c3ab8cd09746cc254577a6752abca6ffcb65d422e6502" as const;
+export const futuresContractDigest = "decdea2330e71bffebd359f04fd61b3a1e3c51c9be65ef22af07ad4247e2096d" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -545,6 +545,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["discoverTestnetClosures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expert-picks/market-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["marketPickBoard"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1656,6 +1672,129 @@ export interface components {
             token?: string;
             expiresAt?: number;
             confirmedLots?: string;
+        };
+        MarketPick: {
+            /** Format: uuid */
+            scanId: string;
+            instrumentKey: string;
+            /** @enum {unknown} */
+            strategy: "TA-001.futures@1" | "TA-002.futures@1" | "TA-003.futures@1" | "TA-004.futures@1";
+            /** @enum {unknown} */
+            timeframe: "1m" | "5m" | "15m" | "30m" | "1h" | "1d";
+            pickId: string;
+            revision: number;
+            /** @constant */
+            origin: "DELTA_INDIA_TESTNET";
+            /** @constant */
+            hypothetical: true;
+            symbol: string;
+            productRevision: string;
+            /** @constant */
+            featureVersion: "TA.std.1";
+            manifestHash: string;
+            cut: number;
+            publishedAt: number;
+            at: number;
+            expiresAt: number;
+            /** @enum {unknown} */
+            direction: "BUY" | "SELL";
+            entryRange: {
+                low: string;
+                high: string;
+            };
+            stop: string;
+            targets: string[];
+            score: {
+                /** @constant */
+                kind: "HEURISTIC";
+                points: number;
+                eligible: boolean;
+                normalVolatility: boolean;
+            };
+            /** @enum {unknown} */
+            event: "PICK_NEW" | "INVALIDATED" | "EXPIRED" | "ENTRY_ZONE" | "TARGET_OBSERVED" | "STOP_OBSERVED" | "AMBIGUOUS";
+            /** @enum {unknown} */
+            status: "ACTIVE" | "INVALIDATED" | "COMPLETED" | "EXPIRED" | "AMBIGUOUS";
+            reason: string;
+            entered: boolean;
+            targetsSeen: number;
+            observationHash: string | null;
+        };
+        MarketPickChart: {
+            /** Format: uuid */
+            scanId: string;
+            instrumentKey: string;
+            /** @enum {unknown} */
+            strategy: "TA-001.futures@1" | "TA-002.futures@1" | "TA-003.futures@1" | "TA-004.futures@1";
+            /** @enum {unknown} */
+            timeframe: "1m" | "5m" | "15m" | "30m" | "1h" | "1d";
+            pickId: string;
+            revision: number;
+            /** @constant */
+            origin: "DELTA_INDIA_TESTNET";
+            /** @constant */
+            hypothetical: true;
+            symbol: string;
+            productRevision: string;
+            /** @constant */
+            featureVersion: "TA.std.1";
+            manifestHash: string;
+            cut: number;
+            publishedAt: number;
+            at: number;
+            expiresAt: number;
+            /** @enum {unknown} */
+            direction: "BUY" | "SELL";
+            entryRange: {
+                low: string;
+                high: string;
+            };
+            stop: string;
+            targets: string[];
+            score: {
+                /** @constant */
+                kind: "HEURISTIC";
+                points: number;
+                eligible: boolean;
+                normalVolatility: boolean;
+            };
+            /** @enum {unknown} */
+            event: "PICK_NEW" | "INVALIDATED" | "EXPIRED" | "ENTRY_ZONE" | "TARGET_OBSERVED" | "STOP_OBSERVED" | "AMBIGUOUS";
+            /** @enum {unknown} */
+            status: "ACTIVE" | "INVALIDATED" | "COMPLETED" | "EXPIRED" | "AMBIGUOUS";
+            reason: string;
+            entered: boolean;
+            targetsSeen: number;
+            observationHash: string | null;
+            bars: {
+                opensAt: number;
+                closesAt: number;
+                availableAt: number;
+                high: string;
+                low: string;
+                close: string;
+            }[];
+        };
+        MarketPickBoard: {
+            nextCursor: string | null;
+            available: boolean;
+            asOf: number;
+            scans: {
+                /** Format: uuid */
+                scanId: string;
+                instrumentKey: string;
+                /** @enum {unknown} */
+                strategy: "TA-001.futures@1" | "TA-002.futures@1" | "TA-003.futures@1" | "TA-004.futures@1";
+                /** @enum {unknown} */
+                timeframe: "1m" | "5m" | "15m" | "30m" | "1h" | "1d";
+                /** @enum {unknown} */
+                health: "ready" | "degraded" | "warming";
+                fresh: boolean;
+                cut: number | null;
+                until: string;
+            }[];
+            items: components["schemas"]["MarketPick"][];
+            chart: components["schemas"]["MarketPickChart"] | null;
         };
     };
     responses: never;
@@ -2915,6 +3054,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    marketPickBoard: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                view?: "current" | "history";
+                id?: string;
+                revision?: number;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Qualified hypothetical Delta India TESTNET observations. Supply id and revision together for entitled publication bars. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketPickBoard"];
                 };
             };
         };
