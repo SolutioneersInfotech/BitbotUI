@@ -23,11 +23,11 @@ try:
   # Pin ONLY this generated test certificate. Real Windows commands use a trusted mkcert CA.
   browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-background-networking','--ignore-certificate-errors-spki-list='+pin])
   page=browser.new_page(viewport={'width':1440,'height':1000});faults=[];page.on('pageerror',lambda e:faults.append(type(e).__name__));page.set_default_timeout(20000);identity=0
-  origin='https://127.0.0.1:3443'
+  origin='https://127.0.0.1:3443'; issuer_prompts=[]
   def route(r):
    u=urlparse(r.request.url)
    if u.netloc=='synthetic-issuer.invalid':
-    q=parse_qs(u.query);code=str(uuid.uuid4());(work/'flow.json').write_text(json.dumps({'nonce':q['nonce'][0],'challenge':q['code_challenge'][0],'code':code,'identity':identity}))
+    q=parse_qs(u.query);issuer_prompts.append(q.get('prompt'));code=str(uuid.uuid4());(work/'flow.json').write_text(json.dumps({'nonce':q['nonce'][0],'challenge':q['code_challenge'][0],'code':code,'identity':identity}))
     callback=q['redirect_uri'][0]+'?'+urlencode({'code':code,'state':q['state'][0],'iss':'https://synthetic-issuer.invalid'})
     r.fulfill(status=302,headers={'location':callback});return
    if r.request.url.startswith(origin+'/'):r.continue_()
@@ -73,9 +73,30 @@ try:
   page.get_by_role('button',name='Stop',exact=True).click();page.get_by_role('button',name='Confirm stop',exact=True).click();expect(page.locator('.bot-state')).to_have_attribute('data-state','stopped')
   assert not unexpected,unexpected
   page.get_by_role('button',name='Open navigation').click()
-  identity=1;page.get_by_role('button',name='Sign out',exact=True).click()
+  # An unsuccessful revoke must not misrepresent the browser as logged out.
+  page.route('**/api/v1/session/revoke',lambda r:r.fulfill(status=503,content_type='application/json',body='{}'))
+  page.get_by_role('button',name='Sign out',exact=True).click()
+  expect(page.get_by_role('heading',name='Sign-out not confirmed')).to_be_visible()
+  assert page.request.get(origin+'/api/v1/session').status==200
+  page.unroute('**/api/v1/session/revoke')
+  identity=1;page.get_by_role('button',name='Retry sign-out',exact=True).click()
+  expect(page.get_by_text('You have signed out of TradeAstra.',exact=False)).to_be_visible()
+  assert page.request.get(origin+'/api/v1/session').status==401
+  page.reload()
+  expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
+  page.goto(origin+'/Automation-page')
+  expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
+  assert page.request.get(origin+'/api/v1/session').status==401
+  assert issuer_prompts==[None],issuer_prompts
+  new_tab=page.context.new_page();new_tab.route('**/*',route)
+  new_tab.goto(origin+'/analysis')
+  expect(new_tab.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
+  assert issuer_prompts==[None],issuer_prompts
+  new_tab.close()
+  page.get_by_role('link',name='Sign in',exact=True).click()
   page.get_by_role('button',name='Open navigation').click(timeout=30000)
   expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
+  assert issuer_prompts==[None,['login']],issuer_prompts
   page.goto(origin+'/Automation-page');expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible();expect(page.locator('.bot-card')).to_have_count(0)
   denied=page.evaluate("""async id=>{const s=await(await fetch('/api/v1/session')).json();return (await fetch('/api/v1/continuous?profile=broker-selection-v1',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':s.csrfToken,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({action:'start',id,revision:'1'})})).status}""",wallet)
   assert denied==404

@@ -6,7 +6,7 @@ import {ShieldCheck,ShieldAlert,WifiOff,LogIn,ArrowRight,RefreshCw} from "lucide
 import {Launch} from "@/components/terminal/launch";
 import {Ticker} from "./ticker";
 import {recoveryLink} from './standard-routes';
-import {canAutoRedirect,clearAuthStorage,clearRedirectGuard,consumeReturnTo,LOGIN_PATH,readAuthError,recordAutoRedirect,saveReturnTo} from './auth-guard';
+import {allowExplicitSignIn,canAutoRedirect,clearAuthStorage,clearRedirectGuard,consumeReturnTo,isExplicitlySignedOut,INTERACTIVE_LOGIN_PATH,LOGIN_PATH,markExplicitSignOut,readAuthError,recordAutoRedirect,saveReturnTo,SIGNED_OUT_PATH} from './auth-guard';
 import {createContext,lazy,Suspense,useContext,useEffect,useState,useSyncExternalStore} from "react";
 import {QueryClientProvider,useQuery} from "@tanstack/react-query";
 import {demoEnabled,stagingEnabled,standardEnabled,standardRequested} from "./demo-gate";
@@ -118,11 +118,12 @@ function StandardSessionGate(){
     const [,setLocation]=useLocation();
     const [signingOut,setSigningOut]=useState(false);
     const [loopBlocked,setLoopBlocked]=useState(false);
+    const [signOutFailed,setSignOutFailed]=useState(false);
     const authError=readAuthError(typeof window!=="undefined"?window.location.search:"");
     const recovery=recoveryLink(import.meta.env.VITE_OIDC_ISSUER);
 
     useEffect(()=>{
-        if(signingOut)return;
+        if(signingOut||signOutFailed)return;
         if(state.phase==="ready"&&state.session){
             clearRedirectGuard();
             const returnTo=consumeReturnTo();
@@ -133,7 +134,7 @@ function StandardSessionGate(){
             return;
         }
         if(state.phase==="anonymous"){
-            if(authError){
+            if(authError||isExplicitlySignedOut(window.location.search)){
                 setLoopBlocked(true);
                 return;
             }
@@ -146,27 +147,48 @@ function StandardSessionGate(){
             recordAutoRedirect();
             window.location.assign(LOGIN_PATH);
         }
-    },[state.phase,state.session,signingOut,authError,setLocation]);
+    },[state.phase,state.session,signingOut,signOutFailed,authError,setLocation]);
 
     async function handleSignOut(){
+        // Mark before broadcasting the revoked session, so other open tabs do
+        // not use the still-active issuer SSO session to recreate it.
+        markExplicitSignOut();
+        clearAuthStorage();
         setSigningOut(true);
+        setSignOutFailed(false);
         try{
-            await workspace.revoke();
-        }finally{
-            clearAuthStorage();
-            window.location.assign(LOGIN_PATH);
+            if(!workspace.snapshot().session) await workspace.refresh();
+            if(workspace.snapshot().phase!=="anonymous"){
+                if(workspace.snapshot().phase!=="ready")throw Error("Session revocation unavailable");
+                try{await workspace.revoke();}
+                catch{
+                    // A lost response may still have revoked the session.
+                    // Verify, rather than falsely declaring success.
+                    await workspace.refresh();
+                    if(workspace.snapshot().phase!=="anonymous")throw Error("Session still active or unavailable");
+                }
+            }
+            window.location.replace(SIGNED_OUT_PATH);
+        }catch{
+            setSignOutFailed(true);
+            setSigningOut(false);
         }
     }
 
     if(signingOut){
         return <Launch message="Signing out…"/>;
     }
+    if(signOutFailed){
+        return <AuthGateFrame kind="unavailable" title="Sign-out not confirmed" message="TradeAstra could not confirm session revocation. Retry sign-out before leaving this browser.">
+            <button type="button" className="astra-auth-primary" onClick={()=>void handleSignOut()}>Retry sign-out <RefreshCw size={17} aria-hidden/></button>
+        </AuthGateFrame>;
+    }
     if(state.phase==="pending"){
         return <Launch message="Checking session…"/>;
     }
     if(state.phase==="forbidden"){
         return <AuthGateFrame kind="forbidden" title="Workspace access restricted" message="Your account does not have permission to access this workspace. Sign in with an authorized account or contact your workspace administrator.">
-            <a className="astra-auth-primary" href={LOGIN_PATH} onClick={()=>clearAuthStorage()}>Sign in with a different account <ArrowRight size={17} aria-hidden/></a>
+            <a className="astra-auth-primary" href={INTERACTIVE_LOGIN_PATH} onClick={()=>allowExplicitSignIn()}>Sign in with a different account <ArrowRight size={17} aria-hidden/></a>
             <button type="button" className="astra-auth-secondary" onClick={()=>void workspace.refresh()}><RefreshCw size={15} aria-hidden/> Retry access</button>
             {recovery&&<a className="astra-auth-recovery" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password?</a>}
         </AuthGateFrame>;
@@ -177,12 +199,13 @@ function StandardSessionGate(){
         </AuthGateFrame>;
     }
     if(state.phase==="anonymous"){
-        if(!loopBlocked&&!authError){
+        const signedOut=isExplicitlySignedOut(window.location.search);
+        if(!loopBlocked&&!authError&&!signedOut){
             return <Launch message="Redirecting to sign in…"/>;
         }
-        return <AuthGateFrame kind="anonymous" title="Sign in to TradeAstra" message={authError??"Automatic sign-in did not complete. Sign in to continue to your workspace."}>
-            <a className="astra-auth-primary" href={LOGIN_PATH} onClick={()=>clearRedirectGuard()}>Sign in <ArrowRight size={17} aria-hidden/></a>
-            <button type="button" className="astra-auth-secondary" onClick={()=>{clearRedirectGuard();setLoopBlocked(false);void workspace.refresh();}}><RefreshCw size={15} aria-hidden/> Retry</button>
+        return <AuthGateFrame kind="anonymous" title="Sign in to TradeAstra" message={authError??(signedOut?"You have signed out of TradeAstra. Sign in when you are ready.":"Automatic sign-in did not complete. Sign in to continue to your workspace.")}>
+            <a className="astra-auth-primary" href={INTERACTIVE_LOGIN_PATH} onClick={()=>allowExplicitSignIn()}>Sign in <ArrowRight size={17} aria-hidden/></a>
+            {!signedOut&&<button type="button" className="astra-auth-secondary" onClick={()=>{clearRedirectGuard();setLoopBlocked(false);void workspace.refresh();}}><RefreshCw size={15} aria-hidden/> Retry</button>}
             {recovery&&<a className="astra-auth-recovery" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password?</a>}
         </AuthGateFrame>;
     }
