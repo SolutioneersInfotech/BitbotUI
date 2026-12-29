@@ -40,5 +40,7 @@ Set TA_CHROMIUM_BIN if Chromium is installed at a different path. Requires Pytho
 no database, provider credentials, or production calls. The mock deliberately retains
 identity-provider SSO, so accidental navigation to login would recreate a session. Tests verify
 failed revoke retry, session revocation, open/new tabs, reload/deep-link suppression and
-an explicit fresh-login prompt. PostgreSQL-backed journeys separately verify the same
+an explicit fresh-login prompt. The same test exercises the first-use welcome guide,
+optional skip, persistent opt-out, replay, mobile layout and safe Integrations navigation.
+PostgreSQL-backed journeys separately verify the same
 sign-out acceptance against a real local backend paired with the v1.2.0 producer.

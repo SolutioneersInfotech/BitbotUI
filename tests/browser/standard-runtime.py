@@ -42,6 +42,9 @@ try:
   expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible()
   assert page.get_by_role('button',name='Use fixture 1',exact=True).count()==0
   page.goto(origin)
+  expect(page.get_by_role('dialog').get_by_role('heading',name='Welcome to TradeAstra')).to_be_visible()
+  page.get_by_role('dialog').get_by_role('checkbox',name="Don't show again").check()
+  page.get_by_role('dialog').get_by_role('button',name='Skip tour').click()
   print('browser-stage: authenticated',flush=True)
   cookies=page.context.cookies();session=next(x for x in cookies if x['name']=='__Host-ta_session');assert session['secure'] and session['httpOnly'] and session['sameSite']=='Lax'
   assert page.evaluate('Object.keys(localStorage).some(k=>/token|credential|session/i.test(k))') is False
@@ -110,6 +113,11 @@ try:
   assert issuer_prompts==[None],issuer_prompts
   new_tab.close()
   page.get_by_role('link',name='Sign in',exact=True).click()
+  # The second authenticated identity gets its own tour, independently of
+  # the first user's stored preference.
+  expect(page.get_by_role('dialog').get_by_role('heading',name='Welcome to TradeAstra')).to_be_visible(timeout=30000)
+  page.get_by_role('dialog').get_by_role('checkbox',name="Don't show again").check()
+  page.get_by_role('dialog').get_by_role('button',name='Skip tour').click()
   page.get_by_role('button',name='Open navigation').click(timeout=30000)
   expect(page.get_by_role('button',name='Sign out',exact=True)).to_be_visible(timeout=30000)
   assert issuer_prompts==[None,['login']],issuer_prompts
