@@ -30,7 +30,7 @@ export function futuresApi(ctx:Context) {
                 return result;
             },validate);
             const receipt=value as {id?:string;disposition?:string};
-            if(id&&(receipt.id!==id||receipt.disposition!==expected))throw new LifecycleError("Response differs from the requested operation. Refresh before retrying.");
+            if(id&&(receipt.id!==id||(expected!==undefined&&receipt.disposition!==expected)))throw new LifecycleError("Response differs from the requested operation. Refresh before retrying.");
             return value;
         }catch(error){throw failure??error;}
     }
