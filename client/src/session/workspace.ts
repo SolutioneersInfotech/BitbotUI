@@ -1,3 +1,4 @@
+import type {MarketFilters} from "./market-picks-state.ts";
 import {quotes,candles} from "./market.ts";
 import * as picksValidate from "../api/futures-validated.generated.js";
 import {type PickCommand,type PickFilters} from "./picks-api.ts";
@@ -120,6 +121,12 @@ export class Workspace {
     async executionStatus(){
         return this.checked(this.local("/testnet/execution","GET",this.headers()),
             (v):v is {armed:boolean}=>typeof (v as {armed?:unknown})?.armed==="boolean",true);
+    }
+    async marketPicks(filters:MarketFilters){
+        const permissions=this.state.session?.permissions;
+        if(!permissions?.includes("picks.read")||!permissions.includes("audit.read"))throw Error("Market picks unavailable");
+        return this.checked(this.futuresClient.GET("/expert-picks/market-data",{...this.options(),
+            params:{header:this.headers(),query:filters}}),picksValidate.MarketPickBoard,true);
     }
     async expertPicks(filters:PickFilters={},command?:PickCommand){
         if(!this.state.session?.permissions.includes("audit.read"))throw Error("Expert Picks unavailable.");

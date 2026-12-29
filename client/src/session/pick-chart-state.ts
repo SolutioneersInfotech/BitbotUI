@@ -1,5 +1,8 @@
 import type {components} from "../api/futures.generated";
-export type ChartFrame=components["schemas"]["ExpertPickChartFrame"];
+type SyntheticFrame=components["schemas"]["ExpertPickChartFrame"];
+export type ChartFrame=Omit<SyntheticFrame,"levels">&{
+    levels:Omit<SyntheticFrame["levels"],"targets">&{targets:{id:string;price:string}[]};
+};
 const timestamp=(value:string)=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&
     Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
 const price=(value:string)=>/^-?\d+(\.\d+)?$/.test(value)&&Number.isFinite(Number(value));
