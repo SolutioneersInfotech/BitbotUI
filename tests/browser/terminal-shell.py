@@ -499,7 +499,36 @@ def markets(p,errors):
     assert boxes[4]['x']>canvas['x']+canvas['width']*.75
     p.screenshot(path=output/'analysis-header.png')
     print('Analysis',canvas)
-    assert canvas['y']+canvas['height']<=660
+    panel=p.locator('.ta-analysis-page .ta-market')
+    handle=button('Resize chart height')
+    plot=p.locator('.ta-canvas')
+    for width,height in [(1366,660),(1920,912),(1280,720),(390,844),(1366,820)]:
+        p.set_viewport_size(dict(width=width,height=height))
+        p.wait_for_timeout(120)
+        bounds=panel.bounding_box()
+        grip=handle.bounding_box()
+        print('Fit',width,height,bounds,plot.bounding_box())
+        assert 0<=height-bounds['y']-bounds['height']<=16
+        assert abs(grip['x']+grip['width']-bounds['x']-bounds['width'])<=4
+        assert abs(grip['y']+grip['height']-bounds['y']-bounds['height'])<=4
+        assert p.locator('#terminal-content').evaluate('el=>el.scrollHeight<=el.clientHeight+1')
+        if width==1920: p.screenshot(path=output/'analysis-fit.png')
+    initial=plot.bounding_box()['height']
+    x,y=grip['x']+15,grip['y']+15
+    p.mouse.move(x,y)
+    p.mouse.down()
+    p.mouse.move(x,y-100,steps=6)
+    p.mouse.up()
+    p.wait_for_timeout(120)
+    assert abs(plot.bounding_box()['height']-initial+100)<2
+    p.screenshot(path=output/'analysis-resized.png')
+    handle.press('ArrowDown')
+    assert abs(plot.bounding_box()['height']-initial+76)<2
+    handle.press('Enter')
+    assert abs(plot.bounding_box()['height']-initial)<1
+    handle.press('ArrowUp')
+    handle.dblclick()
+    assert abs(plot.bounding_box()['height']-initial)<1
     button('Indicators').click()
     expect(p.get_by_role('dialog',name='Indicators')).to_be_visible()
     p.screenshot(path=output/'analysis.png')
@@ -528,6 +557,7 @@ def markets(p,errors):
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
     p.screenshot(path=output/'analysis-mobile.png')
     p.goto(origin+'/markets?mode=testnet')
+    expect(handle).to_have_count(0)
     expect(frame).to_have_value('15m')
     expect(style).to_have_value('Candles')
     expect(button('Favorite ETHUSD')).to_have_attribute('aria-pressed','true')
