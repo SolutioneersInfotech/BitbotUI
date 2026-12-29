@@ -1,7 +1,24 @@
 import {useEffect,useState} from "react";
 import {useSessionFoundation} from "./provider";
-import {verifiedSnapshot} from "./testnet-state";
+import {useFuturesQuery} from "./futures/shared";
+import {brokerPresentation,testnetBrokerStaleTime,testnetBrokerFreshnessMs,verifiedSnapshot} from "./testnet-state";
 import type {Models} from "./futures/shared";
+
+export function useTestnetBroker(){
+    const query=useFuturesQuery("PAPER","testnet-broker",api=>api.testnetBrokerStatus(),true,{
+        staleTime:q=>testnetBrokerStaleTime(q.state.data,q.state.dataUpdatedAt),refetchOnMount:"always",
+    });
+    const presentation=brokerPresentation(query);
+    // An already-invalidated query need not emit another stale transition.
+    const [,expire]=useState(0);
+    const deadline=Date.parse(presentation.status?.lastVerifiedAt??"")+testnetBrokerFreshnessMs;
+    useEffect(()=>{
+        if(!presentation.displayCurrent)return;
+        const timer=setTimeout(()=>expire(n=>n+1),Math.max(0,deadline-Date.now())+1);
+        return ()=>clearTimeout(timer);
+    },[deadline,presentation.displayCurrent]);
+    return {query,...presentation};
+}
 
 // The authenticated socket only invalidates local reads. Neither its clock nor
 // a successful HTTP read extends the exchange verification timestamp.
@@ -43,10 +60,10 @@ export function BrokerVerification({status,current,refreshing,failed,connected}:
     status?:Models["TestnetBrokerStatus"];current:boolean;refreshing:boolean;failed:boolean;connected:boolean;
 }){
     const verifiedAt=Date.parse(status?.lastVerifiedAt??"");
-    const label=failed?"Broker read failed":!connected||status?.state==="disconnected"?"Disconnected":
-        status?.state==="unauthorized"?"Unauthorized":status?.state==="error"||status?.lastError?"Broker error":
+    const label=failed?"Broker read failed":status?.state==="unauthorized"?"Unauthorized":!connected||status?.state==="disconnected"?"Disconnected":
+        status?.state==="error"||status?.lastError?"Broker error":
         current&&verifiedSnapshot(status)?"Verified":
-        Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?"Stale":refreshing?"Refreshing…":"Unverified";
+        Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?"Stale":refreshing&&!status?"Checking verification…":"Unverified";
     return <span>{label} · Last verified <span className="verification-time">{Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?verificationTime(verifiedAt):"unavailable"}</span>{status?.lastError&&<> · {status.lastError}</>}</span>;
 }
 
@@ -55,6 +72,6 @@ export function TestnetSync({status,current}:{status?:Models["TestnetBrokerStatu
     if(!status?.enrolled)return null;
     return <div className="desk-strip">
         <span>TESTNET · {streaming?"Streaming updates":"REST fallback · awaiting updates"}</span>
-        <span>{current&&verifiedSnapshot(status)?"Verified":"Degraded · awaiting verification"} · Last verified {status.lastVerifiedAt?new Date(status.lastVerifiedAt).toLocaleString():"unavailable"}</span>
+        <BrokerVerification status={status} current={current} connected={status.state!=="disconnected"} failed={false} refreshing={false}/>
     </div>;
 }

@@ -1,6 +1,5 @@
-import {TestnetSync} from "./testnet-sync";
+import {TestnetSync,useTestnetBroker,verificationTime} from "./testnet-sync";
 import {Confirm} from "./desk";
-import {testnetBrokerStaleTime,verifiedSnapshot,isCurrentTestnetBrokerQuery} from "./testnet-state";
 import {useState} from "react";
 import {Link} from "wouter";
 import {DataState} from "@/components/terminal/states";
@@ -128,7 +127,7 @@ export function TestnetProjection({status,portfolio=false}:{portfolio?:boolean;s
 
 function DeltaTestnetIntegration() {
     const {workspace}=useSessionFoundation();
-    const query=useFuturesQuery("PAPER","testnet-broker",api=>api.testnetBrokerStatus(),true,{staleTime:q=>testnetBrokerStaleTime(q.state.data,q.state.dataUpdatedAt),refetchOnMount:"always"});
+    const {query,status:verifiedStatus,displayCurrent}=useTestnetBroker();
     const action=useFuturesAction();
     const [apiKey,setApiKey]=useState("");
     const [apiSecret,setApiSecret]=useState("");
@@ -145,7 +144,7 @@ function DeltaTestnetIntegration() {
     };
 
     return <div className="futures-terminal futures-stack">
-        <TestnetSync status={query.isSuccess?query.data:undefined} current={isCurrentTestnetBrokerQuery(query)}/>
+        <TestnetSync status={verifiedStatus} current={displayCurrent}/>
         <Header title="Broker integrations"
             description="TESTNET only · Credentials are verified and encrypted on the server."/>
         <FuturesData query={query}>{status=><>
@@ -157,8 +156,8 @@ function DeltaTestnetIntegration() {
                 <Metrics items={[
                     {label:"Connectivity",value:status.state},
                     {label:"Account",value:status.accountHint?"••••"+status.accountHint.slice(-4):status.enrolled?"Masked":"Not enrolled"},
-                    {label:"Verified at",value:status.lastVerifiedAt?new Date(status.lastVerifiedAt).toLocaleString():"—"},
-                    {label:"Synchronization",value:isCurrentTestnetBrokerQuery(query)&&verifiedSnapshot(status)?"Verified":"Unverified"},
+                    {label:"Verified at",value:status.lastVerifiedAt?<span className="verification-time">{verificationTime(Date.parse(status.lastVerifiedAt))}</span>:"—"},
+                    {label:"Synchronization",value:displayCurrent?"Verified":"Unverified"},
                 ]}/>
                 {status.enrolled&&status.state==="connected"&&<p role="status"><Link href="/portfolio?mode=testnet">View balances, positions and fills in Portfolio</Link></p>}
                 {status.state==="disconnected"&&<DataState state="unavailable">Broker disconnected. Submit Delta Exchange India TESTNET API credentials to verify connectivity.</DataState>}
@@ -187,7 +186,7 @@ function DeltaTestnetIntegration() {
                     <a className="terminal-button" href="/Automation-page?mode=testnet">Open TESTNET Automation</a>
                 </div>}
             </section>
-            {status.state==="connected"&&(!isCurrentTestnetBrokerQuery(query)||!verifiedSnapshot(status)?
+            {status.state==="connected"&&(!displayCurrent?
                 <DataState state="stale">Refresh to verify account positions and balances. {status.lastError}</DataState>:<TestnetProjection status={status}/>)}
         </>}</FuturesData>
     </div>;

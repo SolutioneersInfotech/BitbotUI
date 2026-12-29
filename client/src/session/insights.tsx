@@ -53,12 +53,12 @@ export function usage(part:string|null,total:string|null){
  const units=scale(part)*BigInt(10000)/scale(total);
  return units/BigInt(100)+"."+String(units%BigInt(100)).padStart(2,"0")+"%";
 }
-function Markets({instruments}:{instruments:Board["instruments"]}){
+function Markets({instruments}:{instruments:Board["instruments"]|null}){
  const [search,set]=useState("");
- const results=instruments.filter(i=>i.symbol.toLowerCase().includes(search.trim().toLowerCase()));
+ const results=(instruments??[]).filter(i=>i.symbol.toLowerCase().includes(search.trim().toLowerCase()));
  return <><section className="ws-panel"><h2>TESTNET instruments</h2>
   <div className="ws-fields"><input type="search" aria-label="Instrument search" placeholder="Search contracts" value={search} onChange={e=>set(e.target.value)}/></div>
-  {results.length?<Table label="TESTNET catalogue" labels={["Symbol","Contract","Tick","Lot","Settlement","Mark","Max leverage"]}>
+  {!instruments?<p role="status">A verified TESTNET snapshot is required. Check broker status above.</p>:results.length?<Table label="TESTNET catalogue" labels={["Symbol","Contract","Tick","Lot","Settlement","Mark","Max leverage"]}>
    {results.map(i=><tr key={i.id}><td><Link className="ws-link" href={"/analysis?symbol="+encodeURIComponent(i.symbol)+"&mode=testnet"}>{i.symbol}</Link></td>
     <td>{i.kind}</td><td>{i.tick}</td><td>{i.lot}</td><td>{i.settlementCurrency??"Unavailable"}</td><td>{amount(i.markPrice)}</td><td>{amount(i.maxLeverage,"×")}</td></tr>)}
   </Table>:<p>No verified matching contracts.</p>}</section></>;
@@ -88,7 +88,7 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
    {bots.map(b=><tr key={b.id}><td>{b.id.slice(-8)}</td><td>{b.symbol}</td><td>{rows.find(r=>r.id===b.id&&r.revision===b.revision&&b.instrumentId===r.instrumentId)?.confirmedLots??"Unavailable"}</td><td>{amount(b.pnl.realized)}</td><td>{amount(b.pnl.unrealized)}</td></tr>)}
   </Table>:<p>No active bot reports.</p>}</section>;
  switch(route){
-  case "/markets":return <Markets instruments={account?eligible:[]}/>;
+  case "/markets":return <Markets instruments={account?eligible:null}/>;
   case "/strategies":return <Strategies ready={!!account&&complete} mode="testnet" items={board.strategies.map(s=>({...s,frames:board.frames,instruments:account&&complete?eligible.map(i=>i.symbol):[]}))}/>;
   case "/flight-recorder":return <>{!account&&<p>Open orders unavailable until verified. Showing journal evidence only.</p>}<Activity items={ledger}/></>;
   case "/profit":return <><section className="ws-panel"><h2>Account performance</h2>{pnl}<p>Settlement and period returns are unavailable. Filtering changes fill evidence only.</p></section>

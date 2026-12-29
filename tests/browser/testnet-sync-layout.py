@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 bundle = json.loads(subprocess.check_output(["node", "--input-type=module"], text=True, input=r"""
 import {build} from "esbuild";
 const result=await build({bundle:true,write:false,outfile:"dashboard.js",jsx:"automatic",
- define:{"import.meta.env":"{}","process.env.NODE_ENV":'"production"'},
+ define:{"import.meta.env":JSON.stringify({VITE_B15_STANDARD:"1",VITE_B04_SESSION_API:"1"}),"process.env.NODE_ENV":'"production"'},
  plugins:[{name:"fixtures",setup(b){
   b.onResolve({filter:/^(?:\.\.?\/provider|@tanstack\/react-query)$/},args=>({path:args.path,namespace:"mock"}));
   b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:`
@@ -24,22 +24,23 @@ const result=await build({bundle:true,write:false,outfile:"dashboard.js",jsx:"au
  import "./client/src/components/terminal/standard.css";
  import "./client/src/components/terminal/desk.css";
  import Bots from "./client/src/session/testnet-bots";
+ import Integrations from "./client/src/session/integrations";
  const root=createRoot(document.querySelector("main"));
  const start=Date.now()-7000;
- window.refresh=([index,fetching])=>{
+ window.refresh=([index,fetching,route])=>{
   const verifiedAt=new Date(start+1000*index).toISOString();
-  const query=data=>({data,isSuccess:true,isFetchedAfterMount:true,isFetching:fetching,fetchStatus:fetching?"fetching":"idle"});
+  const query=data=>({data,dataUpdatedAt:Date.now(),isStale:route==="markets"&&fetching,isSuccess:true,isFetchedAfterMount:true,isFetching:fetching,fetchStatus:fetching?"fetching":"idle"});
   const instruments=[{id:"84",symbol:"BTCUSD"}];
   const item={id:"bot-001",revision:String(index),instrumentId:"84",symbol:"BTCUSD"};
   window.queries={
    "testnet-execution":query({armed:false}),
-   "futures:PAPER:testnet-broker":query({enrolled:true,state:"connected",positions:[],instruments,lastError:null,lastVerifiedAt:verifiedAt}),
+   "futures:PAPER:testnet-broker":query({enrolled:true,state:"connected",positions:[],orders:[],fills:[],balances:[],pnl:{},instruments,lastError:null,lastVerifiedAt:verifiedAt}),
    "futures:PAPER:testnet-lifecycle":query({items:[{...item,verifiedAt,snapshotFresh:true,generation:"1",lifecycle:"stopped",
     confirmedLots:"0",reason:"flat",actions:["archive"]}]}),
    "futures:PAPER:testnet-bots":query({brokerState:"connected",instruments,strategies:[],frames:[],
     items:[{...item,state:"stopped",strategyId:"Trend Rider",frame:"1h",pnl:{realized:"0",unrealized:"0"},orders:[],fills:[],activity:[]}]})
   };
-  flushSync(()=>root.render(<Bots/>));
+  flushSync(()=>root.render(route==="markets"?<Bots route="/markets" manage={false}/>:route==="integrations"?<Integrations/>:<Bots/>));
   return new Date(verifiedAt).toTimeString().slice(0,8);
  };
  `}});
@@ -53,6 +54,7 @@ with sync_playwright() as p:
         page.set_default_timeout(2000)
         page.route("**/*", lambda route: route.fulfill(body='<main class="terminal-shell atlas"></main>', content_type="text/html"))
         page.goto("https://terminal.invalid/Automation-page?mode=testnet")
+        page.clock.set_fixed_time(1767225600)
         page.add_style_tag(content=bundle["css"])
         page.evaluate(bundle["js"])
         page.evaluate("refresh([0,false])")
@@ -73,5 +75,23 @@ with sync_playwright() as p:
                         assert card.get_by_role("button", name="Archive", exact=True).is_enabled()
                         assert card.get_by_role("button", name="Delete", exact=True).is_disabled()
                     assert card.bounding_box() == bounds
+        for route, name in [("markets", "TESTNET catalogue"), ("integrations", "TESTNET instruments")]:
+            page.evaluate("route=>refresh([3,false,route])", route)
+            if route == "markets":
+                page.get_by_label("Instrument search").fill("BTC")
+            table = page.get_by_role("region", name=name, exact=True)
+            original = table.element_handle()
+            bounds = table.bounding_box()
+            table.evaluate("el=>el.scrollLeft=el.scrollWidth")
+            scroll = table.evaluate("el=>el.scrollLeft")
+            for index in (3, 4, 5):
+                for fetching in (True, False):
+                    stamp = page.evaluate("args=>refresh(args)", [index + int(not fetching), fetching, route])
+                    assert "Verified · Last verified " + stamp in page.locator(".desk-strip").first.inner_text()
+                    assert original.evaluate("el=>el.isConnected")
+                    assert table.bounding_box() == bounds
+                    assert table.evaluate("el=>el.scrollLeft") == scroll
+                    if route == "markets":
+                        assert page.get_by_label("Instrument search").input_value() == "BTC"
         page.close()
     browser.close()
