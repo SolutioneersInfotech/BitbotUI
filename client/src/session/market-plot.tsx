@@ -1,6 +1,6 @@
 import { volumeLabel } from "./screener";
 import { fillMarkers } from "./market-fills";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   createChart,
   CandlestickSeries,
@@ -14,7 +14,7 @@ import {
 } from "lightweight-charts";
 import { useTerminalTheme } from "@/components/terminal/theme";
 import { calculate, type Study } from "./studies";
-import type { Bar } from "./market";
+import { anchoredRange, nearHistoryEdge, type Bar } from "./market";
 import type { Models } from "./futures/shared";
 
 export type Style = "Candles" | "Line" | "Area";
@@ -24,6 +24,7 @@ const green = "#12b39a",
 const time = (b: Bar) => b.time as UTCTimestamp;
 export default function Plot({
   bars,
+  onOlder,
   studies,
   style,
   step,
@@ -31,6 +32,7 @@ export default function Plot({
   large,
 }: {
   bars: Bar[];
+  onOlder?: () => void;
   studies: Study[];
   style: Style;
   step: number;
@@ -46,6 +48,8 @@ export default function Plot({
     [bars, studies, step],
   );
   const update = useRef<(bars: Bar[], data: typeof model, bot?: Report) => void>();
+  const older = useRef(onOlder);
+  useLayoutEffect(() => { older.current = onOlder; }, [onOlder]);
   const range = useRef<ReturnType<ReturnType<IChartApi["timeScale"]>["getVisibleRange"]>>(null);
   useEffect(() => {
     const chart = createChart(host.current!, {
@@ -94,7 +98,21 @@ export default function Plot({
       });
     chart.panes()[0].setStretchFactor(3.5);
     const scale = chart.timeScale();
+    let rendered: Bar[] = [];
+    let timer: ReturnType<typeof setTimeout>;
+    function checkEdge() {
+      clearTimeout(timer);
+      if (!older.current) return;
+      timer = setTimeout(() => {
+        const r = scale.getVisibleLogicalRange();
+        if (r && nearHistoryEdge(r.from, r.to, rendered.length)) older.current?.();
+      }, 140);
+    }
+    scale.subscribeVisibleLogicalRangeChange(checkEdge);
     update.current = (data, models, report) => {
+      const logical = scale.getVisibleLogicalRange();
+      const anchor = logical && anchoredRange(rendered, data, logical);
+      rendered = data;
       const previous = scale.getVisibleRange() ?? range.current;
       const precision = Math.min(
         12,
@@ -136,7 +154,8 @@ export default function Plot({
           );
         }),
       );
-      if (
+      if (anchor) scale.setVisibleLogicalRange(anchor);
+      else if (
         previous &&
         Number(previous.from) < Number(previous.to) &&
         Number(previous.to) > data[0].time &&
@@ -144,10 +163,13 @@ export default function Plot({
       )
         scale.setVisibleRange(previous);
       else scale.fitContent();
+      checkEdge();
     };
     const move = ({ time: t }: { time?: unknown }) => setHover(typeof t === "number" ? t : undefined);
     chart.subscribeCrosshairMove(move);
     return () => {
+      clearTimeout(timer);
+      scale.unsubscribeVisibleLogicalRangeChange(checkEdge);
       range.current = scale.getVisibleRange();
       chart.unsubscribeCrosshairMove(move);
       pins.detach();

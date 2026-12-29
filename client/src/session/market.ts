@@ -32,3 +32,30 @@ export function signedChange(change:string|null){
  if(change===null)return "—";
  return (change.startsWith("-")||/^0(?:\.0+)?$/.test(change)?"":"+")+change+"%";
 }
+
+// Keep only a bounded window. The newest fetch owns overlapping timestamps.
+export const chartLimit=3200;
+export function mergeBars(older:Bar[],head:Bar[]){
+ if(!older.length)return head;
+ if(!head.length)return older;
+ const prefix=older.filter(b=>b.time<head[0].time);
+ const merged=prefix.concat(head).slice(-chartLimit);
+ return merged.length===older.length&&merged.every((b,i)=>b===older[i])?older:merged;
+}
+
+export function validPage(page:Bar[],before:number,step:number){
+ return page.length<=160&&page.every(b=>b.time>=before-160*step&&b.time<before&&b.time%step===0);
+}
+
+// Logical coordinates retain fractional spacing and empty margins outside loaded data.
+export function anchoredRange(previous:Bar[],next:Bar[],range:{from:number;to:number}){
+ const anchor=Math.max(0,Math.min(previous.length-1,Math.round((range.from+range.to)/2)));
+ const index=next.findIndex(b=>b.time===previous[anchor]?.time);
+ if(index<0)return;
+ const shift=index-anchor;
+ return {from:range.from+shift,to:range.to+shift};
+}
+
+export function nearHistoryEdge(from:number,to:number,count:number){
+ return count>0&&count<chartLimit&&from<16&&(from< -1||to<count-2);
+}
