@@ -21,7 +21,7 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
  if(selection.pending)return <Launch message="Discovering authorized brokers…"/>;
  const profileView=selection.active.mode;
  return <><Suspense fallback={<Launch message="Loading view…"/>}>
- {surface==="/markets"&&state.session?.permissions.includes("account.read")&&<div className="terminal-page"><MarketView screen choice={selection.active}/></div>}
+ {surface==="/markets"&&state.session?.permissions.includes("account.read")&&<div className="terminal-page"><MarketView screen instruments={selection.instruments} choice={selection.active}/></div>}
  {choice?<div key={JSON.stringify([surface,selection.active.id,params.get("strategy")])} className="workspace-route">
    {profileView==="research"?(hasResearch?<Research/>:<Restricted feature="Research"/>):
     profileView==="testnet"&&surface==="/markets"?null:

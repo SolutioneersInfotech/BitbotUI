@@ -125,7 +125,7 @@ export class Workspace {
             data.symbol!==query.symbol||data.frame!==query.frame)throw Error("Unexpected intelligence scope");
         return data;
     }
-    marketQuotes(){return this.checked(this.local("/market","GET",{}),quotes,true);}
+    marketQuotes(){return this.checked(this.local("/market?classification=v1","GET",{}),quotes,true);}
     marketBars(symbol:string,frame:string){return this.checked(this.local("/market?"+new URLSearchParams({symbol,frame}),"GET",{}),candles(symbol,frame),true);}
     async executionStatus(){
         return this.checked(this.local("/testnet/execution","GET",this.headers()),

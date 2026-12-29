@@ -58,7 +58,9 @@ test("five gauge zones, actual counts, independent news ordering and unsupported
  const server=await createServer({configFile:false,resolve:{alias:{"@":resolve("client/src")}},
   esbuild:{jsx:"automatic"},server:{middlewareMode:true,watch:null,hmr:false},optimizeDeps:{noDiscovery:true}});
  t.after(()=>server.close());
- const {IntelligencePanels,intelligenceRequest}=await server.ssrLoadModule("/client/src/session/market-intelligence.tsx");
+ const {IntelligencePanels,intelligenceRequest,accessDenied}=await server.ssrLoadModule("/client/src/session/market-intelligence.tsx");
+ assert.equal(accessDenied({status:403}),true);
+ for(const error of [null,{status:429},{status:503}])assert.equal(accessDenied(error),false);
  const mode={mode:"testnet",provider:"delta-india"};
  assert.deepEqual(intelligenceRequest(mode,"BTCUSD","5m"),query);
  for(const change of [{mode:"paper"},{provider:"other"}])assert.equal(intelligenceRequest({...mode,...change},"BTCUSD","5m"),undefined);
@@ -84,4 +86,22 @@ test("leverage removes insignificant zeros without rounding",()=>{
  assert.equal(formatLeverage("20.000000000"),"20×");
  assert.equal(formatLeverage("20.0001000"),"20.0001×");
  assert.equal(formatLeverage(null),"Unavailable");
+});
+
+test("screener uses verified classification, exact sort keys and compact display",async()=>{
+ const {assetInfo,volumeLabel,priceLabel,changeLabel,compareAmounts}=await import("../client/src/session/screener.ts");
+ const crypto={...query,contractType:"perpetual",assetClass:"crypto",exposureClass:"equity"};
+ assert.deepEqual(assetInfo(crypto),{type:"crypto",label:"Crypto · Equity-linked"});
+ assert.equal(assetInfo({...crypto,assetClass:"equity"}).type,"equity");
+ assert.equal(assetInfo({...crypto,environment:"other"}).type,"unknown");
+ assert.equal(assetInfo().type,"unknown");
+ assert.equal(priceLabel("2345.1","0.0100"),"2,345.10");
+ assert.equal(priceLabel("0.0000000137"),"0.0000000137");
+ assert.equal(volumeLabel("1200000.0000000001"),"1.2M");
+ assert.equal(changeLabel("-0.001"),"−<0.01%");
+ assert.equal(changeLabel("0.001"),"+<0.01%");
+ assert.equal(volumeLabel("0.001"),"<0.01");
+ assert.equal(volumeLabel(null),"—");assert.equal(changeLabel("1.250000000001"),"+1.25%");
+ assert.equal(compareAmounts("1.000000000000000001","1.000000000000000002"),-1);
+ assert.equal(compareAmounts("-0.001","-0.1"),1);
 });
