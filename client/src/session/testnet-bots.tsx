@@ -4,7 +4,7 @@ import {Insights} from "./insights";
 import {Drawer} from "./activity";
 import type {Destination} from "./standard-routes";
 import {ArchiveCard,LifecycleFilters,RetirementActions,RetirementDialog} from "./retirement";
-import {fresh,canActivate,badge,reasonText,LifecycleError,type Filter,type Operation} from "./retirement-state";
+import {exposureBlock,verifiedArchive,type Life,fresh,canActivate,badge,reasonText,LifecycleError,type Filter,type Operation} from "./retirement-state";
 import MarketView from "./market-view";
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
@@ -209,13 +209,14 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     };
 
     const [filter,setFilter]=useState<Filter>("active");
-    const [dialog,setDialog]=useState<{id:string;op:Operation;revision:string;generation:string|null}>();
+    const [dialog,setDialog]=useState<Pick<Life,"id"|"revision"|"generation"|"instrumentId"|"quarantined"|"disposition">&{op:Operation}>();
     const lifecycle=useFuturesQuery("PAPER","testnet-lifecycle",api=>api.testnetLifecycle("all"),true,{refetchOnMount:"always"});
     const connected=board.brokerState==="connected";
     const rows=lifecycle.isSuccess&&lifecycle.isFetchedAfterMount?lifecycle.data.items:[];
     const archived=rows.filter(r=>r.lifecycle==="archived");
     const active=board.items.filter(b=>!archived.some(r=>r.id===b.id));
-    const selected=rows.find(r=>r.id===dialog?.id&&r.generation===dialog.generation&&r.revision===dialog.revision&&r.lifecycle!=="archived");
+    const selected=rows.find(r=>r.id===dialog?.id&&r.generation===dialog.generation&&r.revision===dialog.revision&&
+        r.instrumentId===dialog.instrumentId&&r.quarantined===dialog.quarantined&&r.disposition===dialog.disposition&&r.lifecycle!=="archived");
     const historyKey=(id:string,revision:string,generation:string|null)=>workspace.viewKey("retired:"+id+":"+revision+":"+generation);
     const [clock,tick]=useState(Date.now);
     useEffect(()=>{
@@ -241,6 +242,26 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     // revoke fresh lifecycle evidence. Keep execution on the stricter idle gate.
     const retirementCurrent=retirementVerified&&!!account&&!busy&&!refreshBusy&&lifecycle.isSuccess&&
         lifecycle.isFetchedAfterMount&&!lifecycle.isPlaceholderData&&lifecycle.fetchStatus!=="paused";
+    const exposure=account?exposureBlock(account):"";
+    const chooseRetirement=(row:Life,op:Operation)=>{
+        const selection={id:row.id,revision:row.revision,generation:row.generation,op,
+            instrumentId:row.instrumentId,quarantined:row.quarantined,disposition:row.disposition};
+        if(op!=="archive"||!row.quarantined){setDialog(selection);return;}
+        if(!retirementCurrent||exposure||!fresh(row))return;
+        action.run("verify-archive",async(api,signal)=>{
+            const status=await api.testnetRefresh();
+            signal.throwIfAborted();
+            workspace.queries.setQueryData(workspace.viewKey("futures:PAPER:testnet-broker"),status);
+            const checked=await lifecycle.refetch();
+            signal.throwIfAborted();
+            if(!verifiedSnapshot(status))throw new LifecycleError(reasonText("refresh_required"));
+            const block=exposureBlock(status);
+            if(block)throw new LifecycleError(block);
+            if(!checked.isSuccess)throw new LifecycleError("Refresh lifecycle permissions before archiving.");
+            verifiedArchive(row,checked.data.items.find(r=>r.id===row.id));
+            setDialog(selection);
+        });
+    };
     const complete=lifecycle.isSuccess&&lifecycle.isFetchedAfterMount&&active.every(b=>rows.some(r=>fresh(r)&&r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId));
     const emergency=active.length>0&&<Confirm name="Emergency stop all" disabled={busy}
         description="Request an emergency stop for all TESTNET bots. Check reconciliation and residual positions before assuming closure." run={()=>submit({action:"emergency_stop"})}/>;
@@ -270,10 +291,12 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
         {!manage?<Insights route={route} board={{...board,items:active}} account={account} rows={rows} entries={entries} complete={complete} eligible={eligibleInstruments}
             emergency={active.filter(b=>rows.some(r=>r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId&&!r.quarantined&&!r.disposition&&r.lifecycle!=="quarantined")).map(b=><Confirm key={b.id} name={"Emergency stop "+b.symbol} disabled={busy}
             description={"Request a TESTNET emergency stop for "+b.symbol+" · "+b.id+". Verify residual positions separately."} run={()=>submit({action:"emergency_stop",id:b.id,revision:b.revision})}/>)}/>:<>
-        <Counters rows={entries} complete={complete} issues={()=>{setFilter("active");desk.issues();}}/>
+        <Counters rows={entries} quarantined={rows.filter(r=>r.lifecycle==="quarantined").length} complete={complete} issues={()=>{setFilter("active");desk.issues();}}/>
         <LifecycleFilters value={filter} change={setFilter}/>
-        {dialog&&selected&&manage&&<RetirementDialog row={selected} current={retirementCurrent} onArchive={()=>{
+        {dialog&&selected&&manage&&<RetirementDialog exposure={exposure} row={selected} current={retirementCurrent} onArchive={()=>{
             const report=active.find(b=>b.id===selected.id&&b.revision===selected.revision);
+            desk.clearFilters();
+            setFilter("archived");
             if(report)workspace.queries.setQueryData(historyKey(report.id,report.revision,selected.generation),report);
         }} op={dialog.op} close={()=>setDialog(undefined)}/>}
 
@@ -311,8 +334,8 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                         <button type="button" className="terminal-button" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={e=>{setOpener(e.currentTarget);setOpen(expanded ? "" : bot.id);}}>
                             View details
                         </button>
-                        {manage&&<RetirementActions row={row} current={retirementCurrent} displayCurrent={!!account} refresh={refresh} refreshBusy={refreshBusy||busy}
-                            choose={op=>{if(row)setDialog({id:bot.id,revision:row.revision,generation:row.generation,op});}}/>}
+                        {manage&&<RetirementActions exposure={exposure} row={row} current={retirementCurrent} displayCurrent={!!account} refresh={refresh} refreshBusy={refreshBusy||busy}
+                            choose={op=>{if(row)chooseRetirement(row,op);}}/>}
                 </div>
                 {!expanded&&bot.lastError && <BotProblem message={bot.lastError}/>}
                 {expanded&&<Drawer opener={opener} title={bot.symbol+" · TESTNET"} close={()=>setOpen("")}>{row&&<p>{reasonText(row.reason)} · Confirmed inventory {row.confirmedLots??"—"} lots · Revision {row.revision}</p>}<BotDetails current={!!account} bot={bot} display={display}/></Drawer>}

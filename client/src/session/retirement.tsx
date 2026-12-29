@@ -19,29 +19,37 @@ export function ArchiveCard({row,children}:{row:Life;children?:React.ReactNode})
     </article>;
 }
 const names={archive:"Archive",delete:"Delete",preview:"Reconcile"};
-export function RetirementActions({row,current,displayCurrent=current,choose,refresh,refreshBusy}:{
-    row?:Life;current:boolean;displayCurrent?:boolean;choose:(op:Operation)=>void;refresh:()=>void;refreshBusy?:boolean;
+export function RetirementActions({row,exposure,current,displayCurrent=current,choose,refresh,refreshBusy}:{
+    row?:Life;exposure?:string;current:boolean;displayCurrent?:boolean;choose:(op:Operation)=>void;refresh:()=>void;refreshBusy?:boolean;
 }){
     if(row?.archivedAt||row?.lifecycle==="archived")return null;
+    if(row?.lifecycle==="quarantined"){
+        const block=exposure||retirementBlock(row,displayCurrent,"archive");
+        return <div className="grid gap-1 min-w-0">
+            {block?<><small>{block}</small><Button disabled={refreshBusy} onClick={refresh}>Refresh broker</Button></>:
+                <Button primary disabled={!current} onClick={()=>{if(!retirementBlock(row,current,"archive"))choose("archive");}}>Archive bot</Button>}
+        </div>;
+    }
     return <details className="bot-secondary" onKeyDown={e=>{
         if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus();}
     }}>
         <summary className="terminal-button">More actions ▾</summary>
         <div>
+            {exposure&&<small>{exposure}</small>}
             {(!displayCurrent||!row||!fresh(row)||!row.generation)&&<Button disabled={refreshBusy} onClick={refresh}>
                 {refreshBusy?"Refreshing…":"Refresh broker"}
             </Button>}
             {(["archive","delete","preview"] as const).map(op=>{
                 const block=retirementBlock(row,displayCurrent,op);
                 return <div key={op}>
-                    <Button disabled={!current||!!block} onClick={()=>{if(!retirementBlock(row,current,op))choose(op);}}>{names[op]}</Button>
-                    {block&&<small>{block}</small>}
+                    <Button disabled={!current||!!block||!!exposure} onClick={()=>{if(!exposure&&!retirementBlock(row,current,op))choose(op);}}>{names[op]}</Button>
+                    {block&&(!exposure||!exposure.startsWith(block))&&<small>{block}</small>}
                 </div>;
             })}
         </div>
     </details>;
 }
-export function RetirementDialog({row,op,close,current,onArchive}:{onArchive:()=>void;row:Life;op:Operation;close:()=>void;current:boolean}){
+export function RetirementDialog({row,op,close,current,onArchive,exposure}:{exposure?:string;onArchive:()=>void;row:Life;op:Operation;close:()=>void;current:boolean}){
     const action=useFuturesAction();
     const [order,setOrder]=useState("");
     const [quarantine,setQuarantine]=useState(false);
@@ -51,7 +59,7 @@ export function RetirementDialog({row,op,close,current,onArchive}:{onArchive:()=
     useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(t);},[]);
     const expired=!!preview&&now>=preview.expiresAt;
     const reconcile=op==="preview";
-    const allowed=permitted(row,current).includes(op);
+    const allowed=!exposure&&permitted(row,current).includes(op);
     const searched=useRef(false);
     const [candidates,setCandidates]=useState<string[]>();
     useEffect(()=>{
@@ -99,7 +107,10 @@ export function RetirementDialog({row,op,close,current,onArchive}:{onArchive:()=
             <DialogHeader><DialogTitle>{names[op]} {row.symbol} · TESTNET</DialogTitle>
                 <DialogDescription className="break-all">{label(row)} · {row.id} · Revision {row.revision}</DialogDescription>
             </DialogHeader>
-            {op==="archive"?<p>This permanently prevents restart and moves the bot to Archived. Execution history and any quarantine restrictions remain intact.</p>:
+            {op==="archive"&&row.quarantined?<>
+                <p>Historical fill attribution remains unresolved. Archiving keeps the instrument permanently quarantined and restart blocked. Fills, P&amp;L and audit records stay unchanged.</p>
+                {allowed&&<p>TESTNET account verified flat with no open orders · {row.verifiedAt}</p>}
+            </>:op==="archive"?<p>This permanently prevents restart and moves the bot to Archived. Execution history and any quarantine restrictions remain intact.</p>:
              op==="delete"?<p>Remove this unused bot from every list permanently. Only unused configurations qualify. The audit record is retained.</p>:
              <>
                 <p>{reasonText(row.reason)}</p>
@@ -123,7 +134,7 @@ export function RetirementDialog({row,op,close,current,onArchive}:{onArchive:()=
                     <p>{expired?"Preview expired. Close and preview again.":"Preview expires in "+Math.ceil((preview.expiresAt-now)/1000)+"s"}</p>
                 </>}
              </>}
-            {!allowed&&!action.busy&&<p role="status">Waiting for current account verification and retirement eligibility.</p>}
+            {!allowed&&!action.busy&&<p role="status">{exposure||retirementBlock(row,current,op)||"Waiting for current account verification and retirement eligibility."}</p>}
             {action.problem&&<p role="alert">{action.problem}</p>}
             <div className="flex flex-wrap justify-end gap-2">
                 <Button disabled={!!action.busy} onClick={close}>Cancel</Button>

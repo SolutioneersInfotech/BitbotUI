@@ -7,14 +7,16 @@ export type Operation=Life["actions"][number];
 export type Preview=Schema["TestnetReconciliationPreview"];
 
 const reasons:Record<string,string>={
+    not_stopped:"Bot is not stopped",
     emergency_pending:"Wait for verified emergency reconciliation before retiring this bot.",
     inventory_mismatch:"Confirmed bot inventory differs from the flat exchange account. Review closure evidence.",
     incomplete_inventory:"Incomplete fill history. Resolve missing execution evidence before retiring.",
-    pending_execution:"Reconcile outstanding account orders and intents first.",
+    pending_execution:"An order outcome is unresolved on this account. Check bot activity and Delta order history. Refresh after verification.",
     account_busy:"Stop running bots and complete pending stops before retiring.",
-    account_not_flat:"Resolve open orders and positions on the TESTNET account.",
-    administrative_grant_required:"Ask your administrator to verify the tenant and member, then grant retirement access under B19-A-R4. Refresh broker and retry the authorized action. Quarantine remains permanent.",
-    invalid_disposition:"Ownership or quarantine evidence changed. Request an administrative review.",
+    account_not_flat:"Resolve remaining positions on the entire TESTNET account, then refresh the broker.",
+    outstanding_orders:"Resolve open orders across the TESTNET account, then refresh the broker.",
+    administrative_grant_required:"Ask your administrator to verify tenant and member permissions and the installed retirement migration. Quarantine remains permanent.",
+    invalid_disposition:"Account binding or historical evidence changed. Ask an administrator to review this bot ID and the original disposition.",
     revision_or_state:"Bot state changed. Refresh and review its latest revision.",
     account_changed:"Account binding changed. Refresh and verify the account.",
     evidence_changed:"Inventory changed. Refresh and preview again.",
@@ -57,6 +59,10 @@ export function canActivate(row:Life|undefined,bot:Pick<Schema["TestnetBotReport
 }
 export function permitted(row:Life,current:boolean):Operation[]{
     if(!["stopped","emergency_stopped","reconciled","quarantined"].includes(row.lifecycle)||!current||!row.generation||!fresh(row)||row.lifecycle==="archived"||row.archivedAt)return [];
+    if(row.quarantined||row.lifecycle==="quarantined"||row.disposition==="quarantine"||row.disposition==="owner_flat_attribution_unknown"){
+        return row.lifecycle==="quarantined"&&row.quarantined&&row.reason==="quarantined"&&
+            ["owner_flat_attribution_unknown","quarantine"].includes(row.disposition??"")&&row.actions.includes("archive")?["archive"]:[];
+    }
     if(row.lifecycle==="emergency_stopped"){
         if(row.quarantined||row.disposition)return [];
         return row.actions.filter(action=>
@@ -79,16 +85,22 @@ export function retirementBlock(row:Life|undefined,current:boolean,op:Operation)
     if(row.reason==="invalid_disposition")return reasonText(row.reason);
     if(op!=="archive"&&(row.quarantined||row.lifecycle==="quarantined"))return "Permanent quarantine preserves history and blocks reuse.";
     if(row.reason==="administrative_grant_required")return reasonText(row.reason);
-    if(!["stopped","emergency_stopped","reconciled","quarantined"].includes(row.lifecycle))return "Stop the bot and verify outstanding obligations first.";
+    if(row.lifecycle==="running"||row.lifecycle==="paused"){
+        if(op==="delete")return "Only unused bots can be deleted. Archive traded bots after verified closure.";
+        if(op==="preview")return "Reconcile is for verified external closures after stopping, once the account is flat.";
+        return "Stop this bot before retirement. Stopping does not close exchange positions.";
+    }
     if(row.lifecycle==="emergency_stopped"&&["not_stopped","emergency_pending"].includes(row.reason))return reasonText("emergency_pending");
     if(!current||!fresh(row)||!row.generation)return reasonText("refresh_required");
-    if(["account_busy","account_not_flat","pending_execution","incomplete_inventory","refresh_required"].includes(row.reason))return reasonText(row.reason);
+    if(["account_busy","account_not_flat","outstanding_orders","pending_execution","incomplete_inventory","refresh_required"].includes(row.reason))return reasonText(row.reason);
     if(permitted(row,current).includes(op))return "";
+    if(op==="archive"&&row.reason==="inventory_mismatch"&&permitted(row,current).includes("preview"))
+        return "Use Reconcile to review closure evidence and confirm attribution before archiving.";
     if(op==="delete")return "Only unused bots with explicit deletion approval can be deleted. Archive traded bots after verification.";
     if(op==="preview")return row.reason==="inventory_mismatch"
         ?"The server has not authorized a preview. Ask an administrator to review shared instrument history and retirement access."
         :"Requires a verified flat exchange account and a confirmed inventory discrepancy.";
-    if(["flat","manual_close","quarantined"].includes(row.reason))return "Archive permission is missing. Refresh lifecycle permissions and verify owner access.";
+    if(["flat","manual_close","quarantined"].includes(row.reason))return "Archive permission is missing. Ask an administrator to verify owner access and this bot’s disposition.";
     return reasonText(row.reason)||"Archive requires verified closure and server approval.";
 }
 
@@ -98,4 +110,25 @@ export function discoveredPreview(result:Schema["TestnetDiscovery"],row:Life):Pr
         !result.token||!result.expiresAt||result.expiresAt<=Date.now())return;
     return {id:result.id,token:result.token,expiresAt:result.expiresAt,
         confirmedLots:result.confirmedLots,disposition:result.disposition};
+}
+
+export function verifiedArchive(original:Life,latest:Life|undefined){
+    if(!latest||latest.id!==original.id||latest.instrumentId!==original.instrumentId||latest.symbol!==original.symbol||
+        latest.revision!==original.revision||latest.generation!==original.generation||latest.disposition!==original.disposition||
+        latest.lifecycle!=="quarantined"||!latest.quarantined)
+        throw new LifecycleError(reasonText("evidence_changed"));
+    const block=retirementBlock(latest,true,"archive");
+    if(block)throw new LifecycleError(block);
+}
+
+// A newer account observation may veto a lifecycle grant, never create one.
+export function exposureBlock(account:Schema["TestnetBrokerStatus"]){
+    if(!Array.isArray(account.orders)||!Array.isArray(account.positions))return reasonText("refresh_required");
+    if(account.orders.length)return reasonText("outstanding_orders");
+    const open=account.positions.filter(p=>!/^0(?:\.0+)?$/.test(p.size));
+    if(open.length){
+        const names=open.slice(0,3).map(p=>p.symbol).filter(Boolean).join(", ");
+        return reasonText("account_not_flat")+(names?" Open: "+names+(open.length>3?"…":"."):"");
+    }
+    return "";
 }

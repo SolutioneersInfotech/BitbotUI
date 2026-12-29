@@ -46,13 +46,14 @@ export function useDesk(rows:Row[]){
     function select<T extends {id:string}>(items:T[]){
         return items.filter(x=>ids.has(x.id)).sort((a,b)=>ids.get(a.id)!-ids.get(b.id)!);
     }
-    return {filter,select,compact,issues:()=>{find("");set({state:"Reconciliation Required"});}};
+    return {filter,select,compact,clearFilters:()=>{find("");set({});},issues:()=>{find("");set({state:"Reconciliation Required"});}};
 }
-export function Counters({rows,issues,complete=true}:{rows:Row[];issues:()=>void;complete?:boolean}){
+export function Counters({rows,issues,complete=true,quarantined}:{rows:Row[];quarantined?:number;issues:()=>void;complete?:boolean}){
     const count=(state:string)=>rows.filter(r=>r.state.toLowerCase().split(" · ")[0]===state).length;
     const pending=rows.filter(needsReview).length;
     return <div className="desk-counts">
         {["running","paused","stopped"].map(x=><span key={x}><b>{count(x)}</b> {x}</span>)}
+        {quarantined!==undefined&&<span><b>{quarantined}</b> quarantined</span>}
         <button type="button" disabled={!complete||!pending} onClick={issues}>
             <b>{complete?pending:"—"}</b> reconciliation required</button>
     </div>;
