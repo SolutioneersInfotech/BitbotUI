@@ -82,3 +82,27 @@ test("emergency stop remains terminal while verified retirement actions are avai
     assert.deepEqual(permitted({...nvda,actions:["archive","delete"]},true),[]);
     assert.match(retirementBlock(nvda,true,"archive"),/closure evidence/);
 });
+
+test("NVDAXUSD emergency retirement advances from preview to authorized archive after manual closure",()=>{
+    const stopped={...bot,symbol:"NVDAXUSD",instrumentId:"91",state:"emergency_stopped"};
+    const mismatch={...row,symbol:stopped.symbol,instrumentId:stopped.instrumentId,lifecycle:stopped.state,
+        verifiedAt:new Date().toISOString(),confirmedLots:"-20",reason:"inventory_mismatch",actions:["preview"]};
+    assert.deepEqual(permitted(mismatch,true),["preview"]);
+    assert.deepEqual(permitted({...mismatch,actions:[]},true),[]);
+    assert.equal(retirementBlock(mismatch,true,"preview"),"");
+    assert.ok(retirementBlock(mismatch,true,"archive"));
+
+    const closed={...mismatch,lifecycle:"reconciled",reason:"manual_close",disposition:"manual_close",actions:["archive"]};
+    assert.deepEqual(permitted(closed,true),["archive"]);
+    assert.equal(retirementBlock(closed,true,"archive"),"");
+    for(const projection of [mismatch,closed]){
+        assert.equal(canActivate(projection,stopped,true),false);
+        assert.ok(retirementBlock(projection,true,"delete"));
+    }
+    assert.deepEqual(permitted(closed,false),[]);
+    assert.ok(retirementBlock(closed,false,"archive"));
+    for(const denied of [{...closed,snapshotFresh:false},{...closed,actions:[]}]){
+        assert.deepEqual(permitted(denied,true),[]);
+        assert.ok(retirementBlock(denied,true,"archive"));
+    }
+});
