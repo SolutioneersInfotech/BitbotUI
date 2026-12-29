@@ -1,7 +1,7 @@
 // Generated from Predator. Edit the canonical specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
-export const contractVersion = "1.0.0" as const;
-export const contractDigest = "71ad8d3d4c432572a159efab3b9788b00387bb7726992db0c17de9425fecca99" as const;
+export const contractVersion = "1.1.0" as const;
+export const contractDigest = "4ebbfc4d1a3bc6ba03bb5e6351d54b0658e232502364e85ce77d3ae8ac9f01b1" as const;
 
 // Transport is supplied by the integration owner. Importing this module performs no I/O.
 export function createCanonicalClient(transport: NonNullable<ClientOptions["fetch"]>) {
@@ -1719,6 +1719,21 @@ export interface components {
             /** @constant */
             type: "pong";
             nonce: components["schemas"]["Token"];
+        } | {
+            /** @constant */
+            type: "watch.v1";
+            requestId: components["schemas"]["Id"];
+            scope: components["schemas"]["WatchScope"];
+            /** @constant */
+            topic: "paper.account";
+        } | {
+            /** @constant */
+            type: "watch.v1";
+            requestId: components["schemas"]["Id"];
+            scope: components["schemas"]["WatchScope"];
+            /** @constant */
+            topic: "market.tickers";
+            symbols: string[];
         };
         EventMarketBar: {
             /** @constant */
@@ -1917,6 +1932,32 @@ export interface components {
             type: "error";
             requestId?: components["schemas"]["Id"];
             problem: components["schemas"]["Problem"];
+        } | {
+            /** @enum {string} */
+            type: "snapshot.v1" | "update.v1";
+            requestId: components["schemas"]["Id"];
+            scope: components["schemas"]["WatchScope"];
+            subscriptionId: components["schemas"]["Id"];
+            eventId: string;
+            sequence: number;
+            /** Format: date-time */
+            observedAt: string;
+            /** @constant */
+            topic: "paper.account";
+            data: components["schemas"]["BrokerBotReport"][];
+        } | {
+            /** @enum {string} */
+            type: "snapshot.v1" | "update.v1";
+            requestId: components["schemas"]["Id"];
+            scope: components["schemas"]["WatchScope"];
+            subscriptionId: components["schemas"]["Id"];
+            eventId: string;
+            sequence: number;
+            /** Format: date-time */
+            observedAt: string;
+            /** @constant */
+            topic: "market.tickers";
+            data: components["schemas"]["DisplayTickers"];
         };
         SnapshotPage: {
             snapshotId: components["schemas"]["Id"];
@@ -2125,6 +2166,107 @@ export interface components {
             read: components["schemas"]["Bool"];
             occurredAt: components["schemas"]["Utc"];
             reasons: ("PICK_NEW" | "ENTRY_ZONE" | "TARGET_OBSERVED" | "STOP_OBSERVED" | "PICK_UPDATED" | "CONFIDENCE_CHANGED" | "INVALIDATED" | "EXPIRED")[];
+        };
+        WatchScope: {
+            tenantId: components["schemas"]["Id"];
+            accountId: components["schemas"]["Id"];
+            /** @constant */
+            mode: "PAPER";
+        };
+        PaperBrokerSelection: {
+            provider: string;
+            /** @constant */
+            environment: "PAPER";
+            /** Format: uuid */
+            accountId: string;
+        };
+        BrokerBotReport: {
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            /** @enum {string} */
+            state: "running" | "paused" | "stopped";
+            capital: string | null;
+            variant: string;
+            frame: string;
+            scenario: string;
+            instrument: string;
+            cursor: number;
+            health: string;
+            feed: string;
+            stop: string | null;
+            curve: (string | null)[];
+            signals: {
+                cut: number;
+                reason: string;
+                lots: number | null;
+            }[];
+            orders: {
+                /** Format: uuid */
+                id: string;
+                side: number;
+                lots: number;
+                filled: number;
+                state: string;
+                reduce: boolean;
+                reason: string;
+            }[];
+            fills: {
+                cut: number;
+                /** Format: uuid */
+                orderId: string;
+                lots: number;
+                price: string | null;
+                fee: string | null;
+            }[];
+            metrics: {
+                netPnlUSD: string | null;
+                feesUSD: string | null;
+                fundingUSD: string | null;
+                drawdown: string | null;
+                closedOrderCount: number;
+                winRate: string | null;
+                profitFactor: string | null;
+                averageAdverseSlippage: string | null;
+            };
+            equity: string | null;
+            realized: string | null;
+            unrealized: string | null;
+            exposure: string | null;
+            lots: number;
+            margin: string | null;
+            maintenance: string | null;
+            headroom: string | null;
+            liquidation: string;
+            fundingState: string;
+            valuation: string;
+            fillCount: number;
+            contract: {
+                revision: string | null;
+                kind: string | null;
+                settlement: string | null;
+                successor: string | null;
+                rollover: string | null;
+                expiryState: string | null;
+                expiry: number | null;
+            };
+            brokerSelection: components["schemas"]["PaperBrokerSelection"];
+        };
+        DisplayTickers: {
+            /** @constant */
+            source: "DELTA_INDIA_TESTNET";
+            /** @constant */
+            displayOnly: true;
+            /** @enum {string} */
+            connection: "idle" | "connecting" | "connected" | "backoff";
+            quotes: {
+                symbol: string;
+                price: components["schemas"]["Decimal"];
+                at: number;
+                /** @enum {string} */
+                transport: "websocket" | "rest";
+                fresh: boolean;
+            }[];
         };
     };
     responses: {

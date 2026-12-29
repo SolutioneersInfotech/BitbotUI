@@ -197,6 +197,21 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
     const tenants=useQuery({queryKey:workspace.viewKey("directory"),queryFn:()=>workspace.tenants(),enabled:ready});
     const [mode,setMode]=useState<"PAPER"|"BACKTEST">(state.scope?.mode==="BACKTEST"?"BACKTEST":"PAPER");
     const accounts=useQuery({queryKey:workspace.viewKey("directory-wallets:"+mode),queryFn:()=>workspace.accounts(mode),enabled:ready});
+    const {stream}=useSessionFoundation();
+    // Child bot wallets are also granted accounts. Only the unique broker anchor
+    // advertised by discovery may be used when multiple accounts are visible.
+    const paperPage=mode==="PAPER"&&accounts.isSuccess&&!accounts.data.nextCursor?accounts.data.items:[];
+    const discover=standardEnabled&&ready&&paperPage.length>1&&
+        ["stream.read","audit.read","bot.manage","account.read"].every(p=>state.session?.permissions.includes(p));
+    const board=useQuery({queryKey:workspace.viewKey("futures:PAPER:bots"),enabled:discover,
+        queryFn:async({signal})=>(await workspace.futures(signal)).botBoard(),
+        select:value=>Array.from(new Set(value.brokers.flatMap(b=>b.accounts.map(a=>a.id))))});
+    const anchor=paperPage.length===1?paperPage[0].scope:
+        discover&&board.isSuccess&&board.data.length===1?paperPage.find(a=>a.scope.accountId===board.data[0])?.scope:undefined;
+    useEffect(()=>{
+        if(standardEnabled&&ready&&anchor?.mode==="PAPER")
+            return stream.activate({...anchor,mode:"PAPER"});
+    },[stream,ready,state.session,anchor?.mode,anchor?.tenantId,anchor?.accountId]);
     const capabilities=useQuery({queryKey:workspace.viewKey("verified-capabilities"),queryFn:()=>workspace.capabilities(),enabled:!!state.scope});
     const act=(call:Promise<unknown>)=>{setError("");void call.catch(()=>setError("Workspace operation unavailable."));};
     const [path] = useLocation();

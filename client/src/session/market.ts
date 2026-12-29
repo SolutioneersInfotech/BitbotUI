@@ -1,4 +1,4 @@
-export type Quote={symbol:string;price:string;volume:string|null;change:string|null;at:number};
+export type Quote={transport?:"websocket"|"rest";symbol:string;price:string;volume:string|null;change:string|null;at:number};
 export type Bar={time:number;open:string;high:string;low:string;close:string;volume:string|null};
 const number=(v:unknown)=>typeof v==="string"&&/^-?\d+(\.\d+)?$/.test(v)&&Number.isFinite(Number(v));
 const valid=(v:unknown)=>v!==null&&typeof v==="object"&&Reflect.get(v,"source")==="DELTA_INDIA_TESTNET";
@@ -15,7 +15,7 @@ export function candles(symbol:string,frame:string){
 }
 
 export function quoteDelayed(at:number,now:number){
- return !Number.isSafeInteger(at)||at<=0||at>now||now-at>=60_000;
+ return !Number.isSafeInteger(at)||at<=0||at>now||now-at>=15_000;
 }
 export function signedChange(change:string|null){
  if(change===null)return "—";

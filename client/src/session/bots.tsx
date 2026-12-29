@@ -5,7 +5,9 @@ import {Wizard,Step,Confirm,Counters,useDesk} from "./desk";
 import {Link,useSearchParams} from "wouter";
 import {DemoRequestError} from "./workspace";
 import {brokerInstruments,instrumentSelection,validBotSelection,contractState} from "./bot-selection";
-import {useEffect,useState} from "react";
+import {needsBoardRead,paperCurrent} from "./delivery";
+import {useSessionFoundation} from "./provider";
+import {useEffect,useState,useSyncExternalStore} from "react";
 import {Activity,ChevronDown,ChevronUp,Plus,RefreshCw} from "lucide-react";
 import {formatDecimal} from "@/components/terminal/financial";
 import {DataState} from "@/components/terminal/states";
@@ -269,19 +271,39 @@ function PaperWorkspace({board,route,title}:{board:Board;route:Destination;title
 export default function Bots({route="/Automation-page",title,manage=true}:{route?:Destination;title?:string;manage?:boolean}){
     const query=useFuturesQuery("PAPER","bots",api=>api.botBoard());
     const {refetch}=query;
+    const {workspace,stream:{delivery}}=useSessionFoundation();
+    const {paper}=useSyncExternalStore(delivery.listen,delivery.snapshot);
+    useEffect(()=>{
+        const session=workspace.snapshot().session;
+        if(!["audit.read","bot.manage","stream.read"].every(p=>session?.permissions.includes(p)))return;
+        delivery.requestPaper(true);
+        return ()=>delivery.requestPaper(false);
+    },[workspace,delivery]);
     const [now,setNow]=useState(()=>Date.now());
     useEffect(()=>{
         function refreshVisible(){
             if(document.hidden)return;
             setNow(Date.now());
-            void refetch({cancelRefetch:false});
+            if(needsBoardRead(delivery.snapshot().paper,query.dataUpdatedAt,Date.now()))
+                void refetch({cancelRefetch:false});
         }
         const id=setInterval(refreshVisible,4000);
         document.addEventListener("visibilitychange",refreshVisible);
         return ()=>{clearInterval(id);document.removeEventListener("visibilitychange",refreshVisible);};
-    },[refetch]);
+    },[refetch,delivery,query.dataUpdatedAt]);
+    const replacement=paperCurrent(paper,query.dataUpdatedAt,Date.now())?paper:undefined;
+    useEffect(()=>{
+        const until=query.dataUpdatedAt+10000-Date.now();
+        if(until<=0)return;
+        const timer=setTimeout(()=>setNow(Date.now()),until+1);
+        return ()=>clearTimeout(timer);
+    },[query.dataUpdatedAt]);
+    const stale=Math.max(now,Date.now())-query.dataUpdatedAt>=10000;
     if(query.isError&&query.error instanceof DemoRequestError&&[401,403].includes(query.error.status))return <DataState state="unavailable">PAPER bot access is unauthorized. Refresh your session or account grants.</DataState>;
     return <div className="futures-terminal futures-stack bots">
-        <FuturesData query={query}>{data=>route!=="/Automation-page"?now-query.dataUpdatedAt>10000?<DataState state="stale" retry={()=>void refetch()}>Refresh stale PAPER data.</DataState>:<PaperWorkspace board={data} title={title??"Synthetic PAPER"} route={route}/>:<Dashboard title={title} manage={manage} board={data} stale={now-query.dataUpdatedAt>10000} refresh={()=>void refetch()}/>}</FuturesData>
+        <small>PAPER · {replacement?"WebSocket":"REST"}</small>
+        <FuturesData query={query}>{base=>{
+            const data:Board=replacement?{...base,items:replacement.items}:base;
+            return route!=="/Automation-page"?stale?<DataState state="stale" retry={()=>void refetch()}>Refresh stale PAPER data.</DataState>:<PaperWorkspace board={data} title={title??"Synthetic PAPER"} route={route}/>:<Dashboard title={title} manage={manage} board={data} stale={stale} refresh={()=>void refetch()}/>;}}</FuturesData>
     </div>;
 }
