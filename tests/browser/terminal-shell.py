@@ -610,6 +610,47 @@ def portfolio(p,errors):
     assert not errors and not writes,(errors,writes)
     print('PASS portfolio layout, scrolling, sticky headers, instrument filters and empty state')
 
+def activity_tables(p,errors):
+    from playwright.sync_api import expect
+    data['/testnet/broker']['fills']=[
+        dict(id=f'fill-{i:03}',productId=str(84+i%2),symbol=symbols[i%2],side=['buy','sell'][i%2],
+             size=str(i+1),price=prices[i%2],fee='0.012',createdAt=stamp) for i in range(63)]
+    for route,title in [('flight-recorder','Event ledger'),('profit','Reported fills & fees')]:
+        p.goto(origin+'/'+route+'?mode=testnet')
+        expect(p.get_by_role('heading',name=title,exact=True)).to_be_visible()
+        table=p.get_by_role('region',name='Activity evidence')
+        rows=table.locator('tbody tr')
+        expect(rows).to_have_count(25)
+        for width in (1440,390):
+            p.set_viewport_size(dict(width=width,height=900))
+            assert p.locator('#terminal-content').evaluate('el=>el.scrollWidth<=el.clientWidth')
+            assert table.evaluate('el=>el.clientHeight<=384 && el.scrollHeight>el.clientHeight')
+            p.screenshot(path=output/f'{route}-{width}.png')
+        p.get_by_label('Event category').select_option('Fill')
+        table.focus()
+        for count in (50,63):
+            table.press('End')
+            expect(rows).to_have_count(count)
+            assert table.evaluate("el=>el.scrollTop>0 && Math.abs(el.querySelector('th').getBoundingClientRect().top-el.getBoundingClientRect().top)<2")
+        assert len(set(rows.locator('button').all_text_contents()))==63
+        rows.last.get_by_role('button').click()
+        expect(p.get_by_role('dialog')).to_contain_text('fill-062')
+        p.keyboard.press('Escape')
+        expect(rows.last.get_by_role('button')).to_be_focused()
+        p.get_by_label('Event symbol').select_option('BTCUSD')
+        expect(rows).to_have_count(25)
+        assert table.evaluate('el=>el.scrollTop')==0
+        search=p.get_by_label('Search events')
+        search.fill('fill-062')
+        expect(rows).to_have_count(1)
+        expect(search).to_be_focused()
+        p.locator('input[type=date]').fill('1999-01-01')
+        expect(p.get_by_text('No matching observations',exact=False)).to_be_visible()
+        p.get_by_role('button',name='Clear',exact=True).click()
+        expect(rows).to_have_count(25)
+    assert not errors and not writes,(errors,writes)
+    print('PASS activity table scrolling, filtering, drawers and reset')
+
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
     p=b.new_page(service_workers='block')
@@ -617,6 +658,10 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    if '--activity' in sys.argv:
+        activity_tables(p,errors)
+        b.close()
+        sys.exit(0)
     if '--portfolio' in sys.argv:
         portfolio(p,errors)
         b.close()

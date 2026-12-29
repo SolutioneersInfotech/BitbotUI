@@ -6,7 +6,7 @@ import {DataState} from "@/components/terminal/states";
 import {formatDecimal,formatLeverage} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
 import {standardEnabled} from "./demo-gate";
-import {Button,FuturesData,Header,Metrics,Table,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
+import {Button,FuturesData,Header,Metrics,Table,useTableWindow,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
 import "./futures/terminal.css";
 
 function ReadOnlyProjection({data}:{data:Models["BrokerSnapshot"]}) {
@@ -79,21 +79,15 @@ function Connector({provider}:{provider:Models["BrokerCatalogue"]["items"][numbe
     </section>;
 }
 
-const fillBatch=25;
-
 function ExchangeFills({fills}:{fills:Models["TestnetBrokerStatus"]["fills"]}) {
-    const [limit,setLimit]=useState(fillBatch);
-    const shown=Math.min(limit,fills.length);
-    return <section className="futures-panel portfolio-fills">
+    const {shown,onScroll}=useTableWindow(fills.length);
+    return <section className="futures-panel portfolio-fills windowed-table">
         <div className="futures-section-title">
             <h2>Recent exchange fills</h2>
             {fills.length>0&&<span role="status">{shown} of {fills.length} in this snapshot</span>}
         </div>
         {fills.length?<Table label="TESTNET recent fills" labels={["Fill","Symbol","Side","Size","Price","Fee"]}
-            onScroll={({currentTarget:table})=>{
-                if(shown<fills.length&&table.scrollHeight-table.clientHeight-table.scrollTop<=100)
-                    setLimit(shown+fillBatch);
-            }}>
+            onScroll={onScroll}>
             {fills.slice(0,shown).map(f=><tr key={f.id}><td>{f.id}</td><td>{f.symbol}</td><td>{f.side??"Unavailable"}</td>
                 <td>{formatDecimal(f.size)}</td><td>{formatDecimal(f.price)}</td><td>{formatDecimal(f.fee)}</td></tr>)}
         </Table>:<DataState state="empty">No matching fills in this snapshot.</DataState>}

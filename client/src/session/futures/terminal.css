@@ -84,16 +84,16 @@
   gap: var(--desk-gap, .875rem);
   min-width: 0;
 }
-.portfolio-fills .futures-table-scroll {
+.windowed-table .futures-table-scroll {
   max-height: clamp(14rem, 38dvh, 24rem);
   overflow: auto;
   scrollbar-gutter: stable;
 }
-.portfolio-fills .futures-table { border-collapse: separate; border-spacing: 0; }
-.portfolio-fills th { position: sticky; top: 0; z-index: 1; }
+.windowed-table .futures-table { border-collapse: separate; border-spacing: 0; }
+.windowed-table th { position: sticky; top: 0; z-index: 1; }
 .terminal-shell .portfolio-accounts .futures-table :is(td,th) { padding-inline: 6px; }
 @media (max-width: 620px) {
-  .terminal-shell .portfolio-fills .futures-table :is(td,th) { padding-inline: 6px; }
+  .terminal-shell .windowed-table .futures-table :is(td,th) { padding-inline: 6px; }
   .portfolio-fills td:first-child {
     width: 12ch;
     min-width: 12ch;
