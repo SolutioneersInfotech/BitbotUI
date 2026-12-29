@@ -159,7 +159,11 @@ export class Workspace {
         return data;
     }
     marketQuotes(){return this.checked(this.local("/market?classification=v1","GET",{}),quotes,true);}
-    marketBars(symbol:string,frame:string){return this.checked(this.local("/market?"+new URLSearchParams({symbol,frame}),"GET",{}),candles(symbol,frame),true);}
+    marketBars(symbol:string,frame:string,before?:number){
+        const params=new URLSearchParams({symbol,frame});
+        if(before!==undefined)params.set("before",String(before));
+        return this.checked(this.local("/market?"+params,"GET",{}),candles(symbol,frame),true);
+    }
     async executionStatus(){
         return this.checked(this.local("/testnet/execution","GET",this.headers()),
             (v):v is {armed:boolean}=>typeof (v as {armed?:unknown})?.armed==="boolean",true);

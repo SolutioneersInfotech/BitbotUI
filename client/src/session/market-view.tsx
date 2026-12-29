@@ -1,6 +1,6 @@
 import { MarketIntelligence } from "./market-intelligence";
 import type { Choice } from "./workspace-selection";
-import { useEffect, useState, useRef, lazy, Suspense } from "react";
+import { type ComponentProps, useMemo, useEffect, useState, useRef, lazy, Suspense } from "react";
 import { Link, useSearchParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useQuotes, useQuoteTime } from "./ticker";
@@ -8,12 +8,45 @@ import { useSessionFoundation } from "./provider";
 import * as Popover from "@radix-ui/react-popover";
 import { ArrowUpRight, Search, X, Maximize, Minimize, Star, List, ChartNoAxesCombined } from "lucide-react";
 import { assetNames, assetInfo, changeLabel, compareAmounts, priceLabel, volumeLabel } from "./screener";
-import { quoteDelayed, type Quote } from "./market";
+import { mergeBars, validPage, type Bar, quoteDelayed, type Quote } from "./market";
 import { defaults, frames, validStudy, type Frame, type Study } from "./studies";
 import type { Style, Report } from "./market-plot";
 import "./market-view.css";
 
 const Plot = lazy(() => import("./market-plot"));
+// Keyed by scope, symbol and resolution. Live polling only refreshes the head.
+function HistoryPlot({ symbol, frame, bars: head, ...props }: ComponentProps<typeof Plot> & {symbol:string; frame:Frame}) {
+  const { workspace } = useSessionFoundation();
+  const [retained, retain] = useState<Bar[]>([]);
+  const [before, request] = useState<number>();
+  const [ended, end] = useState(false);
+  const bars = useMemo(() => mergeBars(retained, head), [retained, head]);
+  const page = useQuery({
+    queryKey: workspace.viewKey("older:" + symbol + ":" + frame + ":" + before),
+    enabled: before !== undefined,
+    queryFn: async () => {
+      const result = await workspace.marketBars(symbol, frame, before);
+      if (before === undefined || !validPage(result.bars, before, frames[frame]))
+        throw Error("Invalid history window");
+      return result.bars;
+    },
+    gcTime: 0, retry: false, refetchOnWindowFocus: false,
+  });
+  useEffect(() => {
+    if (before !== undefined && page.data) {
+      if (!page.data.length) end(true);
+      else retain(mergeBars(page.data, bars));
+      request(undefined);
+    } else if (retained.length && retained !== bars) retain(bars);
+  }, [page.data, before, retained, bars]);
+  return <>
+    <Plot {...props} bars={bars} onOlder={ended || before !== undefined ? undefined : () => request(bars[0].time)} />
+    {bars.some((b, i) => i && b.time - bars[i - 1].time !== frames[frame]) &&
+      <small>Gaps in history · studies restart after gaps</small>}
+    {page.isError && <small>Earlier candles unavailable. <button onClick={() => void page.refetch()}>Retry</button></small>}
+  </>;
+}
+
 const styles: Style[] = ["Candles", "Line", "Area"];
 type Pref = { symbol: string; stars: string[]; frame: Frame; style: Style };
 function read<T>(key: string, fallback: T, check: (v: T) => boolean): T {
@@ -501,26 +534,23 @@ export default function MarketView({
             </div>
             {history.isPending ? (
               <p>Loading candles…</p>
-            ) : history.isError ? (
+            ) : history.isError && !last ? (
               <p role="alert">History unavailable. Retrying automatically.</p>
             ) : !last ? (
               <p>No closed candles</p>
             ) : (
               <>
                 <Suspense fallback={<p>Loading chart…</p>}>
-                  <Plot
-                    key={JSON.stringify([symbol, frame, bot?.id, bot?.instrumentId])}
-                    {...{ bars, studies, style, large }}
+                  <HistoryPlot
+                    key={JSON.stringify([key, symbol, frame, bot?.id, bot?.instrumentId])}
+                    {...{ symbol, frame, bars, studies, style, large }}
                     bot={fixed === symbol && bot?.symbol === symbol ? bot : undefined}
                     step={frames[frame]}
                   />
                 </Suspense>
                 <small>
-                  Last closed · O {last.open}　H {last.high}　L {last.low}　C {last.close}　V <span title={last.volume ?? undefined}>{volumeLabel(last.volume)}</span>{" "}
+                  {history.isError && "Refresh failed · Last known · "}Last closed · O {last.open}　H {last.high}　L {last.low}　C {last.close}　V <span title={last.volume ?? undefined}>{volumeLabel(last.volume)}</span>{" "}
                   {Math.max(Date.now(), now) / 1000 - last.time > frames[frame] * 2 ? " · Stale history" : ""}{" "}
-                  {bars.some((b, i) => i && b.time - bars[i - 1].time !== frames[frame])
-                    ? " · Gaps in history · studies restart after gaps"
-                    : ""}
                 </small>
               </>
             )}
