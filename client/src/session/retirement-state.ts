@@ -7,6 +7,7 @@ export type Operation=Life["actions"][number];
 export type Preview=Schema["TestnetReconciliationPreview"];
 
 const reasons:Record<string,string>={
+    emergency_pending:"Wait for verified emergency reconciliation before retiring this bot.",
     inventory_mismatch:"Confirmed bot inventory differs from the flat exchange account. Review closure evidence.",
     incomplete_inventory:"Incomplete fill history. Resolve missing execution evidence before retiring.",
     pending_execution:"Reconcile outstanding account orders and intents first.",
@@ -53,7 +54,13 @@ export function canActivate(row:Life|undefined,bot:Pick<Schema["TestnetBotReport
         ((bot.state==="stopped"&&row.confirmedLots==="0"&&["flat","account_busy","account_not_flat"].includes(row.reason))||(bot.state==="paused"&&row.reason==="not_stopped"));
 }
 export function permitted(row:Life,current:boolean):Operation[]{
-    if(!["stopped","reconciled","quarantined"].includes(row.lifecycle)||!current||!row.generation||!fresh(row)||row.lifecycle==="archived"||row.archivedAt)return [];
+    if(!["stopped","emergency_stopped","reconciled","quarantined"].includes(row.lifecycle)||!current||!row.generation||!fresh(row)||row.lifecycle==="archived"||row.archivedAt)return [];
+    if(row.lifecycle==="emergency_stopped"){
+        if(row.quarantined||row.disposition)return [];
+        return row.actions.filter(action=>
+            (action==="archive"&&row.reason==="flat"&&row.confirmedLots==="0")||
+            (action==="preview"&&row.reason==="inventory_mismatch"&&/^-?[1-9]\d*$/.test(row.confirmedLots??"")));
+    }
     return row.actions.filter(action=>action==="archive"||(!row.quarantined&&row.lifecycle==="stopped"&&!row.disposition));
 }
 
@@ -69,7 +76,8 @@ export function retirementBlock(row:Life|undefined,current:boolean,op:Operation)
     if(row.lifecycle==="archived"||row.archivedAt)return "Archived bots are read-only.";
     if(["administrative_grant_required","invalid_disposition"].includes(row.reason))return reasonText(row.reason);
     if(op!=="archive"&&(row.quarantined||row.lifecycle==="quarantined"))return "Permanent quarantine preserves history and blocks reuse.";
-    if(!["stopped","reconciled","quarantined"].includes(row.lifecycle))return "Stop the bot and verify outstanding obligations first.";
+    if(!["stopped","emergency_stopped","reconciled","quarantined"].includes(row.lifecycle))return "Stop the bot and verify outstanding obligations first.";
+    if(row.lifecycle==="emergency_stopped"&&["not_stopped","emergency_pending"].includes(row.reason))return reasonText("emergency_pending");
     if(!current||!fresh(row)||!row.generation)return reasonText("refresh_required");
     if(permitted(row,current).includes(op))return "";
     if(op==="delete")return "Only unused bots with explicit deletion approval can be deleted.";

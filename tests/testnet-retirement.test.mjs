@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {createFuturesClient} from "../client/src/api/futures.generated.ts";
 import * as validate from "../client/src/api/futures-validated.generated.js";
 import {futuresApi} from "../client/src/session/futures-api.ts";
-import {label,badge,canActivate,permitted,lifecycleError} from "../client/src/session/retirement-state.ts";
+import {label,badge,canActivate,permitted,lifecycleError,retirementBlock} from "../client/src/session/retirement-state.ts";
 import {deriveTestnetBotDisplay} from "../client/src/session/testnet-state.ts";
 
 const id=randomUUID(),base={id,revision:"3",generation:"2"};
@@ -65,4 +65,20 @@ test("retirement reasons preserve server denial, unused-only deletion and stale 
     assert.match(retirementBlock({...current,verifiedAt:"2000-01-01T00:00:00Z"},true,"archive"),/Refresh/);
     assert.match(retirementBlock(undefined,true,"archive"),/permissions/);
     assert.match(retirementBlock({...current,lifecycle:"running"},true,"archive"),/Stop/);
+});
+
+test("emergency stop remains terminal while verified retirement actions are available",()=>{
+    const btc={...row,lifecycle:"emergency_stopped",verifiedAt:new Date().toISOString()};
+    const nvda={...btc,symbol:"NVDAXUSD",instrumentId:"91",confirmedLots:"-20",reason:"inventory_mismatch",actions:["preview"]};
+    for(const [r,action] of [[btc,"archive"],[nvda,"preview"]]){
+        assert.deepEqual(permitted(r,true),[action]);
+        assert.equal(retirementBlock(r,true,action),"");
+        assert.equal(canActivate(r,{...r,state:r.lifecycle},true),false);
+        for(const change of [{snapshotFresh:false},{confirmedLots:null},{actions:[]},{reason:"emergency_pending"},{reason:"not_stopped"}])
+            assert.deepEqual(permitted({...r,...change},true),[]);
+        assert.deepEqual(permitted(r,false),[]);
+        assert.match(retirementBlock({...r,reason:"not_stopped"},true,action),/emergency reconciliation/);
+    }
+    assert.deepEqual(permitted({...nvda,actions:["archive","delete"]},true),[]);
+    assert.match(retirementBlock(nvda,true,"archive"),/closure evidence/);
 });
