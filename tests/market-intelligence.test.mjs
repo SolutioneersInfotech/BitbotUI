@@ -72,6 +72,17 @@ test("five gauge zones, actual counts, independent news ordering and unsupported
  assert.match(html,/Bullish.*negative.*Z first.*A second/);
  assert.match(render({...evidence,technical:null,technicalState:"unavailable"}),/Insufficient.*Z first/);
  assert.match(render({...evidence,news:{state:"unavailable"}}),/Bullish.*Verified news unavailable/);
+ for(const [reason,pattern] of [
+  ["grounding_display_required",/Google Search display is not enabled/],
+  ["grounding_evidence_missing",/insufficient verifiable sources/],
+  ["missing_configuration",/News is not configured/],
+  ["budget_exhausted",/budget unavailable/],
+  ["upstream_failure",/News provider temporarily unavailable/]
+ ]){
+  const panel=render({...evidence,news:{state:"unavailable"},availability:{news:reason}});
+  assert.match(panel,pattern);
+  assert.match(panel,/3 bullish/);
+ }
  const unclassified={...evidence,technical:null,technicalState:"unavailable",
   availability:{technical:"insufficient_candles",news:null,ai:"budget_exhausted"},
   news:{...evidence.news,overallSentiment:null,items:evidence.news.items.map(i=>({...i,sentiment:null,impact:null}))}};
@@ -104,4 +115,40 @@ test("screener uses verified classification, exact sort keys and compact display
  assert.equal(volumeLabel(null),"—");assert.equal(changeLabel("1.250000000001"),"+1.25%");
  assert.equal(compareAmounts("1.000000000000000001","1.000000000000000002"),-1);
  assert.equal(compareAmounts("-0.001","-0.1"),1);
+});
+
+test("only explicit display requests opt into v2 and scope resets discard pending answers",async t=>{
+ const session={userId:randomUUID(),tenantId:randomUUID(),permissions:["account.read"],sessionRevision:"1",
+  expiresAt:new Date(Date.now()+60000).toISOString(),csrfToken:randomUUID()};
+ const grounded={...evidence,news:{...evidence.news,items:[],source:"gemini",grounding:{
+  text:"BTC",suggestionsHtml:"<div>Fixture</div>",citations:[{title:"Report",publisher:"example.invalid",
+   url:"https://example.invalid/a",publishedAt:article.publishedAt}],supports:[{start:0,end:3,indices:[0]}]}}};
+ assert.ok(MarketIntelligence(grounded));
+ assert.equal(MarketIntelligence({...grounded,news:{...grounded.news,grounding:{...grounded.news.grounding,citations:[]}}}),false);
+ let calls=0,started,release;
+ const ready=new Promise(resolve=>started=resolve);
+ const w=new Workspace("https://example.invalid",async req=>{
+  const url=new URL(req.url);
+  if(url.pathname==="/api/v1/session")return Response.json(session);
+  calls++;
+  assert.equal(req.cache,"no-store");
+  assert.equal(url.searchParams.get("availability"),calls===1?"v1":"v2");
+  assert.equal(req.headers.get("X-News-Display"),calls===1?null:"google-search-v1");
+  if(calls===3)return Response.json({}, {status:403});
+  if(calls===4)await new Promise(resolve=>{release=resolve;started()});
+  return Response.json(grounded);
+ });
+ t.after(()=>w.dispose());
+ const signal=new AbortController().signal;
+ const click=()=>w.getMarketIntelligence(query,signal,"google-search-v1");
+ await assert.rejects(click(),{status:403});
+ assert.equal(calls,0);
+ await w.refresh();
+ await assert.rejects(w.getMarketIntelligence({...query,availability:"v2"},signal),/Unexpected grounding/);
+ assert.deepEqual(await click(),grounded);
+ await assert.rejects(click(),{status:403});
+ assert.equal(w.snapshot().phase,"ready");
+ const late=click();await ready;w.dispose();release();
+ await assert.rejects(late,/Scope changed/);
+ assert.equal(w.queries.getQueryCache().getAll().length,0);
 });
