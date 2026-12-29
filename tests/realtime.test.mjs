@@ -146,3 +146,43 @@ test("both PAPER sources stale at the last display deadline",()=>{
   replacement:undefined,stale:true,eligibilityStale:true,expiresAt:undefined
  });
 });
+
+test("malformed JSON renews the ticket and snapshots without reviving old scope",async t=>{
+ const {ws,view,auth,tickets,workspace}=await fixture(t);
+ const old=frame(ws.frames[2]);
+ ws.emit(old);
+ const late=ws.onmessage;
+ late({data:"{"});
+ assert.equal(ws.readyState,3);
+ assert.deepEqual(view(),{});
+ t.mock.timers.tick(199);assert.equal(tickets.length,1);
+ t.mock.timers.tick(1);
+ const next=await auth();
+ assert.notEqual(tickets[0],tickets[1]);
+ assert.deepEqual(next.frames[2].symbols,ws.frames[2].symbols);
+ assert.notEqual(next.frames[2].requestId,old.requestId);
+ late({data:JSON.stringify(old)});assert.deepEqual(view(),{});
+ next.emit(frame(next.frames[1]));next.emit(frame(next.frames[2]));
+ assert.ok(view().paper&&view().market);
+ next.onmessage({data:"{"});workspace.dispose();
+ t.mock.timers.tick(40000);await flush();
+ assert.equal(tickets.length,2);assert.deepEqual(view(),{});
+});
+
+test("quote clock restores REST at 15 seconds with unchanged payloads and cancels on cleanup",async t=>{
+ const {scheduleQuoteExpiry}=await import("../client/src/session/market.ts");
+ t.mock.timers.enable({apis:["Date","setTimeout"],now:100000});
+ const rows=[{symbol:"BTCUSD",price:"10",at:99000,volume:"42",change:"-1"}];
+ const market=frame({topic:"market.tickers",symbols:["BTCUSD"]}).data;
+ const render=now=>overlayQuotes(rows,market,now);
+ let displayed=render(Date.now());
+ const refresh=now=>{displayed=render(now);};
+ const cancel=scheduleQuoteExpiry(displayed,Date.now(),()=>assert.fail("obsolete timer"));
+ cancel();
+ scheduleQuoteExpiry(displayed,Date.now(),refresh);
+ t.mock.timers.tick(14999);
+ assert.deepEqual(displayed[0],{...rows[0],at:100000,price:"1",transport:"websocket"});
+ t.mock.timers.tick(1);
+ assert.deepEqual(displayed,rows);
+ assert.equal(scheduleQuoteExpiry(displayed,Date.now(),refresh),undefined);
+});

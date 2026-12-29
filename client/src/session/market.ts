@@ -14,8 +14,15 @@ export function candles(symbol:string,frame:string){
  };
 }
 
+const quoteTTL=15_000;
+export function scheduleQuoteExpiry(rows:Quote[],now:number,refresh:(time:number)=>void){
+ const next=Math.min(...rows.map(x=>x.at+quoteTTL).filter(t=>t>now));
+ if(!Number.isFinite(next))return;
+ const timer=setTimeout(()=>refresh(Date.now()),Math.max(0,Math.min(quoteTTL,next-Date.now())));
+ return ()=>clearTimeout(timer);
+}
 export function quoteDelayed(at:number,now:number){
- return !Number.isSafeInteger(at)||at<=0||at>now||now-at>=15_000;
+ return !Number.isSafeInteger(at)||at<=0||at>now||now-at>=quoteTTL;
 }
 export function signedChange(change:string|null){
  if(change===null)return "—";
