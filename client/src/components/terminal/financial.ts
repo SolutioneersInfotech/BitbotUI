@@ -6,3 +6,7 @@ export function formatDecimal(value: string | number | null | undefined, suffix 
   const [, sign, integer, fraction = ""] = match;
   return sign + new Intl.NumberFormat("en", { maximumFractionDigits: 0 }).format(BigInt(integer)) + fraction + suffix;
 }
+
+export function formatLeverage(value: string | null) {
+  return formatDecimal(value?.replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1"), "×");
+}

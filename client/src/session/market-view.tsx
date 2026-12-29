@@ -1,3 +1,5 @@
+import { MarketIntelligence } from "./market-intelligence";
+import type { Choice } from "./workspace-selection";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { Link, useSearchParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -226,11 +228,13 @@ export default function MarketView({
   bot,
   large = false,
   screen = false,
+  choice,
 }: {
   fixed?: string;
   bot?: Report;
   large?: boolean;
   screen?: boolean;
+  choice?: Choice;
 }) {
   const { workspace } = useSessionFoundation(),
     q = useQuotes();
@@ -494,6 +498,7 @@ export default function MarketView({
           </>
         )}
       </div>
+      {screen && choice && <MarketIntelligence choice={choice} symbol={current?.symbol} frame={frame} />}
     </section>
   );
 }

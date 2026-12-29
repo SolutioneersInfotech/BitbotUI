@@ -3,7 +3,7 @@ import {Confirm} from "./desk";
 import {useState} from "react";
 import {Link} from "wouter";
 import {DataState} from "@/components/terminal/states";
-import {formatDecimal} from "@/components/terminal/financial";
+import {formatDecimal,formatLeverage} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
 import {standardEnabled} from "./demo-gate";
 import {Button,FuturesData,Header,Metrics,Table,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
@@ -119,7 +119,7 @@ export function TestnetProjection({status,portfolio=false}:{portfolio?:boolean;s
             {status.instruments.length?<Table label="TESTNET instruments" labels={["Symbol","Kind","Tick","Lot","Settlement","Mark","Max leverage"]}>
                 {status.instruments.map(i=><tr key={i.id}><td>{i.symbol}</td><td>{i.kind}</td><td>{formatDecimal(i.tick)}</td>
                     <td>{formatDecimal(i.lot)}</td><td>{i.settlementCurrency??"—"}</td><td>{formatDecimal(i.markPrice)}</td>
-                    <td>{formatDecimal(i.maxLeverage,"×")}</td></tr>)}
+                    <td>{formatLeverage(i.maxLeverage)}</td></tr>)}
             </Table>:<DataState state="empty">No instruments discovered.</DataState>}
         </section>}
     </div>;

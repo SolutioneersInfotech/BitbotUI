@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "decdea2330e71bffebd359f04fd61b3a1e3c51c9be65ef22af07ad4247e2096d" as const;
+export const futuresContractDigest = "34218c329b8fa983115a662c1101e8dde0e4e17cb07bc5202c812cfd7ffda6b5" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -559,6 +559,40 @@ export interface paths {
             cookie?: never;
         };
         get: operations["marketPickBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/market/intelligence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authorized display only. Times are epoch milliseconds except ISO publishedAt. News classifications are model estimates, null when unassessed. News and technical evidence cached up to 900 seconds, bounded by rights expiry and the technical candle cut. asOf is response time. observedAt preserves source timing. Search requires publisher corroboration. source identifies discovery and analyzedBy identifies assessment provider/model. score is an impact-first ranking heuristic, not a probability. */
+        get: operations["getMarketIntelligence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/market/intelligence/cache-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Process-local aggregate cache diagnostics. Requires operation.read and audit.read. */
+        get: operations["getIntelligenceCacheHealth"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1795,6 +1829,77 @@ export interface components {
             }[];
             items: components["schemas"]["MarketPick"][];
             chart: components["schemas"]["MarketPickChart"] | null;
+        };
+        MarketIntelligence: {
+            /** @enum {string} */
+            provider: "delta-india";
+            /** @enum {string} */
+            environment: "india-testnet";
+            symbol: string;
+            /** @enum {string} */
+            frame: "1m" | "5m" | "15m" | "30m" | "1h" | "1d";
+            underlying: string;
+            revision: string;
+            asOf: number;
+            /** @enum {string} */
+            algorithm: "TA.std.1";
+            technical: {
+                observedAt: number;
+                votes: {
+                    /** @enum {integer} */
+                    ema10vs40: -1 | 0 | 1;
+                    /** @enum {integer} */
+                    closeVsEma40: -1 | 0 | 1;
+                    /** @enum {integer} */
+                    momentum20: -1 | 0 | 1;
+                    /** @enum {integer} */
+                    change1: -1 | 0 | 1;
+                    /** @enum {integer} */
+                    channel20: -1 | 0 | 1;
+                };
+                bullish: number;
+                bearish: number;
+                neutral: number;
+                /** @enum {string} */
+                classification: "Strong Bearish" | "Bearish" | "Neutral" | "Bullish" | "Strong Bullish";
+            } | null;
+            /** @enum {string} */
+            technicalState: "fresh" | "stale" | "unavailable";
+            news: {
+                /** @enum {string} */
+                state: "available" | "empty" | "unavailable";
+                /** @enum {string} */
+                source: "NewsAPI" | "openai" | "gemini" | "anthropic" | "perplexity" | "unavailable";
+                observedAt: number | null;
+                analysis: string | null;
+                items: {
+                    title: string;
+                    source: string;
+                    /** Format: date-time */
+                    publishedAt: string;
+                    /** Format: uri */
+                    url: string;
+                    summary: string | null;
+                    sentiment: ("positive" | "negative" | "neutral") | null;
+                    impact: ("high" | "medium" | "low") | null;
+                    theme: string | null;
+                    category: ("earnings" | "regulation" | "macro" | "supply" | "security" | "product" | "market" | "other") | null;
+                    analyzedBy: string | null;
+                    score: number;
+                }[];
+                overallSentiment: ("positive" | "negative" | "neutral") | null;
+                keyThemes: string[];
+            };
+        };
+        IntelligenceCacheHealth: {
+            /** @enum {string} */
+            provider: "memory" | "redis";
+            healthy: boolean;
+            hits: number;
+            misses: number;
+            coalesced: number;
+            errors: number;
+            denied: number;
         };
     };
     responses: never;
@@ -3082,6 +3187,86 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MarketPickBoard"];
                 };
+            };
+        };
+    };
+    getMarketIntelligence: {
+        parameters: {
+            query: {
+                provider: "delta-india";
+                environment: "india-testnet";
+                symbol: string;
+                frame: "1m" | "5m" | "15m" | "30m" | "1h" | "1d";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped selected-instrument evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketIntelligence"];
+                };
+            };
+            /** @description Missing permission or data rights */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported selection */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request budget exhausted */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Discovery or evidence unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getIntelligenceCacheHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cache status and counters */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntelligenceCacheHealth"];
+                };
+            };
+            /** @description Missing operations or audit permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
