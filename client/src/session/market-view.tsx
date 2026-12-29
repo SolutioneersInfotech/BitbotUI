@@ -282,6 +282,40 @@ function Screener({
     </div>
   );
 }
+function ChartResize({ resize }: { resize: (height?: number) => void }) {
+  const drag = useRef<{ id: number; start: number; height: number }>();
+  const help = "Drag or use arrow keys to resize chart height. Double-click or press Enter to fit.";
+  return (
+    <button type="button" className="ta-resize" aria-label="Resize chart height" title={help}
+      aria-description={help}
+      onPointerDown={e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        const canvas = e.currentTarget.parentElement?.querySelector(".ta-canvas");
+        if (!canvas) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { id: e.pointerId, start: e.clientY, height: canvas.getBoundingClientRect().height };
+      }}
+      onPointerMove={e => {
+        const start = drag.current;
+        if (start?.id === e.pointerId && e.clientY !== start.start)
+          resize(start.height + e.clientY - start.start);
+      }}
+      onLostPointerCapture={() => { drag.current = undefined; }}
+      onKeyDown={e => {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        e.preventDefault();
+        const canvas = e.currentTarget.parentElement?.querySelector(".ta-canvas");
+        if (canvas) resize(canvas.getBoundingClientRect().height + (e.key === "ArrowUp" ? -24 : 24));
+      }}
+      onDoubleClick={() => resize()}
+      onClick={e => { if (e.detail === 0) resize(); }}>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M2 14 14 2M7 14l7-7m-2 7 2-2" fill="none" stroke="currentColor" strokeWidth="1.6"/>
+      </svg>
+    </button>
+  );
+}
+
 export default function MarketView({
   fixed,
   bot,
@@ -325,6 +359,7 @@ export default function MarketView({
     [filter, query] = useState("");
   const panel = useRef<HTMLElement>(null);
   const [full, fullscreen] = useState(false);
+  const [chartHeight, setChartHeight] = useState<number>();
   useEffect(() => {
     const sync = () => fullscreen(document.fullscreenElement === panel.current);
     document.addEventListener("fullscreenchange", sync);
@@ -486,7 +521,8 @@ export default function MarketView({
     </div>
   );
   return (
-    <section ref={panel} className={"terminal-panel b16-market ta-market" + (screen ? " ta-split" : "")}>
+    <section ref={panel} className={"terminal-panel b16-market ta-market" + (screen ? " ta-split" : "")}
+      data-sized={!full && chartHeight !== undefined || undefined}>
       {screen && <Screener {...{ rows, now, stars, star, select, href, symbol, ticks }} />}
       <div className="ta-inner">
         <div className={analysis ? "ta-chart-head ta-analysis-head" : "ta-chart-head"}>
@@ -550,6 +586,7 @@ export default function MarketView({
                   <HistoryPlot
                     key={JSON.stringify([key, symbol, frame, bot?.id, bot?.instrumentId])}
                     {...{ symbol, frame, bars, studies, style, large: analysis }}
+                    height={full ? undefined : chartHeight}
                     bot={fixed === symbol && bot?.symbol === symbol ? bot : undefined}
                     step={frames[frame]}
                   />
@@ -569,6 +606,8 @@ export default function MarketView({
           </>
         )}
       </div>
+      {analysis && current && last && !full && <ChartResize resize={height =>
+        setChartHeight(height === undefined ? undefined : Math.max(200, Math.round(height)))} />}
       {screen && choice && <MarketIntelligence choice={choice} symbol={current?.symbol} frame={frame} />}
     </section>
   );

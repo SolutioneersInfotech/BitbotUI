@@ -30,6 +30,7 @@ export default function Plot({
   step,
   bot,
   large,
+  height,
 }: {
   bars: Bar[];
   onOlder?: () => void;
@@ -38,6 +39,7 @@ export default function Plot({
   step: number;
   bot?: Report;
   large: boolean;
+  height?: number;
 }) {
   const host = useRef<HTMLDivElement>(null),
     api = useRef<IChartApi | null>(null);
@@ -239,7 +241,7 @@ export default function Plot({
         ref={host}
         className="ta-canvas"
         style={{
-          height: large ? "calc(100dvh - 354px)" : "var(--ta-chart-height, 340px)",
+          height: height ?? (large ? "var(--ta-analysis-height, calc(100dvh - 354px))" : "var(--ta-chart-height, 340px)"),
           minHeight: 200 + model.filter((s) => s.pane).length * 92,
         }}
       />

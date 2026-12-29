@@ -44,7 +44,7 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
    <BrokerDirectory selection={selection}/>
  </div>:
  surface==='research'?<Research/>:surface==='picks'?<Picks/>:surface==='pick-chart'?<PickChart/>:
- surface==='analysis'&&state.session?.permissions.includes("account.read")?<section className="terminal-page"><h1>Technical Analysis</h1><MarketView analysis/></section>:
+ surface==='analysis'&&state.session?.permissions.includes("account.read")?<section className="terminal-page ta-analysis-page"><h1>Technical Analysis</h1><MarketView analysis/></section>:
  <Restricted feature={surface==="picks-denied"?"Expert Picks":surface==="research-denied"?"Alpha Lab":route==="/analysis"?"Technical Analysis":isDestination(route)?destinations[route]:"Page unavailable"}/>}
  </Suspense></>;
 }

@@ -329,3 +329,43 @@
   .ta-settings label:first-child { flex-basis: 100%; }
   .ta-plot .ta-bar { flex-wrap: wrap; }
 }
+
+/* Let the shell, heading, wrapped controls and candle footer take their natural height. */
+.ta-analysis-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ta-analysis-page .ta-market {
+  --ta-analysis-height: 0px;
+  position: relative;
+  margin: 0;
+}
+.ta-analysis-page :is(.ta-market,.ta-inner,.ta-plot) {
+  display: flex;
+  flex-direction: column;
+}
+.ta-analysis-page .ta-market:not([data-sized]),
+.ta-analysis-page .ta-market:not([data-sized]) :is(.ta-inner,.ta-plot,.ta-canvas) {
+  flex: 1 0 auto;
+}
+.ta-analysis-page .ta-market[data-sized] { flex: none; }
+.ta-analysis-page .ta-market:fullscreen .ta-canvas { height: 0 !important; }
+.ta-analysis-page .ta-inner > small:last-child { padding-right: 24px; }
+.ta-analysis-page .ta-resize {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--astra-muted);
+}
