@@ -5,7 +5,9 @@ import { Link, useSearchParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useQuotes, useQuoteTime } from "./ticker";
 import { useSessionFoundation } from "./provider";
-import { quoteDelayed, signedChange, type Quote } from "./market";
+import { ArrowUpRight, Search, X } from "lucide-react";
+import { assetNames, assetInfo, changeLabel, compareAmounts, priceLabel, volumeLabel } from "./screener";
+import { quoteDelayed, type Quote } from "./market";
 import { defaults, frames, validStudy, type Frame, type Study } from "./studies";
 import type { Style, Report } from "./market-plot";
 import "./market-view.css";
@@ -124,9 +126,11 @@ function Screener({
   star,
   select,
   href,
+  ticks,
   symbol,
 }: {
   rows: Quote[];
+  ticks: Map<string, string>;
   now: number;
   stars: string[];
   star: (s: string) => void;
@@ -136,10 +140,14 @@ function Screener({
 }) {
   const [search, find] = useState(""),
     [group, set] = useState("All"),
+    [asset, filterAsset] = useState("all"),
     [sort, order] = useState<Field>("symbol"),
     [dir, reverse] = useState(1);
+  const input = useRef<HTMLInputElement>(null);
+  const available = new Set(rows.map(q => assetInfo(q.classification).type));
   const filtered = rows.filter(
     (q) =>
+      (asset === "all" || asset === assetInfo(q.classification).type) &&
       q.symbol.toLowerCase().includes(search.trim().toLowerCase()) &&
       (group === "All" ||
         (group === "Favorites"
@@ -152,27 +160,39 @@ function Screener({
     const x = a[sort],
       y = b[sort];
     if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    return dir * (sort === "symbol" ? x.localeCompare(y) : Number(x) - Number(y));
+    return dir * (sort === "symbol" ? x.localeCompare(y) : compareAmounts(x, y));
   });
   return (
     <div className="ta-screen">
-      <div className="ta-row">
+      <div className="ta-row ta-screen-title">
         <strong>Market screener</strong>
-        <input
-          type="search"
-          aria-label="Search markets"
-          placeholder="Find symbol"
-          value={search}
-          onChange={(e) => find(e.target.value)}
-        />
-        {["All", "Favorites", "Gainers", "Losers"].map((g) => (
-          <button key={g} aria-pressed={group === g} onClick={() => set(g)}>
-            {g}
-          </button>
-        ))}
+        <span aria-live="polite">{filtered.length} of {rows.length}</span>
+        <button className="ta-end" disabled={!search && group === "All" && asset === "all"}
+          onClick={() => { find(""); set("All"); filterAsset("all"); }}>Clear filters</button>
       </div>
-      <div className="ta-scroll">
+      <div className="ta-search">
+        <Search size={16} aria-hidden="true" />
+        <input ref={input} type="search" aria-label="Search markets" placeholder="Search instruments"
+          value={search} onChange={(e) => find(e.target.value)} />
+        <button aria-label="Clear search" disabled={!search} onClick={() => {find(""); input.current?.focus();}}>
+          <X size={15} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="ta-filters">
+        <div role="group" aria-label="Market group">
+          {["All", "Favorites", "Gainers", "Losers"].map((g) => (
+            <button key={g} aria-pressed={group === g} onClick={() => set(g)}>{g}</button>
+          ))}
+        </div>
+        <select aria-label="Instrument type" value={asset} onChange={e => filterAsset(e.target.value)}>
+          <option value="all">All types</option>
+          {Object.entries(assetNames).map(([id,label]) =>
+            (available.has(id as keyof typeof assetNames) || asset === id) && <option key={id} value={id}>{label}</option>)}
+        </select>
+      </div>
+      <div className="ta-scroll" tabIndex={0} role="region" aria-label="Market results">
         <table>
+          <colgroup><col/><col/><col/><col/><col/><col/></colgroup>
           <thead>
             <tr>
               <th>★</th>
@@ -184,8 +204,8 @@ function Screener({
                       reverse(sort === key ? -dir : key === "symbol" ? 1 : -1);
                     }}
                   >
-                    {["Instrument", "Last price", "24h change", "Volume"][i]}{" "}
-                    {sort === key ? (dir === 1 ? "↑" : "↓") : ""}
+                    {["Instrument", "Last price", "24h %", "Volume"][i]}{" "}
+                    <span aria-hidden="true">{sort === key ? (dir === 1 ? "↑" : "↓") : "↕"}</span>
                   </button>
                 </th>
               ))}
@@ -193,8 +213,9 @@ function Screener({
             </tr>
           </thead>
           <tbody>
-            {filtered.map((q) => (
-              <tr key={q.symbol} data-active={symbol === q.symbol}>
+            {filtered.map((q) => {
+              const { label } = assetInfo(q.classification);
+              return <tr key={q.symbol} data-active={symbol === q.symbol}>
                 <td>
                   <button
                     aria-label={"Favorite " + q.symbol}
@@ -205,21 +226,25 @@ function Screener({
                   </button>
                 </td>
                 <td>
-                  <button onClick={() => select(q.symbol)}>{q.symbol}</button>
-                  {quoteDelayed(q.at, now) && " Delayed"}
+                  <button onClick={() => select(q.symbol)} title={q.symbol}>{q.symbol}</button>
+                  <small title={label}>{label}</small>
                 </td>
-                <td>{q.price}</td>
-                <td>{signedChange(q.change)}</td>
-                <td>{q.volume ?? "—"}</td>
+                <td title={q.price}>
+                  {priceLabel(q.price,ticks.get(q.symbol))}
+                  <small>{quoteDelayed(q.at, now) ? "Delayed" : "Current"}</small>
+                </td>
+                <td title={q.change === null ? undefined : q.change + "%"}
+                    data-move={q.change === null ? 0 : Math.sign(+q.change)}>{changeLabel(q.change)}</td>
+                <td title={q.volume ?? undefined}>{volumeLabel(q.volume)}</td>
                 <td>
-                  <Link href={href(q.symbol)}>Chart ↗</Link>
+                  <Link href={href(q.symbol)} aria-label={"Chart " + q.symbol}><ArrowUpRight aria-hidden="true" size={16}/></Link>
                 </td>
-              </tr>
-            ))}
+              </tr>;
+            })}
           </tbody>
         </table>
+        {!filtered.length && <p>No matching markets.</p>}
       </div>
-      {!filtered.length && <p>No matching markets.</p>}
     </div>
   );
 }
@@ -229,12 +254,14 @@ export default function MarketView({
   large = false,
   screen = false,
   choice,
+  instruments,
 }: {
   fixed?: string;
   bot?: Report;
   large?: boolean;
   screen?: boolean;
   choice?: Choice;
+  instruments?: {symbol: string; tick: string}[];
 }) {
   const { workspace } = useSessionFoundation(),
     q = useQuotes();
@@ -270,6 +297,7 @@ export default function MarketView({
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
+  const ticks = new Map(instruments?.map(i => [i.symbol, i.tick]));
   const rows = q.data?.quotes ?? [],
     selected = params.get("symbol");
   const symbol = fixed || selected || rows.find((r) => r.symbol === prefs.symbol)?.symbol || rows[0]?.symbol || "";
@@ -333,7 +361,7 @@ export default function MarketView({
   const matches = rows.filter((x) => x.symbol.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <section ref={panel} className={"terminal-panel b16-market ta-market" + (screen ? " ta-split" : "")}>
-      {screen && <Screener {...{ rows, now, stars, star, select, href, symbol }} />}
+      {screen && <Screener {...{ rows, now, stars, star, select, href, symbol, ticks }} />}
       <div className="ta-inner">
         <div className="ta-row">
           <strong>Delta India · Public TESTNET</strong>
@@ -357,6 +385,9 @@ export default function MarketView({
               </select>
             </>
           )}
+          {!large && !fixed && <Link className="ta-end" href={href(symbol)}>Full chart <ArrowUpRight aria-hidden="true" size={14}/></Link>}
+        </div>
+        <div className="ta-row ta-frames" role="group" aria-label="Timeframe">
           {(Object.keys(frames) as Frame[]).map((f) => (
             <button
               key={f}
@@ -371,20 +402,19 @@ export default function MarketView({
               {f}
             </button>
           ))}
-          {!large && !fixed && <Link href={href(symbol)}>Full chart ↗</Link>}
         </div>
         {!current ? (
           <p role="alert">{symbol} unavailable in the authorized feed.</p>
         ) : (
           <>
-            <div className="ta-row">
-              <h2>
-                {symbol}　{current.price}
+            <div className="ta-row ta-summary">
+              <h2 title={current.price}>
+                {symbol}　{priceLabel(current.price,ticks.get(symbol))}
               </h2>
-              <p>
+              <p className="ta-quote">
                 Latest quote · {current.transport === "websocket" ? "WS" : "REST"} · {new Date(current.at).toISOString().slice(11, 19)} UTC · 24h{" "}
-                {signedChange(current.change)} · Vol {current.volume ?? "—"}{" "}
-                {quoteDelayed(current.at, now) ? " · Stale quote" : ""}
+                <span title={current.change ?? undefined}>{changeLabel(current.change)}</span> · Vol <span title={current.volume ?? undefined}>{volumeLabel(current.volume)}</span>
+                <span className="ta-age">{quoteDelayed(current.at, now) ? "Stale quote" : "Current"}</span>
               </p>
             </div>
             <div className="ta-row">
@@ -481,7 +511,7 @@ export default function MarketView({
                   />
                 </Suspense>
                 <small>
-                  Last closed · O {last.open}　H {last.high}　L {last.low}　C {last.close}　V {last.volume ?? "—"}{" "}
+                  Last closed · O {last.open}　H {last.high}　L {last.low}　C {last.close}　V <span title={last.volume ?? undefined}>{volumeLabel(last.volume)}</span>{" "}
                   {Math.max(Date.now(), now) / 1000 - last.time > frames[frame] * 2 ? " · Stale history" : ""}{" "}
                   {bars.some((b, i) => i && b.time - bars[i - 1].time !== frames[frame])
                     ? " · Gaps in history · studies restart after gaps"

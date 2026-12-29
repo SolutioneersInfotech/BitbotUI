@@ -27,12 +27,16 @@ function explanation(reason: Reason | undefined, panel: "Technical analysis" | "
   }
 }
 
+export function accessDenied(error: unknown) {
+  return (error as {status?: number})?.status === 403;
+}
+
 function failure(error: unknown) {
   switch ((error as {status?: number})?.status) {
-    case 403: return "Intelligence access is not granted for this instrument and timeframe.";
+    case 403: return "Access denied. Check this workspace’s data permissions for the instrument and timeframe.";
     case 422: return "Unsupported selection. Choose another instrument or timeframe.";
     case 429: return "Request limit reached. Please wait before retrying.";
-    case 503: return "Market evidence is temporarily unavailable.";
+    case 503: return "Market data provider or service temporarily unavailable.";
     default: return "Could not verify market intelligence.";
   }
 }
@@ -82,15 +86,16 @@ export function IntelligencePanels({ data, message, frame }: { data?: Evidence; 
 export function MarketIntelligence({ choice, symbol, frame }: { choice: Choice; symbol?: string; frame: Frame }) {
   const { workspace } = useSessionFoundation();
   const request = intelligenceRequest(choice, symbol, frame);
-  const query = useQuery({
+  const query = useQuery<Evidence>({
     queryKey: [...workspace.viewKey("market-intelligence"), choice.mode, choice.id, choice.accountId, request],
-    enabled: !!request,
+    enabled: q => !!request && !accessDenied(q.state.error),
     queryFn: ({signal}) => workspace.getMarketIntelligence(request!, signal),
-    staleTime: 30000, refetchInterval: 60000, retry: false, gcTime: 0,
+    staleTime: 30000, refetchInterval: q => accessDenied(q.state.error) ? false : 60000, retry: false, gcTime: 0,
   });
   if (!request) return <p className="ta-intelligence">Select a supported Delta India TESTNET instrument for intelligence.</p>;
   return <section className="ta-intelligence">
     <h2>{symbol} · Delta India TESTNET</h2>
+    {query.isError && <button onClick={() => void query.refetch()} disabled={query.isFetching}>Retry intelligence</button>}
     <IntelligencePanels frame={frame} data={query.isError ? undefined : query.data}
       message={query.isError ? failure(query.error) : query.isPending ? "Loading evidence…" : undefined}/>
   </section>;

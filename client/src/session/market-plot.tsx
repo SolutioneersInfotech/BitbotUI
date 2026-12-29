@@ -1,3 +1,4 @@
+import { volumeLabel } from "./screener";
 import { fillMarkers } from "./market-fills";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -177,7 +178,7 @@ export default function Plot({
           UTC
         </span>
         <b>
-          O {b.open}　H {b.high}　L {b.low}　C {b.close}　V {b.volume ?? "—"}
+          O {b.open}　H {b.high}　L {b.low}　C {b.close}　V <span title={b.volume ?? undefined}>{volumeLabel(b.volume)}</span>
         </b>
         <div className="ta-row ta-end">
           <button aria-label="Zoom in" onClick={() => zoom(0.7)}>

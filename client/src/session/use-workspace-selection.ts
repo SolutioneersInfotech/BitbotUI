@@ -30,7 +30,9 @@ export function useWorkspaceSelection(workspace:Workspace,enabled:boolean){
         if(previous?.id!==active.id)set(active);
         if(disconnected&&(previous?.id??saved)===delta.id)preference(key,active.id);
     },[enabled,pending,previous,active,key,disconnected,saved]);
-    return {active,options,pending,testnet,paperBoard:paper.isSuccess?paper.data:undefined,failed:broker.isError||paper.isError,
+    const instruments=active.mode==="testnet"&&broker.isSuccess&&broker.data.state==="connected"&&
+        broker.data.provider===active.provider&&broker.data.environment==="india-testnet"?broker.data.instruments:undefined;
+    return {active,options,pending,testnet,instruments,paperBoard:paper.isSuccess?paper.data:undefined,failed:broker.isError||paper.isError,
         retry:()=>{if(testnet)void broker.refetch();if(access.bots)void paper.refetch();},
         select:(id:string)=>{
             const next=options.find(o=>o.id===id);
