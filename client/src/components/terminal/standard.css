@@ -68,14 +68,13 @@
 .atlas .desk-modes button{font-size:12px;min-height:29px;background:none;color:var(--astra-muted);border-color:transparent;padding-inline:11px}
 .atlas .desk-modes button[aria-pressed=true],.atlas .bots button[aria-pressed=true]{border-color:transparent;background:var(--astra-active);color:var(--astra-accent)}
 .atlas .futures-heading{padding:0;min-height:34px}
-.atlas .bots .futures-heading p{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.atlas .bots .futures-heading>div:first-child>p{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .atlas .desk-strip{border:none;padding:0}
 .atlas .bots .bot-card{border:1px solid var(--astra-line);box-shadow:none}
 .atlas .bots .bot-card:has([data-alert=true]){box-shadow:inset 3px 0 var(--astra-warning)}
 .atlas .bots .bot-state{font-size:11px;font-weight:600;padding:3px 8px}
 .atlas .bots .bot-head h2{font-size:14px}
 .atlas .bots .bot-actions .terminal-button{min-height:31px;font-size:12px}
-.atlas .terminal-button.futures-primary:not([aria-pressed]){background:#604bcb;color:white;border-color:transparent}
 .atlas .futures-metrics>div{border-bottom:0;padding:12px 16px}
 .atlas .futures-metrics dd{font-size:18px;letter-spacing:-.025em}
 .atlas .futures-metrics>div:first-child dd{color:var(--astra-ink)}

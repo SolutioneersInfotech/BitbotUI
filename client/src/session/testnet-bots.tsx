@@ -1,5 +1,5 @@
 import {useTestnetBroker,verificationTime,BrokerVerification,useTestnetSync} from "./testnet-sync";
-import {Wizard,Problem,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
+import {BotSetup,Wizard,Problem,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
 import {Insights} from "./insights";
 import {Drawer} from "./activity";
 import type {Destination} from "./standard-routes";
@@ -9,7 +9,7 @@ import MarketView from "./market-view";
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
 import {Link,useSearchParams} from "wouter";
-import {OctagonAlert,Plus,RefreshCw} from "lucide-react";
+import {OctagonAlert,RefreshCw} from "lucide-react";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
@@ -155,7 +155,7 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
         <strong>{board.instruments.find(i=>i.id===instrumentId)?.symbol} · {strategyLabel(board,strategyId)} · {frame}</strong>
         <p>{positionSize} contracts · TESTNET only. Starting requires a separate action.</p>
         <small>Max {maxPositionSize} contracts · Loss limit {maxDailyLoss} · SL {stopLossPct}% · TP {takeProfitPct}% · {leverage}×</small>
-        <button type="submit" className="terminal-button futures-primary" disabled={busy || !valid}>Create stopped TESTNET bot</button>
+        <button type="submit" className="terminal-button futures-primary" disabled={busy || !valid}>Create stopped bot</button>
         {!board.instruments.length && <DataState state="empty">No eligible TESTNET instruments. Refresh the broker snapshot.</DataState>}
         {!configurationValid&&<small>Verify connectivity, whole contract sizes, maximum exposure and positive risk limits.</small>}</Step>
         </Wizard>
@@ -181,7 +181,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     const {workspace} = useSessionFoundation();
     const action = useFuturesAction();
     const [params]=useSearchParams();
-    const [adding,setAdding]=useState(manage&&(!board.items.length||params.has("strategy")||params.has("create")));
+    const [adding,setAdding]=useState(manage&&(params.has("strategy")||params.has("create")));
     const execution = useQuery({queryKey:workspace.viewKey("testnet-execution"),queryFn:()=>workspace.executionStatus(),refetchInterval:15000,retry:false});
     const armed = execution.isSuccess ? execution.data.armed : undefined;
 
@@ -242,9 +242,15 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     return <div className={!manage?"futures-terminal futures-stack ws-route":"futures-terminal bots-shell bots futures-stack "+(desk.compact?"desk-compact":"")}>
         <Header title={title} description="Delta Exchange India · TESTNET">
             <div className="bots-toolbar flex flex-wrap gap-2">
-                <button type="button" className="terminal-button" aria-label="Refresh TESTNET bots" onClick={refresh} disabled={refreshBusy}><RefreshCw size={15}/>Refresh broker</button>
-                {manage && connected && <button type="button" className="terminal-button futures-primary" onClick={() => {if(filter==="archived"){setFilter("active");setAdding(true);}else setAdding(x=>!x);}}><Plus size={15}/>{adding && filter!=="archived" ? "Close" : "New TESTNET bot"}</button>}
-                {route==="/"&&<Link className="terminal-button futures-primary" href="/Automation-page?create=1">New TESTNET bot</Link>}
+                <button type="button" className="terminal-button" onClick={refresh} disabled={refreshBusy}><RefreshCw size={15}/>Refresh broker</button>
+                {manage && connected && <BotSetup open={adding} onOpenChange={next => {
+                    if (next && filter==="archived") setFilter("active");
+                    setAdding(next);
+                }}>
+                    <CreateTestnetBot board={{...board,instruments:eligibleInstruments}} busy={busy} eligible={complete&&brokerCurrent && brokerStatus?.state === "connected" && !brokerStatus.lastError && board.instruments.every(i => brokerStatus.instruments.some(j => j.id === i.id))} submit={submit}/>
+                    {action.problem&&<DataState state="error">{action.problem}</DataState>}
+                </BotSetup>}
+                {route==="/"&&<Link className="terminal-button futures-primary" href="/Automation-page?create=1">New Bot</Link>}
                 {(manage||route==="/"||route==="/risk")&&emergency}
             </div>
         </Header>
@@ -255,7 +261,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             <Link href="/integrations">Broker settings</Link>
         </div>
         {lifecycle.isError&&<p role="alert">{lifecycle.error instanceof LifecycleError?lifecycle.error.message:"Check the deployed TESTNET lifecycle API and retry."} <Button onClick={()=>void lifecycle.refetch()}>Retry</Button></p>}
-        {action.problem&&<DataState state="error">{action.problem}</DataState>}
+        {!(adding && manage && connected) && action.problem&&<DataState state="error">{action.problem}</DataState>}
         {!manage?<Insights route={route} board={{...board,items:active}} account={account} rows={rows} entries={entries} complete={complete} eligible={eligibleInstruments}
             emergency={active.filter(b=>rows.some(r=>r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId&&!r.quarantined&&!r.disposition&&r.lifecycle!=="quarantined")).map(b=><Confirm key={b.id} name={"Emergency stop "+b.symbol} disabled={busy}
             description={"Request a TESTNET emergency stop for "+b.symbol+" · "+b.id+". Verify residual positions separately."} run={()=>submit({action:"emergency_stop",id:b.id,revision:b.revision})}/>)}/>:<>
@@ -266,7 +272,6 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             if(report)workspace.queries.setQueryData(historyKey(report.id,report.revision,selected.generation),report);
         }} op={dialog.op} close={()=>setDialog(undefined)}/>}
 
-        {filter!=="archived" && manage && connected && adding && <CreateTestnetBot board={{...board,instruments:eligibleInstruments}} busy={busy} eligible={complete&&brokerCurrent && brokerStatus?.state === "connected" && !brokerStatus.lastError && board.instruments.every(i => brokerStatus.instruments.some(j => j.id === i.id))} submit={submit}/>}
         {desk.filter}
         {lifecycle.isSuccess&&!(filter!=="active"&&archived.length)&&!(filter!=="archived"&&active.length)&&
             <DataState state="empty">No {filter==="all"?"":filter} TESTNET bots.</DataState>}
