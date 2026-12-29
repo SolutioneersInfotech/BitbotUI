@@ -91,13 +91,18 @@ export function deriveTestnetBotDisplay(
     now = Date.now(),
 ): TestnetBotDisplay {
     const err = (bot.lastError ?? "").toLowerCase();
-    const recentEvents = bot.activity.slice(-3).map((a) => a.event);
+    const recent = bot.activity.slice(-3);
+    const recentEvents = recent.map((a) => a.event);
     const hasReconcile =
         err.includes("reconcil") ||
         err.includes("uncertain") ||
-        recentEvents.some((e) =>
-            ["order_uncertain", "order_unknown", "intent_blocked", "reconcile_discrepancy", "fill_discrepancy", "restart_reconcile_paused"].includes(e),
-        );
+        recent.some(({event,detail},index) => {
+            // Only a committed recovery supersedes the corresponding old warning.
+            if (recentEvents.slice(index+1).includes("margin_rejection_verified") &&
+                ((event==="order_uncertain" && detail.includes("(insufficient_margin)")) ||
+                 event==="restart_reconcile_paused")) return false;
+            return ["order_uncertain", "order_unknown", "intent_blocked", "reconcile_discrepancy", "fill_discrepancy", "restart_reconcile_paused"].includes(event);
+        });
     const hasRiskHalt =
         err.includes("loss limit") ||
         err.includes("authorization revoked") ||

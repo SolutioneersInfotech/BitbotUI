@@ -25,6 +25,11 @@ type BrokerStatus = Models["TestnetBrokerStatus"];
 
 const strategyLabel = (board: Board, id: string) => board.strategies.find((s) => s.id === id)?.label ?? id;
 
+function BotProblem({message}:{message:string}){
+    return message.startsWith("Entry rejected by Delta TESTNET (insufficient_margin)") ?
+        <p className="ws-problem">{message}</p> : <Problem message={message}/>;
+}
+
 function BotDetails({bot, display,current=false,historical=false}: {current?:boolean;historical?:boolean;bot: Bot; display: ReturnType<typeof deriveTestnetBotDisplay>}) {
     return <div className="bot-details space-y-3">
         <Metrics items={[
@@ -42,7 +47,7 @@ function BotDetails({bot, display,current=false,historical=false}: {current?:boo
         <p role="status">{current||historical?display.evidenceNote:`${bot.fills.length} journal fills · Open orders unavailable until verified`}</p>
         {!historical&&<p role="status">{display.positionNote}</p>}
         {bot.lastSignal && <p>Last signal: <strong>{bot.lastSignal.action}</strong> — {bot.lastSignal.reason} ({new Date(bot.lastSignal.at).toLocaleTimeString()})</p>}
-        {bot.lastError && <Problem message={bot.lastError}/>}
+        {bot.lastError && <BotProblem message={bot.lastError}/>}
 
         {(current||historical)&&<><Table label="TESTNET exchange orders" labels={["Exchange Order ID", "Side", "Size", "Remaining", "Limit", "State", "Reduce-only"]}>
             {bot.orders.map((o) => <tr key={o.id}>
@@ -309,7 +314,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                         {manage&&<RetirementActions row={row} current={retirementCurrent} displayCurrent={!!account} refresh={refresh} refreshBusy={refreshBusy||busy}
                             choose={op=>{if(row)setDialog({id:bot.id,revision:row.revision,generation:row.generation,op});}}/>}
                 </div>
-                {!expanded&&bot.lastError && <Problem message={bot.lastError}/>}
+                {!expanded&&bot.lastError && <BotProblem message={bot.lastError}/>}
                 {expanded&&<Drawer opener={opener} title={bot.symbol+" · TESTNET"} close={()=>setOpen("")}>{row&&<p>{reasonText(row.reason)} · Confirmed inventory {row.confirmedLots??"—"} lots · Revision {row.revision}</p>}<BotDetails current={!!account} bot={bot} display={display}/></Drawer>}
             </article>;
         })}
