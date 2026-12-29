@@ -1,10 +1,10 @@
 import {needsMarketRead,overlayQuotes} from "./delivery";
-import {useSyncExternalStore,useMemo,useEffect,useRef,useState} from "react";
+import {useSyncExternalStore,useEffect,useRef,useState} from "react";
 import {Pause,Play,Clock3} from "lucide-react";
 import {Link,useSearchParams} from "wouter";
 import {useQuery} from "@tanstack/react-query";
 import {useSessionFoundation} from "./provider";
-import {quoteDelayed,signedChange} from "./market";
+import {quoteDelayed,signedChange,scheduleQuoteExpiry} from "./market";
 
 export function useQuotes(poll=false){
   const {workspace,stream:{delivery}}=useSessionFoundation();
@@ -26,7 +26,9 @@ export function useQuotes(poll=false){
     delivery.catalogue(query.data?.quotes.map(q=>q.symbol)??[]);
     return ()=>delivery.catalogue([]);
   },[delivery,poll,query.data]);
-  const data=useMemo(()=>query.data&&{quotes:overlayQuotes(query.data.quotes,market,Date.now())},[query.data,market]);
+  // Both consumers rerender on useQuoteTime deadlines even when payloads are unchanged.
+  const sampledAt=Date.now();
+  const data=query.data&&{sampledAt,quotes:overlayQuotes(query.data.quotes,market,sampledAt)};
   return {...query,data,market};
 }
 
@@ -35,10 +37,7 @@ export function useQuoteTime(data:ReturnType<typeof useQuotes>["data"]){
   const time=Math.max(now,Date.now());
   useEffect(()=>{
     if(!data)return;
-    const next=Math.min(...data.quotes.map(x=>x.at+15000).filter(t=>t>time));
-    if(!Number.isFinite(next))return;
-    const timer=setTimeout(()=>setNow(Date.now()),Math.min(15000,next-time+1));
-    return ()=>clearTimeout(timer);
+    return scheduleQuoteExpiry(data.quotes,data.sampledAt,setNow);
   },[data,time]);
   return time;
 }

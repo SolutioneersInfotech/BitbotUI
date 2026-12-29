@@ -93,7 +93,7 @@ export class RiskStream {
             ws.onmessage=message=>{
                 if(epoch!==this.generation)return;
                 let frame:unknown;
-                try{frame=JSON.parse(message.data);}catch{this.stop();return;}
+                try{frame=JSON.parse(message.data);}catch{this.reconnect(true);return;}
                 if(!ServerFrame(frame)||(!authenticated&&frame.type!=="authenticated")){this.reconnect(true);return;}
                 last=Date.now();
                 switch(frame.type){
