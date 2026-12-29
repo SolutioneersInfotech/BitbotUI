@@ -2,14 +2,14 @@ import {selectedBoard,type Choice} from "./workspace-selection";
 import {Activity as Ledger,paperEvents,Drawer} from "./activity";
 import {Strategies} from "./insights";
 import type {Destination} from "./standard-routes";
-import {Wizard,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
+import {BotSetup,Wizard,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
 import {Link,useSearchParams} from "wouter";
 import {DemoRequestError} from "./workspace";
 import {brokerInstruments,instrumentSelection,validBotSelection,contractState} from "./bot-selection";
 import {needsBoardRead,paperDisplay} from "./delivery";
 import {useSessionFoundation} from "./provider";
 import {useEffect,useState,useSyncExternalStore} from "react";
-import {Plus,RefreshCw} from "lucide-react";
+import {RefreshCw} from "lucide-react";
 import {formatDecimal} from "@/components/terminal/financial";
 import {DataState} from "@/components/terminal/states";
 import {Button,FuturesData,Header,Metrics,Table,percent,sideLabel,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
@@ -145,7 +145,7 @@ function Configure({board:all,busy,submit,fixed}:{fixed?:boolean;board:Board;bus
 function Dashboard({board,fixed,refresh,stale,eligibilityStale,title="Paper bots",manage=true}:{fixed?:boolean;board:Board;refresh:()=>void;stale:boolean;eligibilityStale:boolean;title?:string;manage?:boolean}){
     const action=useFuturesAction();
     const [params]=useSearchParams();
-    const [adding,setAdding]=useState(!board.items.length||params.has("strategy"));
+    const [adding,setAdding]=useState(manage&&(params.has("strategy")||params.has("create")));
     const [opener,setOpener]=useState<HTMLButtonElement>();
     const [open,setOpen]=useState("");
     const busy=Boolean(action.busy)||eligibilityStale;
@@ -164,7 +164,10 @@ function Dashboard({board,fixed,refresh,stale,eligibilityStale,title="Paper bots
             <div className="futures-actions">
                 <button className="terminal-button" aria-label="Refresh bots" onClick={refresh}><RefreshCw size={15}/></button>
                 {!manage&&title==="Command Center"&&<Link href="/Automation-page" className="terminal-button futures-primary">Automation Studio</Link>}
-                {manage&&<Button primary onClick={()=>setAdding(!adding)}>{adding?"Close setup":<><Plus size={15}/>New bot</>}</Button>}
+                {manage&&<BotSetup open={adding} onOpenChange={setAdding}>
+                    <Configure fixed={fixed} board={board} submit={submit} busy={busy}/>
+                    {action.problem&&<DataState state="error">{action.problem}</DataState>}
+                </BotSetup>}
             </div>
         </Header>
         <div role="status" className="desk-strip"><strong>PAPER</strong>
@@ -174,8 +177,7 @@ function Dashboard({board,fixed,refresh,stale,eligibilityStale,title="Paper bots
             <span>Feed · {Array.from(new Set(board.items.map(b=>b.feed))).join(" / ")||"Unavailable"}</span></div>
         <Counters rows={rows} issues={desk.issues}/>
         {eligibilityStale&&<p role="status">Refresh broker eligibility before sending commands.</p>}
-        {action.problem&&<DataState state="error">{action.problem}</DataState>}
-        {manage&&adding&&<Configure fixed={fixed} board={board} submit={submit} busy={busy}/>}
+        {!adding&&action.problem&&<DataState state="error">{action.problem}</DataState>}
         {board.items.length>0&&desk.filter}
         {!manage&&!desk.compact&&visible.length>0&&<div className="b16-summary" aria-label="Wallet overview">
             {visible.map(b=><div key={b.id} className="terminal-panel">

@@ -175,12 +175,29 @@ def workspaces(p,errors):
                 create=p.get_by_role('link' if path=='/' else 'button',name='New Bot',exact=True)
                 expect(create).to_be_visible()
                 p.mouse.move(0,0)
-                edge=create.evaluate('e=>getComputedStyle(e).borderColor')
+                assert 'inset' in create.evaluate('e=>getComputedStyle(e).boxShadow')
                 create.hover()
                 expect(create).to_have_css('opacity','1')
-                assert create.evaluate('e=>getComputedStyle(e).backgroundImage').startswith('radial-gradient')
-                assert create.evaluate('e=>getComputedStyle(e).borderColor')!=edge
+                expect(create).to_have_css('background-image','none')
+                expect(create).to_have_css('box-shadow','none')
+                assert '0.64' in create.evaluate('e=>getComputedStyle(e).backgroundColor')
                 p.mouse.move(0,0)
+                if path=='/Automation-page':
+                    setup=p.get_by_role('dialog',name='New Bot')
+                    top=p.locator('.bot-card').first.bounding_box()['y']
+                    create.click()
+                    expect(setup).to_be_visible()
+                    assert p.locator('.bot-card').first.bounding_box()['y']==top
+                    button('Continue').click()
+                    expect(setup).to_contain_text('Step 2 of 6')
+                    assert setup.evaluate('e=>e.scrollWidth<=e.clientWidth')
+                    box,anchor=setup.bounding_box(),create.bounding_box()
+                    assert box['y']>=anchor['y']+anchor['height']
+                    assert 0<box['x'] and box['x']+box['width']<width
+                    p.screenshot(path=output/f'bot-setup-{width}.png')
+                    p.keyboard.press('Escape')
+                    expect(setup).to_be_hidden()
+                    expect(create).to_be_focused()
             if path!='/Automation-page':
                 assert not p.locator('main .bot-card,main .desk-filter').count()
             else:
@@ -198,6 +215,7 @@ def workspaces(p,errors):
     goto('/strategies')
     p.get_by_text('Configure Channel Breaker',exact=True).click()
     button('Continue').click()
+    p.get_by_label('Delta TESTNET instrument').select_option(index=1)
     button('Continue').click()
     expect(p.get_by_role('combobox',name='Strategy',exact=True)).to_have_value(strategies[1]['id'])
     button('Continue').click()
@@ -207,7 +225,7 @@ def workspaces(p,errors):
     size.fill('1')
     button('Continue').click()
     button('Continue').click()
-    expect(button('Create stopped TESTNET bot')).to_be_enabled()
+    expect(button('Create stopped bot')).to_be_enabled()
     button('Back').click()
     expect(p.get_by_label('Stop-loss %')).to_be_visible()
     p.go_back()

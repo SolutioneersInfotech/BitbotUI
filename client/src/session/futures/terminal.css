@@ -33,15 +33,21 @@
 .futures-pagination > span { font-size: .77rem; color: var(--astra-muted); margin-right: auto; }
 .futures-terminal .terminal-button { min-height: 2.05rem; }
 .futures-terminal .terminal-button.futures-primary:not(:disabled) {
-  --primary-opacity: 20%;
-  --primary-edge: color-mix(in srgb, var(--astra-accent) var(--primary-opacity), transparent);
-  background: radial-gradient(ellipse closest-side, transparent 50%, var(--primary-edge)) padding-box;
+  --primary-edge: color-mix(in srgb, var(--astra-accent) 20%, transparent);
+  background: transparent;
+  box-shadow: inset 0 0 6px var(--primary-edge);
   border-color: var(--primary-edge);
   color: var(--astra-ink);
   font-weight: 700;
 }
 .futures-terminal .terminal-button.futures-primary:not(:disabled):is(:hover, :focus-visible) {
-  --primary-opacity: 75%;
+  background: color-mix(in srgb, var(--astra-accent) 64%, transparent);
+  box-shadow: none;
+  border-color: transparent;
+  color: var(--astra-bg);
+}
+[data-theme="light"] .futures-terminal .terminal-button.futures-primary:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--astra-ink);
 }
 .futures-terms { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .4rem .75rem; color: var(--astra-ink); }
 .futures-terms dt, .futures-metrics dt { color: var(--astra-muted); font-size: .75rem; }

@@ -78,3 +78,17 @@
  .desk-strip.broker-sync-strip a {margin-left:0}
 }
 .bot-card .bot-evidence {font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* Keep the popover positioning origin aligned with the inline-size container. */
+.bots.futures-stack:has(.bot-setup-popover) { contain: layout; }
+.bot-setup-popover {
+  width: min(32rem, var(--radix-popover-content-available-width));
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+  z-index: 50;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 25%);
+}
+.bot-setup-popover .futures-section-title { align-items: center; }
+.bot-setup-popover .bot-config { padding: 0; border: 0; }
+.bot-setup-popover .ws-wizard { grid-template-columns: minmax(0, 1fr); }
