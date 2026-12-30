@@ -688,6 +688,48 @@ def activity_tables(p,errors):
     assert not errors and not writes,(errors,writes)
     print('PASS activity table scrolling, filtering, drawers and reset')
 
+def bot_cards(p,errors):
+    from playwright.sync_api import expect
+    from copy import deepcopy
+    # Four distinct fixture identities, including a running bot with no exchange position.
+    bots.append(deepcopy(bots[2]))
+    rows.append(deepcopy(rows[2]))
+    for i,card in enumerate(bots):
+        identity=dict(id=str(uuid.uuid5(uuid.NAMESPACE_URL,origin+'/'+symbols[i])),instrumentId=str(i+84),symbol=symbols[i])
+        card.update(identity)
+        rows[i].update(identity)
+    bots[3].update(state='running',strategyId=strategies[3]['id'])
+    rows[3].update(lifecycle='running',reason='not_stopped',actions=[])
+    p.goto(origin+'/Automation-page?mode=testnet')
+    cards=p.locator('.bot-card')
+    expect(cards).to_have_count(4)
+    for i,state in enumerate(('reconciliation_pending','paused','stopped','running')):
+        card=cards.nth(i)
+        expect(card.locator('.bot-avatar')).to_have_attribute('aria-hidden','true')
+        expect(card.locator('.bot-state')).to_have_attribute('data-state',state)
+        expect(card.locator('.bot-id')).to_contain_text(bots[i]['id'][:6])
+        expect(card.locator('h3')).to_have_text(symbols[i])
+    for layout in ('Grid','List'):
+        p.get_by_role('button',name=layout,exact=True).click()
+        for width in (1920,1440,1280,850,390):
+            p.set_viewport_size(dict(width=width,height=960))
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            assert cards.evaluate_all('cards=>cards.every(c=>c.scrollWidth<=c.clientWidth+1)')
+            p.screenshot(path=output/f'bots-{layout}-{width}.png',animations='disabled')
+    for name in ('Stop','Emergency stop'):
+        cards.last.get_by_role('button',name=name,exact=True).click()
+        dialog=p.get_by_role('dialog')
+        expect(dialog).to_contain_text(name+'?')
+        dialog.get_by_role('button',name='Cancel').click()
+        expect(dialog).to_be_hidden()
+    details=cards.first.get_by_role('button',name='Details for BTCUSD')
+    details.click()
+    expect(p.get_by_role('dialog')).to_be_visible()
+    p.keyboard.press('Escape')
+    expect(details).to_be_focused()
+    assert not errors and not writes,(errors,writes)
+    print('PASS bot identities, status, grid, list and details')
+
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
     p=b.new_page(service_workers='block')
@@ -695,6 +737,10 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    if '--bot-cards' in sys.argv:
+        bot_cards(p,errors)
+        b.close()
+        sys.exit(0)
     if '--activity' in sys.argv:
         activity_tables(p,errors)
         b.close()

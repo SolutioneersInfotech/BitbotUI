@@ -1,3 +1,4 @@
+import {BotIdentity} from "./bot-identity";
 import {useEffect,useState,useRef} from "react";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {Button,useFuturesAction} from "./futures/shared";
@@ -11,7 +12,8 @@ export function LifecycleFilters({value,change}:{value:Filter;change:(f:Filter)=
 }
 export function ArchiveCard({row,children}:{row:Life;children?:React.ReactNode}){
     return <article className="futures-panel bot-card space-y-2">
-        <div className="bot-head flex flex-wrap items-center justify-between gap-3"><h2>{row.symbol} · TESTNET</h2><span className="bot-state">Archived{row.quarantined?" · Quarantined":""}</span></div>
+        <BotIdentity id={row.id} instrument={row.symbol} description="TESTNET" state="archived"
+            label={row.quarantined?"Archived · Quarantined":"Archived"}/>
         <p className="futures-caption break-all">{row.id} · Revision {row.revision}</p>
         <p>Archived {row.archivedAt??"date unavailable"} · Historical inventory {row.confirmedLots===null?"unavailable":row.confirmedLots+" lots"}</p>
         {row.disposition&&<p>{row.disposition.replaceAll("_"," ")}</p>}

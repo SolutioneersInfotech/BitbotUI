@@ -9,7 +9,7 @@ import MarketView from "./market-view";
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
 import {Link,useSearchParams} from "wouter";
-import {OctagonAlert,RefreshCw} from "lucide-react";
+import {OctagonAlert,Pause,Play,RefreshCw,Square} from "lucide-react";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
@@ -312,25 +312,25 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                 !rows.some(r=>(r.quarantined||r.lifecycle==="quarantined")&&(r.symbol===bot.symbol||r.instrumentId===bot.instrumentId));
             const expanded = open === bot.id;
             const display = deriveTestnetBotDisplay(bot, board.brokerState, {snapshot:brokerStatus,current:displayCurrent});
-            const dataState =
-                display.status === "running" ? "running"
-                : display.status === "paused" || display.status === "reconciliation_pending" ? "paused"
-                : "stopped";
+            const status = badge(row,display);
+            const state = status==="Reconciliation Required" ? "reconciliation_pending"
+                : status==="Quarantined" ? "quarantined" : status==="Stopped · Reconciled" ? "reconciled" : display.status;
+            const signalOnly = status==="Running" && bot.activity.at(-1)?.event==="signal_only";
             return <article className="futures-panel bot-card" key={bot.id}>
-                <BotSummary instrument={bot.symbol} strategy={strategyLabel(board,bot.strategyId)} frame={bot.frame}
-                    status={<span className="bot-state" data-alert={badge(row,display)==="Reconciliation Required"} data-state={dataState}>
-                        {display.status==="running"&&bot.activity.at(-1)?.event==="signal_only"?"Running · Signal only":badge(row,display)}
-                    </span>}
+                <BotSummary id={bot.id} instrument={bot.symbol} description={strategyLabel(board,bot.strategyId)+" · "+bot.frame}
+                    state={state} label={signalOnly?"Running · Signal only":status}
                     inventory={row?.confirmedLots??"—"} fills={bot.fills.length}
                     realized={formatDecimal(bot.pnl.realized)} unrealized={formatDecimal(bot.pnl.unrealized)}
-                    note={`#${bot.id.slice(0,6)} · ${account&&row&&fresh(row)?"Verified "+verificationTime(Date.parse(row.verifiedAt!)):"Snapshot unverified"}`}/>
+                    note={account&&row&&fresh(row)?"Verified "+verificationTime(Date.parse(row.verifiedAt!)):"Snapshot unverified"}/>
                 {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
                 <div className="futures-actions">
-                        {manage && activate && bot.state === "stopped" && <Button primary disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}>Start</Button>}
-                        {manage && bot.state === "running" && <Button disabled={busy} onClick={() => submit({action: "pause", id: bot.id, revision: bot.revision})}>Pause</Button>}
-                        {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}>Resume</Button>}
-                        {manage && (bot.state === "running" || bot.state === "paused") && <Confirm name="Stop" disabled={busy} description={"Stop TESTNET "+bot.symbol+" automation? Check outstanding orders and positions separately."} run={()=>submit({action:"stop",id:bot.id,revision:bot.revision})}/>}
-                        {manage && !frozen && <Confirm name="Emergency stop" disabled={busy} description={"Request TESTNET emergency stop for "+bot.symbol+". Closure requires separate verification."} run={()=>submit({action:"emergency_stop",id:bot.id,revision:bot.revision})}/>}
+                    <div className="bot-commands">
+                        {manage && activate && bot.state === "stopped" && <Button primary disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}><Play size={13} aria-hidden="true"/>Start</Button>}
+                        {manage && bot.state === "running" && <Button disabled={busy} onClick={() => submit({action: "pause", id: bot.id, revision: bot.revision})}><Pause size={13} aria-hidden="true"/>Pause</Button>}
+                        {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}><Play size={13} aria-hidden="true"/>Resume</Button>}
+                        {manage && (bot.state === "running" || bot.state === "paused") && <Confirm name="Stop" icon={<Square size={12} aria-hidden="true"/>} disabled={busy} description={"Stop TESTNET "+bot.symbol+" automation? Check outstanding orders and positions separately."} run={()=>submit({action:"stop",id:bot.id,revision:bot.revision})}/>}
+                        {manage && !frozen && <Confirm name="Emergency stop" icon={<OctagonAlert className="bot-emergency" size={14} aria-hidden="true"/>} disabled={busy} description={"Request TESTNET emergency stop for "+bot.symbol+". Closure requires separate verification."} run={()=>submit({action:"emergency_stop",id:bot.id,revision:bot.revision})}/>}
+                    </div>
                         <button type="button" className="terminal-button" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={e=>{setOpener(e.currentTarget);setOpen(expanded ? "" : bot.id);}}>
                             View details
                         </button>
