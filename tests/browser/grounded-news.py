@@ -62,7 +62,7 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
       items:Array.from({length:8},(_,i)=>({title:"Article "+i,source:"Publisher",publishedAt:new Date().toISOString(),
         url:i?"https://publisher.invalid/"+i:"javascript:alert(1)",summary:"Full details "+i,impact:["high","medium","low",null][i%4]}))}};
    if(window.events){
-     const lines=["[Very High] Ethereum network upgrade — Éther","[High] Ethereum fund flows","[Medium] Exchange activity","[Low] Routine maintenance","Legacy item"];
+     const lines=["[Very High] Ethereum network upgrade — Éther","[High] Ethereum fund flows","[Medium] Exchange activity","[Neutral] Routine maintenance","[Unknown] Legacy item [High]"];
      let offset=0;
      const supports=lines.map((line,i)=>{const start=offset;offset+=new TextEncoder().encode(line).length+1;return {start,end:offset-1,indices:[i]}});
      return {...result,news:{state:"available",observedAt:Date.now(),source:"gemini",items:[],grounding:{
@@ -126,7 +126,10 @@ with sync_playwright() as p:
         assert page.locator(".ta-grounded p").text_content() == "Ethereum · first line.\nSecond line <b>plain</b>."
         assert page.locator(".ta-grounded b").count() == 0
         expect(page.locator(".ta-news-panel")).not_to_contain_text("Gemini · Google Search")
-        expect(page.locator(".ta-news-panel")).not_to_contain_text("Observed")
+        observation=page.locator(".ta-news-observation")
+        expect(observation).to_contain_text("AI overview · Google Search · Observed")
+        expect(observation).to_contain_text("UTC")
+        observed=observation.inner_text()
         original = frame.element_handle()
         child = original.content_frame()
         expect(child.get_by_text("Search Ethereum")).to_be_visible()
@@ -136,6 +139,7 @@ with sync_playwright() as p:
         for _ in range(3):
             page.evaluate("refresh()")
         assert original.evaluate("el=>el.isConnected") and page.evaluate("requests") == 1
+        expect(observation).to_have_text(observed)
         assert '"grounding":' not in page.evaluate("cached()")
         assert not any("beacon" in url for url in loads)
         page.evaluate("denied=true;refresh()")
@@ -171,10 +175,13 @@ with sync_playwright() as p:
         # Formatting labels never authorize derivative news cards.
         expect(feed).to_have_count(0)
         expect(page.locator(".ta-grounded p")).to_have_text(
-            "[Very High] Ethereum network upgrade — Éther\n[High] Ethereum fund flows\n[Medium] Exchange activity\n[Low] Routine maintenance\nLegacy item",
+            "[Very High] Ethereum network upgrade — Éther\n[High] Ethereum fund flows\n[Medium] Exchange activity\n[Neutral] Routine maintenance\n[Unknown] Legacy item [High]",
             use_inner_text=True)
         expect(page.locator(".ta-grounded ol a")).to_have_count(5)
         expect(page.locator(".ta-overview p span")).to_have_count(5)
+        labels=page.locator(".ta-overview-label")
+        expect(labels).to_have_text(["[High]","[Medium]","[Neutral]"])
+        expect(page.locator(".ta-overview p span").last).to_have_text("[Unknown] Legacy item [High]")
         expect(page.get_by_role("meter")).to_have_count(3)
         assert page.locator(".ws-grid.ta-intelligence").evaluate("""grid=>{
             const [left,right]=Array.from(grid.children, el=>el.getBoundingClientRect());
@@ -196,6 +203,15 @@ with sync_playwright() as p:
             expect(frame).to_have_attribute("srcdoc",re.compile("color-scheme:"+theme))
             expect(frame.content_frame.get_by_text("Search",exact=True)).to_be_visible()
             expect(frame.content_frame.locator("html")).to_have_css("color-scheme",theme)
+            # Composite the 60%-opaque badge fill over the card's opaque surface;
+            # compare the actual foreground color, not just the color token.
+            assert labels.evaluate_all(r"""nodes => nodes.every(el => {
+                const css=getComputedStyle(el), parse=s=>s.match(/[\d.]+/g).map(Number);
+                const fg=parse(css.color), bg=parse(css.backgroundColor), card=parse(getComputedStyle(el.parentElement).backgroundColor);
+                const lum=rgb=>rgb.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((v,x,i)=>v+x*[.2126,.7152,.0722][i],0);
+                const a=lum(fg), b=lum(bg.slice(0,3).map((v,i)=>v*bg[3]+card[i]*(1-bg[3])));
+                return bg[3]===.6 && css.opacity==='1' && (Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5 && el.getBoundingClientRect().width<=el.parentElement.clientWidth;
+            })""")
         assert page.evaluate("requests") == count
         page.get_by_role("button", name="5 sources").click()
         expect(page.get_by_role("heading", name="Cited sources")).to_be_focused()

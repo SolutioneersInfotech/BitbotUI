@@ -33,7 +33,7 @@ export function FlightRecorder({query,status,displayCurrent,streaming,refreshing
     <div role="status" className="flight-ledger-verification">
      {streaming&&<span>Streaming</span>}
      {!board&&!status&&!failed?<span>Checking verification…</span>:
-      <BrokerVerification status={status} connected={board?connected:status?.state==="connected"} current={displayCurrent&&(board?connected:status?.state==="connected")} refreshing={refreshing} failed={failed}/>}
+      <BrokerVerification showVerificationTime status={status} connected={board?connected:status?.state==="connected"} current={displayCurrent&&(board?connected:status?.state==="connected")} refreshing={refreshing} failed={failed}/>}
     </div>
     <p role="status">{account?"Verified account and journal evidence.":reading||refreshing?"Checking broker evidence. Showing available journal evidence only.":"Open orders unavailable until verified. Showing journal evidence only."}</p>
     {boardError&&<p role="alert">{boardError} <Button onClick={()=>void query.refetch()}>Retry ledger</Button></p>}

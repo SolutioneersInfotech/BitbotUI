@@ -68,6 +68,13 @@ function valid(answer: Answer) {
   });
 }
 
+// Style only complete leading labels that are actually present in the answer.
+// Keep the original characters (including brackets and spacing) and attribution.
+function overviewLine(line: string) {
+  const match = /^(\[(High|Medium|Neutral)\])(?=\s|$)/.exec(line);
+  return match ? <><strong className="ta-overview-label" data-label={match[2]!.toLowerCase()}>{match[1]}</strong>{line.slice(match[1]!.length)}</> : line;
+}
+
 export function GroundedAnswer({ answer }: { answer: Answer }) {
   const { theme } = useTerminalTheme();
   const sources = useRef<HTMLHeadingElement>(null);
@@ -86,7 +93,7 @@ export function GroundedAnswer({ answer }: { answer: Answer }) {
     </div>
     <div className="ta-overview" role="region" aria-label="Search overview and sources" tabIndex={0}>
       {/* Preserve every character and its order. Space existing line breaks only. */}
-      <p>{answer.text.split(/(\n)/).map((part, i) => part === "\n" ? part : <span key={i}>{part}</span>)}</p>
+      <p>{answer.text.split(/(\n)/).map((part, i) => part === "\n" ? part : <span key={i}>{overviewLine(part)}</span>)}</p>
       <h3 tabIndex={-1} ref={sources}>Cited sources</h3>
       <ol aria-label="Cited sources">
         {answer.citations.map(({ title, url, publisher, publishedAt }, i) =>

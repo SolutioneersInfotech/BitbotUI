@@ -537,6 +537,19 @@
   border-radius: 9px;
 }
 .ta-overview p span:not(:first-child) { margin-top: 8px; }
+.ta-overview-label {
+  display: inline-block;
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #fff;
+}
+.ta-overview-label[data-label="high"] { background: rgb(239 68 68 / 60%); }
+.ta-overview-label[data-label="medium"] { background: rgb(217 119 6 / 60%); }
+.ta-overview-label[data-label="neutral"] { background: rgb(180 140 0 / 60%); }
+[data-theme=light] .ta-overview-label { color: #10131a; }
 .ta-overview h3 { font-size: 14px; margin: 16px 0 8px; }
 .ta-overview ol {
   display: grid;

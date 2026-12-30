@@ -151,7 +151,10 @@ function NewsPanel({ data, message, search, opening }: { data?: Evidence; messag
     </div>
     {error && <p role="status">{error}</p>}
     {pending && news?.state === "unavailable" ? <p role="status">Searching for recent news…</p> : news?.grounding ? (
-      <GroundedAnswer answer={news.grounding}/>
+      <>
+        <small className="ta-news-observation">AI overview · Google Search · {news.observedAt === null ? "Observation time unavailable" : "Observed " + utc(news.observedAt)}</small>
+        <GroundedAnswer answer={news.grounding}/>
+      </>
     ) : news && news.state !== "unavailable" ? <>
         <small>{news.source} · {news.observedAt === null ? "Observation time unavailable" : "Observed " + utc(news.observedAt)}</small>
         <strong>News sentiment · {news.overallSentiment ?? "Unclassified"}</strong>

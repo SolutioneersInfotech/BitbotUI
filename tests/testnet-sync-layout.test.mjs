@@ -6,7 +6,7 @@ import {renderToStaticMarkup as render} from "react-dom/server";
 import {createServer} from "vite";
 import {resolve} from "node:path";
 
-test("TESTNET refresh cycles keep one broker header and only show actionable warnings",async()=>{
+test("TESTNET refresh cycles keep one broker header and retain a stable verified label alongside actionable warnings",async()=>{
  const server=await createServer({configFile:false,ssr:{noExternal:["@tanstack/react-query"]},resolve:{alias:{"@":resolve("client/src")}},
   esbuild:{jsx:"automatic"},server:{middlewareMode:true,watch:null,hmr:false},optimizeDeps:{noDiscovery:true},
   plugins:[{name:"testnet-query-fixtures",enforce:"pre",
@@ -22,6 +22,22 @@ test("TESTNET refresh cycles keep one broker header and only show actionable war
  try{
   const {default:Bots}=await server.ssrLoadModule("/client/src/session/testnet-bots.tsx");
   const {queries}=await server.ssrLoadModule("\0queries");
+  const {BrokerVerification}=await server.ssrLoadModule("/client/src/session/testnet-sync.tsx");
+  const status={state:"connected",enrolled:true,lastError:null,lastVerifiedAt:new Date().toISOString()};
+  const base={status,current:true,connected:true,refreshing:false,failed:false};
+  const detailed=render(h(BrokerVerification,{...base,showVerificationTime:true}));
+  assert.match(detailed,/Verified · Last verified <time datetime=/i);
+  assert.match(detailed,/ UTC<\/time>/);
+  for(const [change,label] of [
+    [{current:false},"Stale"], [{failed:true},"Broker read failed"],
+    [{status:{...status,state:"unauthorized"}},"Unauthorized"],
+    [{connected:false,status:{...status,state:"disconnected"}},"Disconnected"],
+    [{status:{...status,state:"error",lastError:"Fixture error"}},"Broker error · Fixture error"],
+  ]){
+    const output=render(h(BrokerVerification,{...base,...change}));
+    assert.ok(output.includes(label),output);
+    assert.doesNotMatch(output,/broker-verified|Last verified/);
+  }
   const success={dataUpdatedAt:Date.now(),isSuccess:true,isFetchedAfterMount:true,fetchStatus:"idle"};
   queries["testnet-execution"]={...success,data:{armed:true}};
   queries["futures:PAPER:testnet-bots"]={...success,data:{items:[],brokerState:"connected",instruments:[],strategies:[],frames:[]}};
@@ -42,6 +58,7 @@ test("TESTNET refresh cycles keep one broker header and only show actionable war
    assert.doesNotMatch(prefix,/broker-sync-strip|API armed|Last verified|Verified at/);
    if(state==="Stale"||failed)assert.ok(prefix.includes(state));
    else {
+    assert.match(prefix,/class="broker-verified">Verified/);
     const structure=prefix.match(/<\/?[a-z0-9-]+/gi);
     baseline??=structure;
     assert.deepEqual(structure,baseline);

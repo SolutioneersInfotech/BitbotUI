@@ -78,7 +78,9 @@ with sync_playwright() as pw:
         assert before and before["height"]>=190,(width,before)
         assert "/testnet/bots" in held
         broker_state["holdBoard"]=False;held.pop("/testnet/bots").fulfill(json=data["/testnet/bots"])
-        expect(footer).not_to_contain_text("Last verified")
+        expect(footer).to_contain_text("Last verified")
+        expect(footer.locator(".flight-ledger-verification time")).to_have_count(1)
+        expect(footer.locator(".flight-ledger-verification time")).to_contain_text("UTC")
         expect(footer).to_contain_text("Verified account and journal evidence.")
         after=table.bounding_box()
         assert abs(before["y"]-after["y"])<=1,(width,before,after)
@@ -136,6 +138,9 @@ with sync_playwright() as pw:
         expect(footer).to_contain_text("Broker read failed",timeout=12000)
         expect(table.get_by_role("columnheader",name="Time · UTC")).to_be_visible()
         assert abs(before["y"]-table.bounding_box()["y"])<=1
+        broker_state.update(stale=False,failure=False)
+        expect(footer.locator(".flight-ledger-verification")).to_contain_text("Verified · Last verified",timeout=12000)
+        expect(footer).to_contain_text("Verified account and journal evidence.")
         assert not writes and not errors,(writes,errors)
         print("PASS Flight Recorder viewport, stable ledger, sticky table, keyboard/filter, stale and error",width,height)
         page.close()

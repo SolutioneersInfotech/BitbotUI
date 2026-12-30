@@ -73,6 +73,7 @@ with sync_playwright() as p:
                     page.evaluate("args=>refresh(args)", [index + int(opened)*3 + int(not fetching), fetching])
                     assert "Delta Exchange India · TESTNET" in page.locator(".broker-context").inner_text()
                     assert "Last verified" not in page.locator(".broker-context").inner_text()
+                    assert page.locator(".broker-notice .broker-verified").inner_text() == "Verified"
                     assert node.evaluate("el=>el.isConnected")
                     assert card.locator("details").evaluate("el=>el.open") == opened
                     assert card.get_by_role("button", name="Start", exact=True).is_disabled() == fetching
