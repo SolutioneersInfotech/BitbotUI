@@ -247,6 +247,9 @@ def workspaces(p,errors):
             print('PASS',width,'TESTNET strategy selection and grid sizing')
         return
     if '--markets-heading' in sys.argv or '--ux-shell-markets' in sys.argv:
+        # Multiple compiled route navigations can be slow on shared CI; keep
+        # the actual geometry/evidence assertions exact.
+        p.set_default_timeout(12000)
         goto('/')
         viewports=[(1920,1080),(1440,900),(1280,800),(390,844)] if '--ux-shell-markets' in sys.argv else [(1440,900),(390,844)]
         for width,height in viewports:
