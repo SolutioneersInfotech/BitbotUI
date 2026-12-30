@@ -24,16 +24,34 @@ export function ResumeDialog({selection,current,latestObservation,latestRecorded
     const scope=useRef(JSON.stringify(workspace.viewKey("resume-review")));
     const mounted=useRef(true),flight=useRef<AbortController|null>(null),confirmLock=useRef(false);
     const live=useRef({current,latestObservation,latestRecordedLots});live.current={current,latestObservation,latestRecordedLots};
+    const latestCut=useRef<number>(-Infinity);
+    const seenCut=Date.parse(latestObservation??"");
+    if(Number.isFinite(seenCut))latestCut.current=Math.max(latestCut.current,seenCut);
+    const fence=useRef<{preview:ResumePreview;monotonicDeadline:number;invalid:boolean}>();
+    function validReview(candidate:ResumePreview|undefined,now:number){
+        if(!candidate)return false;
+        const guard=fence.current;
+        if(!guard||guard.preview!==candidate||guard.invalid)return false;
+        const greatestObservation=Number.isFinite(latestCut.current)?new Date(latestCut.current).toISOString():undefined;
+        if(!live.current.current||performance.now()>=guard.monotonicDeadline||
+            !resumeProofUsable(candidate,selection,now,greatestObservation,live.current.latestRecordedLots)){
+            // A once-invalid review can never be restored by rewinding the
+            // client clock or regressing a cached broker cut. Only a new GET.
+            guard.invalid=true;
+            return false;
+        }
+        return true;
+    }
     const [preview,setPreview]=useState<ResumePreview>(),[loading,setLoading]=useState(false),[approved,setApproved]=useState(false);
     const [problem,setProblem]=useState("");
     const [time,tick]=useState(Date.now);
     const stillScoped=()=>mounted.current&&scope.current===JSON.stringify(workspace.viewKey("resume-review"));
-    const usable=resumeProofUsable(preview,selection,time,latestObservation,latestRecordedLots)&&current;
+    const usable=validReview(preview,time);
     const remaining=preview?Math.max(0,Math.ceil((proofDeadline(preview)-time)/1000)):0;
     const busy=!!action.busy;
     async function read(){
         if(flight.current||confirmLock.current||!stillScoped()||!live.current.current)return;
-        const controller=new AbortController();flight.current=controller;
+        const controller=new AbortController();flight.current=controller;fence.current=undefined;
         setPreview(undefined);setApproved(false);setProblem("");setLoading(true);tick(Date.now());
         try{
             const api=await workspace.futures(controller.signal);
@@ -41,6 +59,7 @@ export function ResumeDialog({selection,current,latestObservation,latestRecorded
             controller.signal.throwIfAborted();
             if(!stillScoped()||!live.current.current)return;
             if(!previewMatches(result,selection))throw new LifecycleError("Bot or account changed. Close this review, refresh, and select the current bot again.");
+            fence.current={preview:result,monotonicDeadline:performance.now()+Math.max(0,proofDeadline(result)-Date.now()),invalid:false};
             setPreview(result);tick(Date.now());
         }catch(error){
             if(stillScoped()&&!controller.signal.aborted)setProblem(error instanceof LifecycleError?error.message:"Resume review unavailable. Refresh the current TESTNET evidence and try again.");
@@ -51,7 +70,7 @@ export function ResumeDialog({selection,current,latestObservation,latestRecorded
     }
     useEffect(()=>{
         mounted.current=true;
-        const reset=workspace.onReset(()=>{flight.current?.abort();flight.current=null;setPreview(undefined);setApproved(false);setLoading(false);setProblem("Workspace changed. Close this review and select the current bot.");});
+        const reset=workspace.onReset(()=>{flight.current?.abort();flight.current=null;fence.current=undefined;setPreview(undefined);setApproved(false);setLoading(false);setProblem("Workspace changed. Close this review and select the current bot.");});
         void read();
         const timer=setInterval(()=>tick(Date.now()),250);
         return ()=>{mounted.current=false;flight.current?.abort();flight.current=null;reset();clearInterval(timer);};
@@ -60,13 +79,13 @@ export function ResumeDialog({selection,current,latestObservation,latestRecorded
     useEffect(()=>{if(!usable)setApproved(false);},[usable]);
     function confirm(){
         if(confirmLock.current||busy||!approved||!preview||!stillScoped()||!live.current.current||
-           !resumeProofUsable(preview,selection,Date.now(),live.current.latestObservation,live.current.latestRecordedLots))return;
+           !validReview(preview,Date.now()))return;
         const reviewed=preview;
         const cmd:Models["TestnetBotCommand"]={action:"resume",id:selection.id,revision:selection.revision,reconciliationProof:reviewed.proof!};
         confirmLock.current=true;setApproved(false);setProblem("");setPreview(undefined);
         action.run("resume",async(api,signal,key)=>{
             try{
-                if(!stillScoped()||!live.current.current||!resumeProofUsable(reviewed,selection,Date.now(),live.current.latestObservation,live.current.latestRecordedLots))
+                if(!stillScoped()||!live.current.current||!validReview(reviewed,Date.now()))
                     throw new LifecycleError("The reviewed evidence changed or expired. Request another preview and confirm again.");
                 const reply=await api.testnetBotCommand(cmd,key(testnetCommandIntent(cmd)));
                 signal.throwIfAborted();

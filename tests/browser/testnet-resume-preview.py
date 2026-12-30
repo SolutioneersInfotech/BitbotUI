@@ -93,6 +93,10 @@ with sync_playwright() as pw:
         dialog.get_by_role('checkbox').check();expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_enabled()
         page.clock.set_fixed_time(epoch+dt.timedelta(seconds=14));expect(dialog.get_by_text('Evidence has changed, expired',exact=False)).to_be_visible()
         expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_disabled();assert not state['posts']
+        page.clock.set_fixed_time(epoch);page.wait_for_timeout(400)
+        expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_disabled();expect(dialog.get_by_role('checkbox')).to_have_count(0)
+        assert not state['posts']
+        page.clock.set_fixed_time(epoch+dt.timedelta(seconds=14))
         dialog.get_by_role('button',name='Cancel').click();expect(dialog).to_have_count(0)
         state['cut']=iso(epoch+dt.timedelta(seconds=13));page.reload();expect(resume).to_be_enabled();resume.click()
         expect(dialog.get_by_text('Existing open position reconciled to this bot')).to_be_visible()
