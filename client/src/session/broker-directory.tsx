@@ -1,4 +1,6 @@
-import {useState} from "react";
+import {useEffect,useState} from "react";
+import {Link} from "wouter";
+import type {GuideSetup} from "./onboarding-guide-model";
 import {WalletCards} from "lucide-react";
 import {useLayoutSwitch} from "./desk";
 import {delta as deltaChoice} from "./workspace-selection";
@@ -45,10 +47,14 @@ function PaperCard({selection:s}:{selection:WorkspaceSelection}){
         </details></div>
   </article>;
 }
-export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
+const initialFilter=(setup?:GuideSetup)=>setup==="paper"?"Simulation":setup==="delta-testnet"?"Crypto":"All";
+const initialSearch=(setup?:GuideSetup)=>setup==="delta-testnet"?"Delta":"";
+export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSelection;guidedSetup?:GuideSetup}){
   const {workspace}=useSessionFoundation();
   const {list,control}=useLayoutSwitch("brokers");
-  const [filter,setFilter]=useState("All"),[term,setTerm]=useState("");
+  const [filter,setFilter]=useState(()=>initialFilter(guidedSetup)),[term,setTerm]=useState(()=>initialSearch(guidedSetup));
+  useEffect(()=>{setFilter(initialFilter(guidedSetup));setTerm(initialSearch(guidedSetup));},[guidedSetup]);
+  const guided=guidedSetup&&filter===initialFilter(guidedSetup)&&term===initialSearch(guidedSetup);
   const match=(name:string,category:string)=>(filter==="All"||category===filter)&&name.toLowerCase().includes(term.trim().toLowerCase());
   const scope=JSON.stringify(workspace.viewKey("broker-directory"));
   const connectionScope=JSON.stringify([scope,s.active.id]);
@@ -98,6 +104,14 @@ export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
       {control}
     </div>
     <p>Follow a setup guide to connect for this session. Broker links open in a new tab. Never send secrets by email or chat. LIVE is disabled.</p>
+    {guided&&<section className="ws-panel broker-guided-setup" aria-label="Guided setup">
+      <h2>{guidedSetup==="paper"?"Guided setup · PAPER":"Guided setup · Delta TESTNET"}</h2>
+      {guidedSetup==="paper"?<p>Choose an eligible virtual wallet below, or explore other integrations. No exchange account or API key is required for PAPER.</p>:
+        <p>{s.testnet?"Follow the Delta India TESTNET setup guide below. Open the credential form only if you want to connect a demo account.":"Delta TESTNET requires account, bot and audit permissions. You can review your access in Profile & Workspace or choose another setup."}</p>}
+      <p>Nothing has been connected or changed by opening this guide. Resume the welcome guide from the header whenever you are ready.</p>
+      <div className="broker-tools"><button type="button" onClick={()=>{setFilter("All");setTerm("");}}>Show all brokers</button>
+        <Link className="ws-link" href="/settings">Review workspace access</Link></div>
+    </section>}
     {team.isError?<p role="alert">Workspace settings unavailable. <button onClick={()=>void team.refetch()}>Retry</button></p>:
       team.data&&<TeamPanel key={scope} team={team.data} refresh={refresh}/>}
     {!s.discover?<p>Broker discovery requires catalogue access.</p>:s.directory.isPending?<p>Loading authorized profiles…</p>:
