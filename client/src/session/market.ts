@@ -1,5 +1,5 @@
 import type {QuoteClass} from "./screener.ts";
-export type Quote={iconUrl?:string;classification?:QuoteClass;transport?:"websocket"|"rest";symbol:string;price:string;volume:string|null;change:string|null;at:number};
+export type Quote={classification?:QuoteClass;transport?:"websocket"|"rest";symbol:string;price:string;volume:string|null;change:string|null;at:number};
 export type Bar={time:number;open:string;high:string;low:string;close:string;volume:string|null};
 const number=(v:unknown)=>typeof v==="string"&&/^-?\d+(\.\d+)?$/.test(v)&&Number.isFinite(Number(v));
 const valid=(v:unknown)=>v!==null&&typeof v==="object"&&Reflect.get(v,"source")==="DELTA_INDIA_TESTNET";

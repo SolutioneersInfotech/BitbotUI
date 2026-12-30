@@ -847,20 +847,40 @@ def ticker(p,errors):
         quote['classification']=dict(provider='delta-india',environment='india-testnet',contractType='perpetual',
                                      assetClass='crypto',exposureClass='crypto',underlying=code)
     quotes[0]['iconUrl']='https://external.invalid/btc.svg'
-    quotes[1]['iconUrl']='/assets/instruments/missing.svg'
+    quotes[1]['iconUrl']='/assets/instruments/BTC.svg'  # wrong, despite valid local path
+    quotes[2]['iconUrl']='/assets/instruments/../untrusted.svg'
     quotes[2]['at']=1
-    quotes.extend([{**quotes[3],'symbol':'1000SHIBUSD','price':'0.00001234','classification':None},
-                   {**quotes[3],'symbol':'SILVERUSD','price':'40','classification':None,'iconUrl':'/assets/instruments/silver.svg'}])
-    external=[]
-    p.on('request',lambda req:external.append(req.url) if 'external.invalid' in req.url else None)
+    metal={**quotes[3]['classification'],'assetClass':'metal','exposureClass':'metal','underlying':'SILVER'}
+    backed={**quotes[3]['classification'],'exposureClass':'metal','underlying':'PAXG'}
+    quotes.extend([{**quotes[3],'symbol':'1000SHIBUSD','price':'0.00001234','classification':None,
+                    'iconUrl':'/assets/instruments/missing.svg'},
+                   {**quotes[3],'symbol':'SILVERUSD','price':'40','classification':metal,
+                    'iconUrl':'/assets/instruments/gold.svg'},
+                   {**quotes[3],'symbol':'PAXGUSD','classification':backed,
+                    'iconUrl':'/assets/instruments/gold.svg'}])
+    # An absent curated static asset must degrade to the text badge rather
+    # than displaying an unrelated mark, while quote identity stays intact.
+    p.route('**/assets/instruments/LINK.svg',lambda route:route.abort())
+    unexpected=[]
+    allowed={f'/assets/instruments/{asset}.svg' for asset in ('BTC','ETH','SOL','XRP','DOGE','AVAX','LINK','silver')}
+    def observed(req):
+        url=urlsplit(req.url)
+        if url.hostname!='terminal.invalid' or (url.path.startswith('/assets/instruments/') and url.path not in allowed) or 'untrusted.svg' in url.path:
+            unexpected.append(req.url)
+    p.on('request',observed)
     p.goto(origin+'/Automation-page?mode=testnet')
     track=p.locator('.atlas-track')
     rows=track.locator('div:first-child > a')
     expect(rows).to_have_count(len(quotes))
     expect(rows.first.locator('img')).to_have_attribute('src','/assets/instruments/BTC.svg')
     expect(rows.nth(1).locator('img')).to_have_attribute('src','/assets/instruments/ETH.svg')
-    expect(rows.last.locator('img')).to_have_attribute('src','/assets/instruments/silver.svg')
+    expect(rows.nth(2).locator('img')).to_have_attribute('src','/assets/instruments/SOL.svg')
+    expect(rows.nth(6).locator('.atlas-instrument')).to_have_text('LI')
     expect(rows.nth(7).locator('.atlas-instrument')).to_have_text('10')
+    expect(rows.nth(7).locator('img')).to_have_count(0)
+    expect(rows.nth(8).locator('img')).to_have_attribute('src','/assets/instruments/silver.svg')
+    expect(rows.last.locator('.atlas-instrument')).to_have_text('PA')
+    expect(rows.last.locator('img')).to_have_count(0)
     assert 'Delayed' in rows.nth(2).get_attribute('aria-label')
     p.get_by_role('button',name='Pause ticker').click()
     expect(track).to_have_css('animation-play-state','paused')
@@ -895,14 +915,22 @@ def ticker(p,errors):
     p.get_by_role('button',name='Resume ticker').click()
     p.mouse.move(800,200)
     expect(track).to_have_css('animation-play-state','running')
+    # In ordinary motion mode, keyboard focus pauses the animation and
+    # hides duplicate cycles, but retains the decorative icon in the real link.
+    rows.first.focus()
+    p.keyboard.press('Tab')
+    expect(rows.nth(1)).to_be_focused()
+    expect(track).to_have_css('animation-play-state','paused')
+    expect(track.locator(':scope > div[aria-hidden=true]').first).to_be_hidden()
+    expect(rows.nth(1).locator('img')).to_be_visible()
     p.emulate_media(reduced_motion='reduce')
     expect(track.locator(':scope > div')).to_have_count(1)
     expect(track).to_have_css('animation-name','none')
     rows.nth(1).focus()
     p.keyboard.press('Enter')
     expect(p).to_have_url(origin+'/analysis?symbol=ETHUSD')
-    assert not external and not errors and not writes,(external,errors,writes)
-    print('PASS adaptive ticker, asset precedence, fallbacks, pause, reduced motion and chart links')
+    assert not unexpected and not errors and not writes,(unexpected,errors,writes)
+    print('PASS adaptive ticker, verified asset identity, local fallback, no unexpected icon requests, pause, reduced motion and chart links')
 
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=os.environ.get('TA_CHROMIUM_BIN','/usr/bin/chromium'),args=['--disable-dev-shm-usage'])

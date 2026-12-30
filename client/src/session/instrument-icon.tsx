@@ -17,16 +17,15 @@ function localMark(quote: Quote) {
 }
 
 export function InstrumentIcon({ quote, late }: { quote: Quote; late: boolean }) {
-  // Only accept broker imagery served by our static asset directory. Never
-  // disclose a user's instruments to an arbitrary image host.
-  const url = quote.iconUrl;
-  const broker = typeof url === "string" && /^\/assets\/instruments\/[\w-]{1,64}\.(?:svg|png|webp)$/.test(url) ? url : undefined;
+  // Resolve only the curated mark for the verified underlying/asset class.
+  // The market quote contract does not provide an image URL. Even a local
+  // path supplied in an unexpected payload could misidentify another asset.
   const local = localMark(quote);
-  const [failed, setFailed] = useState<{ broker?: string; local?: string }>({});
-  const src = broker && broker !== failed.broker ? broker : local !== failed.local ? local : undefined;
+  const [failed, setFailed] = useState<string>();
+  const src = local !== failed ? local : undefined;
   return <span className="atlas-instrument" aria-hidden="true">
     {src ? <img src={src} width={18} height={18} alt=""
-      onError={() => setFailed({ broker, local: src === local ? local : undefined })}/>
+      onError={() => setFailed(src)}/>
       : quote.symbol.slice(0, 2)}
     {late && <Clock3 size={11}/>}
   </span>;
