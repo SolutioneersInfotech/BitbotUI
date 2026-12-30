@@ -1,5 +1,6 @@
 """Compiled standard client. Only synthetic routes and read-only assistant queries."""
 import os, uuid
+from email.utils import format_datetime
 from pathlib import Path
 from datetime import datetime,timedelta,timezone
 from urllib.parse import urlsplit
@@ -19,15 +20,17 @@ def route(r):
         body=r.request.post_data_json
         seen.append(body)
         assert body["mode"]=="testnet" and "accountId" not in body and not body["useAI"]
-        if body["question"] in ("Analyse BTCUSD on 5m","What about ETHUSD?"):
+        if body["question"] in ("Analyse BTCUSD on 5m","What about ETHUSD?","Analyse expired BTCUSD","Analyse missing clock BTCUSD","Analyse malformed clock BTCUSD"):
             assert body["research"]
             symbol="BTCUSD"
             if body["question"].startswith("What"):
                 assert body["previous"]=="technical" and body["frames"]==["5m"] and body["symbol"]=="BTCUSD"
                 symbol="ETHUSD"
-            return r.fulfill(json=dict(payload,topic="technical",subject=symbol,frames=["5m"],observedAt=None,
-                validUntil=int(datetime.now(timezone.utc).timestamp()*1000)+2200,destination="none",
-                rows=[dict(label=symbol+" · 5m",value="3 bullish, 2 neutral, 0 bearish")]))
+            now=datetime.now(timezone.utc)
+            headers={} if "missing clock" in body["question"] else {"date":"invalid" if "malformed clock" in body["question"] else format_datetime(now,usegmt=True)}
+            cutoff=int(now.timestamp()*1000)+(-1000 if "expired" in body["question"] else 4500)
+            return r.fulfill(headers=headers,json=dict(payload,topic="technical",subject=symbol,frames=["5m"],observedAt=None,
+                validUntil=cutoff,destination="none",rows=[dict(label=symbol+" · 5m",value="3 bullish, 2 neutral, 0 bearish")]))
         if body["question"]=="check permissions":return r.fulfill(status=403,json={})
         if body["question"]=="scope change":return r.fulfill(json=dict(payload,mode="paper",source="paper"))
         return r.fulfill(json=payload)
@@ -86,8 +89,18 @@ with sync_playwright() as pw:
         field.press("Enter")
         expect(modal.get_by_text("ETHUSD · Technical research")).to_be_visible()
         count=len(seen)
-        expect(modal.get_by_text("3 bullish",exact=False)).to_have_count(0,timeout=6000)
+        # A backward device-clock jump cannot prolong qualified evidence.
+        page.evaluate("""() => { window.__realDateNow=Date.now; Date.now=()=>window.__realDateNow()-3600000; }""")
+        expect(modal.get_by_text("3 bullish",exact=False)).to_have_count(0,timeout=8000)
+        expect(modal.get_by_text("The research window expired",exact=False)).to_have_count(2)
         assert len(seen)==count
+        # A slow clock must not make already-expired/missing/malformed proof current.
+        for query in ("Analyse expired BTCUSD","Analyse missing clock BTCUSD","Analyse malformed clock BTCUSD"):
+            field.fill(query)
+            field.press("Enter")
+            expect(modal.get_by_role("alert")).to_be_visible()
+            expect(modal.get_by_text("3 bullish",exact=False)).to_have_count(0)
+        page.evaluate("""() => { Date.now=window.__realDateNow; delete window.__realDateNow; }""")
         field.fill("check permissions")
         field.press("Enter")
         expect(modal.get_by_text("Workspace access changed",exact=False)).to_be_visible()

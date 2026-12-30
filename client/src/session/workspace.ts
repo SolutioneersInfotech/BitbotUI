@@ -1,6 +1,7 @@
 import {validChange,validTeam,validPersonalProfile,type Change} from "./access-model.ts";
 import {adapter,connected,matchesRead,oauthDestination,supports,type Profile,type Read,type Observation} from "./broker-read.ts";
 import {coherentDiscovery,type DiscoveryFilters} from "./discovery-picks-model.ts";
+import {evidenceClock,type AstraEvidenceClock} from "./astra-evidence-clock.ts";
 import {coherentIntelligence,intelligenceReadTime} from "./tradeastra-picks-model.ts";
 import type {MarketFilters} from "./market-picks-state.ts";
 import {quotes,candles} from "./market.ts";
@@ -101,7 +102,7 @@ export class Workspace {
     }
     async askAstra(body:futuresComponents["schemas"]["AstraQuestion"],signal:AbortSignal){
         if(!standardEnabled||!this.state.session||!picksValidate.AstraQuestion(body))throw new WorkspaceAuthError(403);
-        const generation=this.generation;
+        const generation=this.generation,monotonicAt=performance.now();
         const result=await this.futuresClient.POST("/copilot/ask",{...this.options(),body,
             signal:AbortSignal.any([this.controller.signal,signal,AbortSignal.timeout(12000)]),params:{header:this.headers()}});
         if(generation!==this.generation||signal.aborted)throw Error("Scope changed");
@@ -110,9 +111,15 @@ export class Workspace {
         const data=result.data;
         if(!picksValidate.AstraAnswer(data)||body.mode!==data.mode||
             (data.topic==="technical"&&(!body.research||body.mode!=="testnet"||data.source!=="testnet"||
-                (data.rows.length&&(!data.subject||!data.frames||!data.validUntil||data.validUntil<=Date.now()||data.validUntil>Date.now()+901000))))||
+                (data.rows.length&&(!data.subject||!data.frames||!data.validUntil))))||
             (data.source!=="guide"&&data.source!==body.mode))throw Error("Assistant response unavailable");
-        return data;
+        let clock:AstraEvidenceClock|undefined;
+        if(data.topic==="technical"&&data.rows.length){
+            const proof=evidenceClock(result.response.headers.get("Date"),data.validUntil!,monotonicAt);
+            if(!proof)throw Error("Assistant research clock unavailable");
+            clock=proof;
+        }
+        return {answer:data,clock};
     }
     async signInFixture(fixture:"first"|"second"){
         if(!demoEnabled) throw Error("Synthetic demo unavailable.");

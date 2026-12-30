@@ -1,4 +1,5 @@
 import test from "node:test";
+import {evidenceClock,evidenceRemaining} from "../client/src/session/astra-evidence-clock.ts";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {createFuturesClient} from "../client/src/api/futures.generated.ts";
@@ -42,4 +43,21 @@ test("technical questions and results validate bounded timeframes and expiry",()
     assert.ok(AstraAnswer(result));
     assert.equal(AstraAnswer({...result,subject:"ETHUSD&symbol=BTCUSD"}),false);
     assert.equal(AstraAnswer({...result,validUntil:-1}),false);
+});
+
+
+test("read-only technical evidence cannot outlive server Date on a reversed or slow clock",()=>{
+    const server=Date.parse("2030-01-07T12:00:00Z"), date=new Date(server).toUTCString();
+    const until=server+5000, clock=evidenceClock(date,until,10,100,server-60000);
+    assert.ok(clock);
+    assert.equal(evidenceRemaining(clock,100,server-60000),3910);
+    assert.equal(evidenceRemaining(clock,4010,server-60000),0);
+    assert.equal(evidenceRemaining(clock,100,server+6000),0);
+    assert.equal(evidenceRemaining(clock,9,server-60000),0);
+    assert.equal(evidenceRemaining(clock,NaN,server-60000),0);
+    assert.equal(evidenceClock(date,until,10,4010,server-60000),null);
+    assert.equal(evidenceClock(date,server+1000,10,10,server-60000),null);
+    assert.equal(evidenceClock(date,server+1000000,10,100,server-60000),null);
+    for(const invalid of [null,"invalid",date.replace(/^Mon/,"Tue"),"2030-01-07T12:00:00Z"])
+        assert.equal(evidenceClock(invalid,until,10,100,server-60000),null);
 });
