@@ -1,6 +1,6 @@
 import {readList,saveList,type LayoutScope} from "./bot-view";
 import {BotIdentity} from "./bot-identity";
-import {Children,useState,type ComponentProps,type ReactNode} from "react";
+import {Children,useCallback,useState,type ComponentProps,type ReactNode} from "react";
 import * as Popover from "@radix-ui/react-popover";
 import {LayoutGrid,Rows3,Search,Plus,X} from "lucide-react";
 import {Dialog,DialogTitle,DialogContent,DialogDescription,DialogFooter} from "@/components/ui/dialog";
@@ -79,11 +79,17 @@ export function Confirm({name,icon,description,disabled,run}:{name:string;icon?:
 }
 
 export function BotSetup({open,onOpenChange,children}:{open:boolean;onOpenChange:(open:boolean)=>void;children:ReactNode}) {
+    const [boundary,setBoundary]=useState<Element|null>(null);
+    const identifyBoundary=useCallback((trigger:HTMLButtonElement|null)=>{
+        if(trigger)setBoundary(trigger.closest("#terminal-content"));
+    },[]);
     return <Popover.Root open={open} onOpenChange={onOpenChange}>
         <Popover.Trigger asChild>
-            <button type="button" className="terminal-button futures-primary"><Plus size={15}/>New Bot</button>
+            <button ref={identifyBoundary} type="button" className="terminal-button futures-primary"><Plus size={15}/>New Bot</button>
         </Popover.Trigger>
-        <Popover.Content className="bot-setup-popover futures-panel" aria-label="New Bot" align="end" sideOffset={8} collisionPadding={12}>
+        {/* Header controls can wrap left beside the navigation rail. Keep the
+            popover in the active workspace rather than under that rail. */}
+        <Popover.Content className="bot-setup-popover futures-panel" aria-label="New Bot" align="start" sideOffset={8} collisionPadding={12} collisionBoundary={boundary??undefined}>
             <div className="futures-section-title">
                 <h2>New Bot</h2>
                 <Popover.Close className="terminal-icon" aria-label="Close bot setup"><X size={16}/></Popover.Close>
