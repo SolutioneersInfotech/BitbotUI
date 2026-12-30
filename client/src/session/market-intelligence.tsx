@@ -1,3 +1,4 @@
+import { NewsCards } from "./news-cards";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ChevronDown, Clock3, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -129,13 +130,8 @@ function NewsPanel({ data, message, search }: { data?: Evidence; message?: strin
         <strong>News sentiment · {news.overallSentiment ?? "Unclassified"}</strong>
         {news.items.length > 0 && !news.overallSentiment && evidence?.availability?.ai &&
           <small>{explanation(evidence.availability.ai, "AI analysis")}</small>}
-        {news.state === "empty" ? <p>No matching recent articles.</p> : news.items.map(item =>
-          <article key={item.url}>
-            <small>{item.source} · {utc(item.publishedAt)}</small>
-            <a className="ws-link" href={item.url} target="_blank" rel="noopener noreferrer">{item.title} ↗</a>
-            <small>{item.sentiment ?? "Unclassified"} · {item.impact ? item.impact + " estimated impact" : "Impact unavailable"} · {item.category ?? "Uncategorized"}</small>
-            {item.summary && <p>{item.summary}</p>}
-          </article>)}
+        {news.state === "empty" ? <p>No matching recent articles.</p> :
+          <NewsCards stories={news.items}/>}
       </> : <p>{message ?? explanation(evidence?.availability?.news, "News") ?? "Verified news unavailable for this instrument."}</p>}
   </section>;
 }
