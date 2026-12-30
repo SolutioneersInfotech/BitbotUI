@@ -67,7 +67,7 @@ export function guideSteps(permissions: readonly string[]): GuideStep[] {
       id: "welcome", title: "Welcome to TradeAstra",
       summary: "Review your workspace and explore the features that your account is authorized to use. No broker or security enrollment is required to continue.",
       bullets: ["Use the navigation to explore available trading, intelligence, management and operations views.",
-        "Profile & Workspace lets you optionally add a private TradeAstra display name and review your membership, permissions and workspace access.",
+        "Review your membership, permissions and workspace access in Profile & Workspace.",
         "You can skip this guide now or pause it while exploring any linked view."],
       links: [{...profile,description:"Review your current membership and workspace access."}],
     },
