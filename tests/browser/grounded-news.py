@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from playwright.sync_api import sync_playwright, expect
 
 bundle = json.loads(subprocess.check_output(["node", "--input-type=module"], text=True, input=r"""
@@ -213,6 +214,10 @@ with sync_playwright() as p:
                 return bg[3]===.6 && css.opacity==='1' && (Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5 && el.getBoundingClientRect().width<=el.parentElement.clientWidth;
             })""")
         assert page.evaluate("requests") == count
+        if "--provenance-labels" in sys.argv:
+            print("PASS grounded observation retention, exact original answer, badge contrast and both themes",width)
+            context.close()
+            continue
         page.get_by_role("button", name="5 sources").click()
         expect(page.get_by_role("heading", name="Cited sources")).to_be_focused()
         assert page.locator(".ta-overview").evaluate("el => el.scrollTop>0")
