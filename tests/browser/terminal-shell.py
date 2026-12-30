@@ -743,7 +743,17 @@ def bot_cards(p,errors):
             p.set_viewport_size(dict(width=width,height=960))
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
             assert cards.evaluate_all('cards=>cards.every(c=>c.scrollWidth<=c.clientWidth+1)')
+            assert cards.evaluate_all('''cards=>cards.every(card=>{
+                const toolbar=card.querySelector('.bot-toolbar');
+                const controls=toolbar.querySelectorAll('.bot-commands button, :scope > button, summary');
+                return [...controls].every(el=>Math.abs(el.getBoundingClientRect().top-controls[0].getBoundingClientRect().top)<2)
+            })'''), (layout,width)
             p.screenshot(path=output/f'bots-{layout}-{width}.png',animations='disabled')
+    more=cards.nth(2).locator('.bot-secondary summary')
+    more.click()
+    expect(cards.nth(2).locator('.bot-secondary > div')).to_be_visible()
+    p.keyboard.press('Escape')
+    expect(more).to_be_focused()
     for name in ('Stop','Emergency stop'):
         cards.last.get_by_role('button',name=name,exact=True).click()
         dialog=p.get_by_role('dialog')

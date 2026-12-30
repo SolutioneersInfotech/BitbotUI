@@ -9,7 +9,7 @@ import MarketView from "./market-view";
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
 import {Link,useSearchParams} from "wouter";
-import {OctagonAlert,Pause,Play,RefreshCw,Square} from "lucide-react";
+import {Eye,OctagonAlert,Pause,Play,RefreshCw,Square} from "lucide-react";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
@@ -323,16 +323,16 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                     realized={formatDecimal(bot.pnl.realized)} unrealized={formatDecimal(bot.pnl.unrealized)}
                     note={account&&row&&fresh(row)?"Verified "+verificationTime(Date.parse(row.verifiedAt!)):"Snapshot unverified"}/>
                 {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
-                <div className="futures-actions">
+                <div className="futures-actions bot-toolbar">
                     <div className="bot-commands">
-                        {manage && activate && bot.state === "stopped" && <Button primary disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}><Play size={13} aria-hidden="true"/>Start</Button>}
-                        {manage && bot.state === "running" && <Button disabled={busy} onClick={() => submit({action: "pause", id: bot.id, revision: bot.revision})}><Pause size={13} aria-hidden="true"/>Pause</Button>}
-                        {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}><Play size={13} aria-hidden="true"/>Resume</Button>}
+                        {manage && activate && bot.state === "stopped" && <Button primary title="Start" disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}><Play size={13} aria-hidden="true"/>Start</Button>}
+                        {manage && bot.state === "running" && <Button title="Pause" disabled={busy} onClick={() => submit({action: "pause", id: bot.id, revision: bot.revision})}><Pause size={13} aria-hidden="true"/>Pause</Button>}
+                        {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary title="Resume" disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}><Play size={13} aria-hidden="true"/>Resume</Button>}
                         {manage && (bot.state === "running" || bot.state === "paused") && <Confirm name="Stop" icon={<Square size={12} aria-hidden="true"/>} disabled={busy} description={"Stop TESTNET "+bot.symbol+" automation? Check outstanding orders and positions separately."} run={()=>submit({action:"stop",id:bot.id,revision:bot.revision})}/>}
                         {manage && !frozen && <Confirm name="Emergency stop" icon={<OctagonAlert className="bot-emergency" size={14} aria-hidden="true"/>} disabled={busy} description={"Request TESTNET emergency stop for "+bot.symbol+". Closure requires separate verification."} run={()=>submit({action:"emergency_stop",id:bot.id,revision:bot.revision})}/>}
                     </div>
-                        <button type="button" className="terminal-button" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={e=>{setOpener(e.currentTarget);setOpen(expanded ? "" : bot.id);}}>
-                            View details
+                        <button type="button" className="terminal-button" title="View details" aria-label={"Details for "+bot.symbol} aria-expanded={expanded} onClick={e=>{setOpener(e.currentTarget);setOpen(expanded ? "" : bot.id);}}>
+                            <Eye size={16} aria-hidden="true"/>View details
                         </button>
                         {manage&&<RetirementActions exposure={exposure} row={row} current={retirementCurrent} displayCurrent={!!account} refresh={refresh} refreshBusy={refreshBusy||busy}
                             choose={op=>{if(row)chooseRetirement(row,op);}}/>}
