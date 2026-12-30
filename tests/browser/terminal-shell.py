@@ -141,16 +141,16 @@ def workspaces(p,errors):
     assert testnet_url('/expert-picks?view=simulation')==origin+'/expert-picks?view=simulation&mode=testnet'
     assert testnet_url('/markets?symbol=BTCUSD&mode=paper')==origin+'/markets?symbol=BTCUSD&mode=testnet'
     assert testnet_url('/portfolio')==origin+'/portfolio?mode=testnet'
-    first_navigation=True
+    guide_dismissed=False
     def goto(path):
-        nonlocal first_navigation
+        nonlocal guide_dismissed
         p.goto(testnet_url(path))
-        if first_navigation:
+        if path=='/' and not guide_dismissed:
             tour=p.get_by_role('dialog',name='Welcome to TradeAstra')
             tour.wait_for()
             tour.get_by_role('checkbox',name="Don't show again").check()
             tour.get_by_role('button',name='Skip tour').click()
-            first_navigation=False
+            guide_dismissed=True
         if path=='/expert-picks?view=simulation':
             assert dict(parse_qsl(urlsplit(p.url).query))==dict(view='simulation',mode='testnet')
     def button(name):
