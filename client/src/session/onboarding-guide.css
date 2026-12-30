@@ -36,3 +36,13 @@
 .astra-guide-links button span{display:grid;gap:3px;min-width:0}
 .astra-guide-links button small{color:var(--guide-muted);font-weight:400;font-size:11px;line-height:1.4}
 .astra-guide-links button svg{flex:none}
+
+.portfolio-setup-options {display:grid;gap:10px;margin-top:8px}
+.portfolio-setup-options a {
+  display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;
+  padding:14px;border:1px solid var(--guide-line);border-radius:12px;
+  background:var(--guide-raised);color:var(--guide-ink);text-decoration:none;font-size:15px;
+}
+.portfolio-setup-options a:is(:hover,:focus-visible) {border-color:var(--guide-accent)}
+.portfolio-setup-options svg {color:var(--guide-accent);width:20px}
+.portfolio-setup-options small {display:block;margin-top:3px;color:var(--guide-muted);line-height:1.45}

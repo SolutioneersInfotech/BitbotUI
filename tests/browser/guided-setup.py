@@ -112,6 +112,23 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Open welcome guide").click()
     expect(guide.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
     guide.get_by_role("button",name="Skip tour").click()
+    page.emulate_media(reduced_motion="reduce")
+    for width,action,setup in [(1440,"Configure Paper Mode","paper"),(390,"Set up a broker","delta-testnet")]:
+        page.set_viewport_size({"width":width,"height":844})
+        page.goto(origin+"/portfolio?mode=paper")
+        dialog=page.get_by_role("dialog",name="Set up your portfolio")
+        expect(dialog).to_be_visible()
+        page.keyboard.press("Escape")
+        trigger=page.get_by_role("button",name="Set up portfolio",exact=True)
+        expect(trigger).to_be_focused()
+        trigger.click()
+        expect(dialog).to_be_visible()
+        box=dialog.bounding_box()
+        assert box["width"]<width and abs(box["x"]+box["width"]/2-width/2)<2
+        assert abs(box["y"]+box["height"]/2-422)<2
+        dialog.get_by_role("link",name=action).click()
+        expect(page).to_have_url(origin+"/integrations?setup="+setup)
+        expect(page.get_by_role("region",name="Guided setup")).to_be_visible()
     assert not errors,errors
     context.close()
 
