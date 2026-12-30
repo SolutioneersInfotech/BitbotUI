@@ -77,7 +77,7 @@ export function paperEvents(bots:Models["BrokerBotReport"][]){
  }
  return rows;
 }
-type LedgerLayout={broker:string;actions:ReactNode;footer:ReactNode;emptyMessage?:string};
+type LedgerLayout={footer:ReactNode;emptyMessage?:string};
 export function Activity({items,recent=false,fees=false,ledger}:{items:EventRow[];recent?:boolean;fees?:boolean;ledger?:LedgerLayout}){
  const [opener,setOpener]=useState<HTMLButtonElement>();
  const [selected,show]=useState<EventRow>();
@@ -88,8 +88,7 @@ export function Activity({items,recent=false,fees=false,ledger}:{items:EventRow[
   Object.values(r).join(" ").toLowerCase().includes(text.trim().toLowerCase()))
   .sort((a,b)=>(b.at??"").localeCompare(a.at??""));
  return <section className={ledger?"ws-panel windowed-table flight-ledger":recent?"ws-panel":"ws-panel windowed-table"}>
- {ledger?<header className="flight-ledger-header"><div><h2>Event ledger</h2><small>{ledger.broker}</small></div>{ledger.actions}</header>:
-  <h2>{recent?"Recent activity":fees?"Reported fills & fees":"Event ledger"}</h2>}
+ <h2>{recent?"Recent activity":fees?"Reported fills & fees":"Event ledger"}</h2>
  {!recent&&<div className="ws-fields">
   <input type="search" aria-label="Search events" placeholder="Search evidence" value={text} onChange={e=>search(e.target.value)}/>
   {keys.map(k=><select key={k} value={filter[k]??""} aria-label={"Event "+k} onChange={e=>set({...filter,[k]:e.target.value})}>

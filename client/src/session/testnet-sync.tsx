@@ -1,4 +1,6 @@
-import {useEffect,useState} from "react";
+import {RefreshCw,Settings2} from "lucide-react";
+import {Link} from "wouter";
+import {useEffect,useState,type ReactNode} from "react";
 import {useSessionFoundation} from "./provider";
 import {useFuturesQuery} from "./futures/shared";
 import {brokerPresentation,testnetBrokerStaleTime,testnetBrokerFreshnessMs,verifiedSnapshot} from "./testnet-state";
@@ -56,8 +58,25 @@ export function useTestnetSync(available:boolean){
 
 export const verificationTime=(ms:number)=>new Date(ms).toTimeString().slice(0,8);
 
-export function BrokerVerification({status,current,refreshing,failed,connected,compact=false}:{
-    compact?:boolean;
+export function TestnetHeader({title,refresh,busy,notice,children,streaming}:{
+    title:string;refresh:()=>void;busy?:boolean;notice?:ReactNode;children?:ReactNode;streaming:boolean;
+}){
+    return <header className="futures-heading">
+        <div className="broker-context">
+            <h1>{title}</h1>
+            <span className="broker-name" title={streaming?"Streaming updates":"Polling for updates"}>Delta Exchange India · TESTNET</span>
+            {notice}
+        </div>
+        <div className="broker-tools-actions">
+            <Link className="terminal-button" href="/integrations"><Settings2 size={15} aria-hidden/>Broker settings</Link>
+            <button type="button" className="terminal-button" onClick={refresh} disabled={busy}><RefreshCw size={15} aria-hidden/>Refresh broker</button>
+            {children}
+        </div>
+    </header>;
+}
+
+export function BrokerVerification({status,current,refreshing,failed,connected,showVerificationTime=false}:{
+    showVerificationTime?:boolean;
     status?:Models["TestnetBrokerStatus"];current:boolean;refreshing:boolean;failed:boolean;connected:boolean;
 }){
     const verifiedAt=Date.parse(status?.lastVerifiedAt??"");
@@ -65,8 +84,10 @@ export function BrokerVerification({status,current,refreshing,failed,connected,c
         status?.state==="error"||status?.lastError?"Broker error":
         current&&verifiedSnapshot(status)?"Verified":
         Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?"Stale":refreshing&&!status?"Checking verification…":"Unverified";
-    if(compact&&label==="Verified")return <span>Verified at <span className="verification-time">{verificationTime(verifiedAt)}</span></span>;
-    return <span>{label} · Last verified <span className="verification-time">{Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()?verificationTime(verifiedAt):"unavailable"}</span>{status?.lastError&&<> · {status.lastError}</>}</span>;
+    const validTime=Number.isFinite(verifiedAt)&&verifiedAt<=Date.now();
+    return <span className={label==="Verified"?"broker-verified":"broker-unverified"}>{label}
+        {showVerificationTime&&<> · Last verified {validTime?<time dateTime={status!.lastVerifiedAt!}>{new Date(verifiedAt).toISOString().slice(0,19).replace("T"," ")} UTC</time>:"unavailable"}</>}
+        {status?.lastError&&<> · {status.lastError}</>}</span>;
 }
 
 export function TestnetSync({status,current}:{status?:Models["TestnetBrokerStatus"];current:boolean}){
