@@ -1,6 +1,7 @@
 import {validChange,validTeam,validPersonalProfile,type Change} from "./access-model.ts";
 import {adapter,connected,matchesRead,oauthDestination,supports,type Profile,type Read,type Observation} from "./broker-read.ts";
 import {coherentDiscovery,type DiscoveryFilters} from "./discovery-picks-model.ts";
+import {coherentIntelligence,intelligenceReadTime} from "./tradeastra-picks-model.ts";
 import type {MarketFilters} from "./market-picks-state.ts";
 import {quotes,candles} from "./market.ts";
 import * as picksValidate from "../api/futures-validated.generated.js";
@@ -233,6 +234,16 @@ export class Workspace {
     async executionStatus(){
         return this.checked(this.local("/testnet/execution","GET",this.headers()),
             (v):v is {armed:boolean}=>typeof (v as {armed?:unknown})?.armed==="boolean",true);
+    }
+    async tradeAstraPicks(signal?:AbortSignal){
+        if(!standardEnabled||this.state.phase!=="ready"||!this.state.session)throw new WorkspaceAuthError(403);
+        let responseDate:string|null=null;
+        const request=this.futuresClient.GET("/expert-picks/intelligence",{...this.options(),
+            signal:signal?AbortSignal.any([signal,this.controller.signal]):this.controller.signal,
+            params:{header:this.headers()}}).then(result=>{responseDate=result.response.headers.get("date");return result;});
+        const board=await this.checked(request,picksValidate.TradeAstraPickBoard,true,true);
+        if(signal?.aborted||!coherentIntelligence(board))throw Error("Invalid TradeAstra market evidence");
+        return {board,serverAt:intelligenceReadTime(board,responseDate)};
     }
     async marketPicks(filters:MarketFilters){
         const permissions=this.state.session?.permissions;

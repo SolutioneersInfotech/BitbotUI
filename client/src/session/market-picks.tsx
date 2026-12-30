@@ -35,7 +35,7 @@ function Evidence({pick,now}:{pick:Pick;now:number}){
 
 function Card({pick:p,rank,now}:{pick:Pick;rank?:number;now:number}){
     return <article className="terminal-panel pick-card">
-        <header><div><p className="pick-eyebrow"><span className="pick-source-pill">TRADEASTRA · DELTA TESTNET DATA</span> {rank&&"#"+rank+" · "}{strategyName(p.strategy)} · {p.timeframe}</p>
+        <header><div><p className="pick-eyebrow"><span className="pick-source-pill">WORKSPACE SCANNER · DELTA TESTNET DATA</span> {rank&&"#"+rank+" · "}{strategyName(p.strategy)} · {p.timeframe}</p>
             <h3>{p.symbol} <span className={p.direction==="BUY"?"pick-buy":"pick-sell"}>{p.direction}</span></h3>
             <p className="pick-caption">Hypothetical · {outcome(p)}</p></div>
             <div className="pick-score"><strong>{p.score.points}/100</strong><span>Heuristic, not probability</span></div>
@@ -65,8 +65,8 @@ function Card({pick:p,rank,now}:{pick:Pick;rank?:number;now:number}){
     </article>;
 }
 
-export function MarketPicks(){
-    const [history,setHistory]=useState(false),[cursor,setCursor]=useState<string>();
+export function MarketPicks({initialHistory=false}:{initialHistory?:boolean}={}){
+    const [history,setHistory]=useState(initialHistory),[cursor,setCursor]=useState<string>();
     const [symbol,search]=useState(""),[strategy,choose]=useState(""),[direction,side]=useState("");
     const query=useMarketBoard(history?{view:"history",...(cursor?{cursor}:{})}:{view:"current"});
     const board=query.data;
@@ -88,15 +88,15 @@ export function MarketPicks(){
     const retry=()=>{void query.refetch({cancelRefetch:false});if(board&&!board.available)void settings.refetch({cancelRefetch:false});};
     const next=board?.nextCursor;
     return <section className="terminal-page expert-picks market-picks">
-        <header className="picks-heading"><div><h2>TradeAstra Picks</h2>
-            <p>In-house strategy scanner · approved market data only. Hypothetical plans and observed outcomes; heuristic scores are not probabilities.</p></div>
+        <header className="picks-heading"><div><h2>Workspace scanner</h2>
+            <p>Separate workspace-authorized strategy scanner · Delta India TESTNET data when approved. Hypothetical plans and observed outcomes; heuristic scores are not probabilities.</p></div>
             <PickViewControls history={history} toggle={()=>{setHistory(v=>!v);setCursor(undefined);}} refresh={retry} pending={query.isFetching}/>
         </header>
         {query.isPending?<DataState state="loading">Reading authorized scanners…</DataState>:
-        query.isError||!board?<DataState state="error" retry={retry}>{(query.error as {status?:number}|null)?.status===403?"TradeAstra Picks access is not available for this workspace. Review workspace permissions and approved data rights.":"TradeAstra Picks could not verify current market evidence."} {cursor&&<button className="terminal-button" onClick={()=>setCursor(undefined)}>First page</button>}</DataState>:
-        !available?<DataState state="unavailable"><span className="pick-state-copy">{unavailableReason==="no_approved_rights"?"No approved market data rights have been issued for this workspace.":unavailableReason==="scanner_disabled"?"Market scanning is disabled by the operator.":"TradeAstra Picks has no enabled, currently authorized market scanners."}</span>
+        query.isError||!board?<DataState state="error" retry={retry}>{(query.error as {status?:number}|null)?.status===403?"Workspace scanner access is not available for this workspace. Review workspace permissions and approved data rights.":"Workspace scanner could not verify current market evidence."} {cursor&&<button className="terminal-button" onClick={()=>setCursor(undefined)}>First page</button>}</DataState>:
+        !available?<DataState state="unavailable"><span className="pick-state-copy">{unavailableReason==="no_approved_rights"?"No approved market data rights have been issued for this workspace.":unavailableReason==="scanner_disabled"?"Market scanning is disabled by the operator.":"The workspace scanner has no enabled, currently authorized market scanners."}</span>
             <span className="pick-state-copy">A broker connection does not grant market-data publication rights. No market signals are displayed without verified coverage.</span>
-            <span className="pick-actions"><button className="terminal-button" onClick={retry} disabled={query.isFetching}>Check scanner availability</button><Link href="/expert-picks?view=settings">Scanner settings</Link></span></DataState>:
+            <span className="pick-actions"><button className="terminal-button" onClick={retry} disabled={query.isFetching}>Check scanner availability</button><Link href="/expert-picks?view=settings">Workspace scanner settings</Link></span></DataState>:
         <>
             <details className="terminal-panel scan-health">
                 <summary>Data source: Delta India TESTNET · Scanners · {Array.from(new Set(statuses)).map(s=>s+" "+statuses.filter(x=>x===s).length).join(" · ")}</summary>

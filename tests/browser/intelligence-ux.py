@@ -60,8 +60,10 @@ with sync_playwright() as pw:
             if key.startswith("/modes/") and key.endswith("/accounts"):
                 mode=key.split("/")[2];return r.fulfill(json=dict(items=[dict(scope=dict(tenantId=tenant,accountId=account,mode=mode),providerId="fixture",
                    label="Synthetic wallet",baseCurrency="USD",positionMode="netted",state="ready",version="1",permissions=["account.read"])]))
+            if key=="/expert-picks/intelligence":
+                return r.fulfill(json=dict(source="tradeastra",status="unavailable",reason="licensed_source_required",sourceCount=0,healthyCount=0,asOf=None,items=[]))
             if key=="/expert-picks/discovery":
-                return r.fulfill(status=404,json={})
+                raise AssertionError("Retired discovery called")
             if key=="/expert-picks":
                 if state["holdNextRead"]:
                     state["holdNextRead"]=False;heldPreview.append(r);return
@@ -169,6 +171,8 @@ with sync_playwright() as pw:
         prior=len(calls);page.goto(origin+"/expert-picks?view=lab")
         expect(page.get_by_role("link",name="TradeAstra Picks",exact=True)).to_have_attribute("aria-current","page")
         assert not any(k in ("/expert-picks/lab","/expert-picks/discovery") for k in calls[prior:])
+        expect(page.get_by_text("No licensed market-data source is configured",exact=False)).to_be_visible()
+        page.get_by_role("link",name="Workspace scanner",exact=True).click()
         expect(page.get_by_text("No approved market data rights",exact=False)).to_be_visible()
         state["market"]=True;page.get_by_role("button",name="Refresh",exact=True).click()
         expect(page.get_by_text("No current opportunities from fresh scanners.")).to_be_visible()
@@ -176,7 +180,7 @@ with sync_playwright() as pw:
         marketFilter.fill("BTC");marketDir=page.get_by_role("combobox",name="Direction");marketDir.select_option("SELL")
         reset=page.get_by_role("button",name="Reset filters");reset.click();expect(marketFilter).to_have_value("");expect(marketDir).to_have_value("")
         expect(reset).to_be_disabled()
-        page.get_by_role("link",name="Scanner settings",exact=True).first.click()
+        page.get_by_role("link",name="Workspace scanner settings",exact=True).first.click()
         expect(page.get_by_role("heading",name="Scanner settings")).to_be_visible()
 
         state["write"]=False;page.goto(origin+"/expert-picks?view=simulation")
@@ -184,11 +188,10 @@ with sync_playwright() as pw:
         expect(page.get_by_role("button",name="Notification preferences")).to_be_disabled()
         expect(cards).to_have_count(0)
         state["allowed"]=False;start_calls=len(calls);page.goto(origin+"/expert-picks")
-        expect(page.get_by_text("Market picks not authorized for this workspace")).to_be_visible()
-        expect(page.get_by_role("link",name="Workspace simulation")).to_have_count(0)
-        page.get_by_role("link",name="TradeAstra Picks",exact=True).click()
-        expect(page.get_by_text("TradeAstra Picks requires Expert Picks read permission",exact=False)).to_be_visible()
-        assert not any(k.startswith("/expert-picks") for k in calls[start_calls:])
+        expect(page.get_by_text("No licensed market-data source is configured",exact=False)).to_be_visible()
+        expect(page.get_by_role("link",name="Workspace scanner",exact=True)).to_have_count(0)
+        assert "/expert-picks/intelligence" in calls[start_calls:]
+        assert not any(k.startswith("/expert-picks") and k!="/expert-picks/intelligence" for k in calls[start_calls:])
         page.goto(origin+"/alpha-lab");expect(page.locator(".ws-restricted")).to_contain_text("research read and run grants")
         assert not errors,errors
         assert [m["action"] for m in mutations]==["subscribe","subscribe"]
