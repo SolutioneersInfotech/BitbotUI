@@ -60,6 +60,28 @@ export function positionSettlementCurrency(account:Account,position:Account["pos
     const currency=matches.length===1&&matches[0].symbol===position.symbol?matches[0].settlementCurrency:null;
     return currency&&/^[A-Z0-9]{1,12}$/.test(currency)&&account.positions.filter(p=>p.productId===position.productId).length===1?currency:null;
 }
+// The public position contract has no per-row qualification/version marker.
+// Legacy producers can expose raw venue unrealizedPnl, while newer producers
+// qualify it. Until the contract explicitly distinguishes those forms, only a
+// verified, matching aggregate for the sole open position proves a row amount.
+function canonicalPnl(value:string|null):string|null {
+    if(value===null)return null;
+    const match=/^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+    if(!match)return null;
+    const whole=match[2]!.replace(/^0+(?=\d)/, ""),fraction=(match[3]??"").replace(/0+$/, "");
+    return whole==="0"&&!fraction?"0":match[1]+whole+(fraction?"."+fraction:"");
+}
+export function qualifiedPositionPnl(account:Account,position:Account["positions"][number],now=Date.now()):{value:string;currency:string}|null {
+    if(!verifiedSnapshot(account,now)||openPositionCount(account)!==1||
+        !account.positions.includes(position)||canonicalPnl(position.size)==="0"||
+        account.positions.some(p=>!p.productId||canonicalPnl(p.size)==="0"&&p.unrealizedPnl!==null&&canonicalPnl(p.unrealizedPnl)!=="0")||
+        new Set(account.positions.map(p=>p.productId)).size!==account.positions.length)return null;
+    const currency=positionSettlementCurrency(account,position), aggregate=account.pnl.unrealized;
+    if(!currency||account.pnl.currency!==currency||aggregate===null)return null;
+    const normalized=canonicalPnl(aggregate);
+    if(normalized===null||position.unrealizedPnl!==null&&canonicalPnl(position.unrealizedPnl)!==normalized)return null;
+    return {value:aggregate,currency};
+}
 export function commandNeedsPerformance(account:Account|null):boolean{
     const open=openPositionCount(account);
     return !!account&&open!==null&&open>0&&!(account.pnl.currency&&account.pnl.unrealized!==null);

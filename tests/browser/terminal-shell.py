@@ -33,6 +33,7 @@ for i, state in enumerate(['stopped','paused','stopped']):
 data = {
  '/session':dict(userId=user,tenantId=tenant,sessionRevision='1',csrfToken=str(uuid.uuid4()),
                  expiresAt=(now+dt.timedelta(hours=1)).isoformat(timespec='milliseconds').replace('+00:00','Z'),permissions=['account.read','bot.manage','audit.read','research.read','picks.read']),
+ '/profile':dict(displayName=None),  # Guide reads the existing private profile; never writes on Skip.
  '/tenants':dict(items=[dict(tenantId=tenant,displayName='Atlas · Visual fixture',state='active')]),
  '/modes/BACKTEST/capabilities':dict(items=[]),
  '/market':dict(source='DELTA_INDIA_TESTNET',quotes=[dict(symbol=s,price=p,change=c,volume=None,
@@ -164,6 +165,7 @@ def workspaces(p,errors):
         if path=='/' and not guide_dismissed:
             tour=p.get_by_role('dialog',name='Welcome to TradeAstra')
             tour.wait_for()
+            expect(tour.get_by_role('textbox',name='Display name (optional)')).to_have_value('')
             tour.get_by_role('checkbox',name="Don't show again").check()
             tour.get_by_role('button',name='Skip tour').click()
             guide_dismissed=True
@@ -871,7 +873,13 @@ def portfolio(p,errors):
     expect(p.locator('.broker-context')).to_contain_text('Delta Exchange India · TESTNET')
     expect(p.locator('.broker-context .broker-verified')).to_have_text('Verified')
     expect(p.locator('.broker-context')).not_to_contain_text('Last verified')
-    expect(p.get_by_role('region',name='TESTNET positions')).to_contain_text('0.09 USD')
+    # Legacy raw amount with a catalog currency is not independent settlement proof.
+    position_table=p.get_by_role('region',name='TESTNET positions')
+    expect(position_table).to_contain_text('Position P&L not verified')
+    expect(position_table).not_to_contain_text('0.09 USD')
+    broker['pnl']=dict(realized=None,unrealized='0.09',currency='USD')
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(position_table).to_contain_text('0.09 USD',timeout=12000)
     expect(p.locator('.broker-sync-strip')).to_have_count(0)
     expect(p.get_by_role('link',name='Broker settings')).to_be_visible()
     expect(p.get_by_role('button',name='Refresh broker')).to_be_visible()
@@ -906,6 +914,7 @@ def portfolio(p,errors):
     select.select_option('SOLUSD')
     expect(p.get_by_text('No matching fills in this snapshot.')).to_be_visible()
     broker['positions']=[]
+    broker['pnl']=dict(realized=None,unrealized=None,currency=None)
     broker['balances'][1].update(balance='200',available='150',blockedMargin='50')
     p.goto(origin+'/portfolio?mode=testnet')
     # Wait for the lazy route to mount on shared runners, then keep the exact wallet count.

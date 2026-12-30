@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {createFuturesClient} from "../client/src/api/futures.generated.ts";
 import {TestnetPerformance} from "../client/src/api/futures-validated.generated.js";
 import {futuresApi} from "../client/src/session/futures-api.ts";
-import {currentPerformance,botPerformanceAt,performanceReason,openPositionCount,flatAccountPnl,positionSettlementCurrency,commandNeedsPerformance} from "../client/src/session/profit-performance-model.ts";
+import {currentPerformance,botPerformanceAt,performanceReason,openPositionCount,flatAccountPnl,positionSettlementCurrency,qualifiedPositionPnl,commandNeedsPerformance} from "../client/src/session/profit-performance-model.ts";
 import {formatDecimal} from "../client/src/components/terminal/financial.ts";
 const now=1700000000000,observedAt=new Date(now).toISOString(),id=randomUUID();
 const verified={state:"connected",enrolled:true,lastError:null,lastVerifiedAt:observedAt,
@@ -92,4 +92,30 @@ test("qualified position P&L requires unique matching currency and row identitie
         {...account,instruments:[{...instrument,settlementCurrency:"UNVERIFIED USD"}]},
         {...account,instruments:[instrument,instrument]}, {...account,positions:[position,position]},
     ]) assert.equal(positionSettlementCurrency(candidate,position),null);
+});
+
+
+test("legacy and current position rows need independent single-position aggregate proof",()=>{
+    const raw={productId:"84",symbol:"BTCUSD",size:"-1",unrealizedPnl:"-12345678901234567890.123456789012345678"};
+    const instrument={id:"84",symbol:"BTCUSD",settlementCurrency:"USD"};
+    const base={...verified,positions:[raw],instruments:[instrument],pnl:{currency:"USD",unrealized:raw.unrealizedPnl}};
+    const display=(account)=>qualifiedPositionPnl(account,account.positions[0],now);
+    assert.deepEqual(display(base),{currency:"USD",value:raw.unrealizedPnl});
+    assert.equal(formatDecimal(display(base).value," USD"),"-12,345,678,901,234,567,890.123456789012345678 USD");
+    const current={...base,positions:[{...raw,unrealizedPnl:null}]};
+    assert.deepEqual(display(current),display(base),"one verified aggregate suffices even if the legacy row has no amount");
+    const zero={...base,positions:[{...raw,unrealizedPnl:"0.00"}],pnl:{currency:"USD",unrealized:"-0.000"}};
+    assert.deepEqual(display(zero),{currency:"USD",value:"-0.000"});
+    const normalized={...base,positions:[{...raw,unrealizedPnl:"01.0100"}],pnl:{currency:"USD",unrealized:"1.01"}};
+    assert.deepEqual(display(normalized),{currency:"USD",value:"1.01"});
+    for(const candidate of [
+        {...base,pnl:{currency:null,unrealized:null}}, {...base,pnl:{currency:"INR",unrealized:raw.unrealizedPnl}},
+        {...base,pnl:{currency:"USD",unrealized:"0"}}, {...base,pnl:{currency:"USD",unrealized:"NaN"}},
+        {...base,positions:[{...raw,size:"0"}]}, {...base,positions:[{...raw,size:"invalid"}]},
+        {...base,positions:[raw,{...raw,productId:"85",size:"1"}]}, // filtering cannot hide another open row
+        {...base,positions:[raw,{...raw,size:"0",unrealizedPnl:null}]},
+        {...base,positions:[raw,{...raw,productId:"85",size:"0",unrealizedPnl:"0.01"}]},
+        {...base,instruments:[{...instrument,symbol:"ETHUSD"}]}, {...base,instruments:[instrument,instrument]},
+        {...base,state:"error"}, {...base,lastVerifiedAt:new Date(now-15000).toISOString()},
+    ])assert.equal(display(candidate),null);
 });
