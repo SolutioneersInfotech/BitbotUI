@@ -1,4 +1,4 @@
-// Versioned, browser-only UX preference. Never stores credentials or grants.
+// Versioned, browser-only UX preferences. Never stores credentials or grants.
 import { workspaceAccess } from "./runtime-profile.ts";
 import { standardRoute, destinations } from "./standard-routes.ts";
 
@@ -22,9 +22,29 @@ export function rememberGuideDismissal(key: string, permanent: boolean, persiste
   }
 }
 
-export type GuideLink = { path: string; label: string };
+const stepIds=["welcome","broker","markets","automation","risk"] as const;
+type GuideStepId=typeof stepIds[number];
+
+// A paused step is presentation state for this tab only, separate from
+// explicit dismissal. It never changes authorization, session, or broker mode.
+export function guideProgress(key:string,tab?:PreferenceStorage):GuideStepId|undefined{
+  try{
+    const raw=tab?.getItem(key+":step");
+    return stepIds.find(id=>id===raw);
+  }catch{return undefined;}
+}
+export function rememberGuideProgress(key:string,step:GuideStepId|undefined,tab?:PreferenceStorage){
+  try{tab?.setItem(key+":step",step??"");}catch{/* optional preference */}
+}
+
+export type GuideSetup = "paper" | "delta-testnet";
+export function parseGuideSetup(value:string|null):GuideSetup|undefined{
+  return value==="paper"||value==="delta-testnet"?value:undefined;
+}
+
+export type GuideLink = { path: string; label: string; description?:string };
 export type GuideStep = {
-  id: "welcome" | "broker" | "markets" | "automation" | "risk";
+  id: GuideStepId;
   title: string;
   summary: string;
   bullets: string[];
@@ -33,54 +53,74 @@ export type GuideStep = {
 
 export function guideSteps(permissions: readonly string[]): GuideStep[] {
   const access = workspaceAccess(permissions);
-  const can = (path: keyof typeof destinations) => {
-    const route = standardRoute(path, permissions);
-    return route !== "unavailable";
-  };
+  const accountRead=permissions.includes("account.read");
+  const eligible=access.bots&&accountRead;
   const links = (...paths: (keyof typeof destinations)[]): GuideLink[] =>
-    paths.filter(can).map(path => ({path,label:destinations[path]}));
+    paths.filter(path=>standardRoute(path,permissions)===path).map(path => ({path,label:destinations[path]}));
+  const profile={path:"/settings",label:"Profile & Workspace"};
+  const marketLinks=[...(accountRead?[...links("/markets"),{path:"/analysis",label:"Technical Analysis"}]:[]),
+    ...links("/strategies"),...(access.research&&permissions.includes("research.run")?[{path:"/alpha-lab",label:"Alpha Lab"}]:[]),
+    ...(access.picks?[{path:"/expert-picks",label:"Expert Picks"}]:[])];
+  const monitoring=links("/portfolio","/risk","/profit","/flight-recorder");
   return [
     {
       id: "welcome", title: "Welcome to TradeAstra",
-      summary: "Your workspace brings broker connectivity, market analysis and strategy tools together.",
-      bullets: ["Command Center is your starting point for workspace activity and portfolio status.",
-        "Use the left navigation to move between trading, intelligence, management and operations.",
-        "Workspace settings lets you select your authorized organization and account."],
-      links: [],
+      summary: "Review your workspace and explore the features that your account is authorized to use. No broker or security enrollment is required to continue.",
+      bullets: ["Use the navigation to explore available trading, intelligence, management and operations views.",
+        "Profile & Workspace shows your current membership, permissions, authorized organizations and team controls.",
+        "You can skip this guide now or pause it while exploring any linked view."],
+      links: [{...profile,description:"Review your current membership and workspace access."}],
     },
     {
-      id: "broker", title: "Connect your first broker",
-      summary: "Broker setup takes place in Integrations. You can explore the platform without connecting a broker.",
-      bullets: ["Choose a broker and an available environment from the integrations directory.",
-        "Use the broker's authorized connection flow and follow its verification instructions.",
-        "Start with PAPER or an eligible TESTNET connection. Read-only access and execution access are different; LIVE trading is disabled."],
-      links: [{path:"/integrations",label:"Integrations"}],
+      id: "broker", title: "Choose your starting workspace",
+      summary: "You do not need to connect an exchange to explore TradeAstra. Pick the setup that suits your current access.",
+      bullets: eligible?[
+        "PAPER uses a simulated wallet without exchange credentials. Start here to practice without real orders.",
+        "Delta TESTNET uses a separate demo account and verified TESTNET credentials.",
+        "Broker setup never enables LIVE trading. Read-only access and execution access are different."
+      ]:[
+        "Your current permissions do not include the account, bot and audit grants needed for execution setup.",
+        "Review available connections in Integrations or ask your workspace administrator to review access.",
+        "You can continue without linking an account. LIVE trading remains disabled."
+      ],
+      links: [...(eligible?[
+        {path:"/integrations?setup=paper",label:"Start with PAPER",description:"Recommended · virtual wallet, no broker credentials."},
+        {path:"/integrations?setup=delta-testnet",label:"Set up Delta TESTNET",description:"Demo account and TESTNET credentials only."}
+      ]:[]),{path:"/integrations",label:"Integrations",description:"Browse available broker setup guides."}],
     },
     {
       id: "markets", title: "Explore markets and intelligence",
-      summary: "Use the market and research screens to understand instruments before making decisions.",
-      bullets: ["Markets and Technical Analysis let you explore available instruments and price charts.",
-        "Strategies and Alpha Lab help you inspect supported strategy configurations and replay historical scenarios where authorized.",
-        "Expert Picks provides research signals where available. Check the data mode, timestamps and availability; signals do not guarantee returns."],
-      links: [...(permissions.includes("account.read") ? [...links("/markets"),{path:"/analysis",label:"Technical Analysis"}] : []),
-        ...links("/strategies"), ...(access.research && permissions.includes("research.run") ? [{path:"/alpha-lab",label:"Alpha Lab"}] : []),
-        ...(access.picks ? [{path:"/expert-picks",label:"Expert Picks"}] : [])],
+      summary: marketLinks.length?"Use authorized market and research screens to understand instruments before making decisions.":"Market and research views depend on the current workspace grants.",
+      bullets: [
+        ...(accountRead?["Technical Analysis shows available price charts and instrument information."]:[]),
+        ...(access.research?["Research views help you inspect supported strategy configurations; backtest runs require additional permission."]:[]),
+        ...(access.picks?["Expert Picks provides research signals where available. Check the data mode and timestamps; signals do not guarantee returns."]:[]),
+        "Missing or unavailable features require an authorized workspace, not a change to your sign-in."
+      ],
+      links: marketLinks,
     },
     {
       id: "automation", title: "Get familiar with automation",
-      summary: "Explore strategy controls and bot status before running any automated workflow.",
-      bullets: ["Automation Studio shows eligible bot workflows for the selected broker and mode.",
+      summary: access.bots?"Explore eligible strategy controls and bot status before running any automated workflow.":"Automation Studio requires bot management and audit permissions.",
+      bullets: access.bots?[
+        "Automation Studio shows eligible bot workflows for the selected broker and mode.",
         "Check the instrument, strategy parameters, account and risk limits before configuring a bot.",
-        "PAPER uses simulated wallets; TESTNET depends on broker qualification. This guide never starts a bot or submits orders."],
+        "PAPER uses simulated wallets; TESTNET depends on qualification. This guide never starts a bot or submits orders."
+      ]:[
+        "Explore your authorized read and research features instead.",
+        "Review current permissions under Profile & Workspace before requesting bot access."
+      ],
       links: access.bots ? links("/Automation-page") : [],
     },
     {
       id: "risk", title: "Monitor your workspace",
-      summary: "Review portfolio and operational health regularly, and keep risk controls visible.",
-      bullets: ["Portfolio Intelligence displays available account and position information. Risk Guardian and Profit Manager show supported controls and status.",
-        "Flight Recorder provides available operational and execution history for review.",
-        "You can reopen this guide at any time using the help button in the workspace header."],
-      links: links("/portfolio","/risk","/profit","/flight-recorder"),
+      summary: monitoring.length?"Review portfolio and operational health regularly, and keep risk controls visible.":"Your available account and risk views depend on workspace permissions.",
+      bullets: [
+        ...(monitoring.length?["Portfolio Intelligence, Risk Guardian and Profit Manager expose supported account and risk information.",
+          "Flight Recorder provides available operational and execution history for review."]:["Ask an administrator if you need additional access."]),
+        "You can reopen this guide at any time using the help button in the workspace header."
+      ],
+      links: monitoring,
     },
   ];
 }

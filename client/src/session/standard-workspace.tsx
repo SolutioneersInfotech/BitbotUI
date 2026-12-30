@@ -10,6 +10,7 @@ const ProfileWorkspace=lazy(()=>import("./profile-workspace"));
 import {Launch} from "@/components/terminal/launch";
 
 import type {WorkspaceSelection} from "./use-workspace-selection";
+import {parseGuideSetup} from "./onboarding-guide-model";
 
 export default function StandardWorkspace({selection}:{selection:WorkspaceSelection}){
 
@@ -43,7 +44,7 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
     </select></label>
     {selection.failed&&<button className="terminal-button" onClick={selection.retry}>Retry broker discovery</button>}
    </section>
-   <BrokerDirectory selection={selection}/>
+   <BrokerDirectory selection={selection} guidedSetup={parseGuideSetup(params.get("setup"))}/>
  </div>:
  surface==='research'?<Research/>:surface==='picks'?<Picks/>:surface==='pick-chart'?<PickChart/>:
  surface==='analysis'&&state.session?.permissions.includes("account.read")?<section className="terminal-page ta-analysis-page"><h1>Technical Analysis</h1><MarketView analysis/></section>:
