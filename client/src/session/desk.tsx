@@ -70,7 +70,7 @@ export function Step({n,title,children}:{n:number;title:string;children:ReactNod
 export function Confirm({name,icon,description,disabled,run}:{name:string;icon?:ReactNode;description:string;disabled:boolean;run:()=>void}){
     const [open,set]=useState(false);
     return <Dialog open={open} onOpenChange={set}>
-        <Button disabled={disabled} onClick={()=>set(true)}>{icon}{name}</Button>
+        <Button title={icon?name:undefined} disabled={disabled} onClick={()=>set(true)}>{icon}{name}</Button>
         <DialogContent><DialogTitle>{name}?</DialogTitle><DialogDescription>{description}</DialogDescription>
             <DialogFooter><Button onClick={()=>set(false)}>Cancel</Button>
                 <Button primary disabled={disabled} onClick={()=>{set(false);run();}}>Confirm {name.toLowerCase()}</Button></DialogFooter>

@@ -1,3 +1,4 @@
+import {Ellipsis} from "lucide-react";
 import {BotIdentity} from "./bot-identity";
 import {useEffect,useState,useRef} from "react";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
@@ -35,7 +36,7 @@ export function RetirementActions({row,exposure,current,displayCurrent=current,c
     return <details className="bot-secondary" onKeyDown={e=>{
         if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus();}
     }}>
-        <summary className="terminal-button">More actions ▾</summary>
+        <summary className="terminal-button" title="More actions"><Ellipsis size={16} aria-hidden="true"/>More actions ▾</summary>
         <div>
             {exposure&&<small>{exposure}</small>}
             {(!displayCurrent||!row||!fresh(row)||!row.generation)&&<Button disabled={refreshBusy} onClick={refresh}>

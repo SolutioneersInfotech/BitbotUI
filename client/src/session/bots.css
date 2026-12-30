@@ -85,9 +85,29 @@
 .bot-evidence { display:block; font-variant-numeric:tabular-nums; }
 .studio-cards .futures-actions{gap:6px;flex-wrap:wrap}
 .studio-cards .terminal-button{font-size:12px;padding-inline:9px}
-.bot-commands { display:flex; flex-wrap:wrap; flex-basis:100%; gap:6px; }
+.bot-toolbar { container: bot-actions / inline-size; }
+.bot-commands { display:contents; }
 .bot-commands:empty { display:none; }
-.bot-commands .terminal-button { flex:1 0 auto; padding-inline:6px; }
+.terminal-shell.atlas .bot-card .bot-toolbar :is(.bot-commands button, button[aria-expanded], summary) { white-space:nowrap; padding-inline:4px; min-width:30px; font-size:var(--bot-action-size,12px); }
+.bot-toolbar .bot-commands button { flex:1 0 auto; }
+.bot-toolbar > button svg, .bot-toolbar summary svg { display:none; }
+.bot-toolbar .bot-secondary { display:contents; }
+.bot-toolbar .bot-secondary::details-content { flex-basis:100%; min-width:0; }
+.bot-toolbar .bot-secondary > div { flex-basis:100%; min-width:0; }
+@container bot-actions (max-width:390px) {
+ .bot-toolbar .terminal-button { --bot-action-size:11px; }
+}
+@container bot-actions (max-width:480px) {
+ .bot-toolbar:has(.bot-commands button:nth-child(3)) :is(button[aria-expanded],summary) { --bot-action-size:0; gap:0; width:32px; }
+ .bot-toolbar:has(.bot-commands button:nth-child(3)) :is(button[aria-expanded],summary) svg { display:block; }
+}
+@container bot-actions (max-width:354px) {
+ .bot-toolbar > button.terminal-button, .bot-toolbar summary.terminal-button { --bot-action-size:0; gap:0; width:32px; }
+ .bot-toolbar > button svg, .bot-toolbar summary svg { display:block; }
+}
+@container bot-actions (max-width:350px) {
+ .bot-toolbar .bot-commands button.terminal-button { --bot-action-size:0; gap:0; min-width:30px; }
+}
 .bot-commands .bot-emergency { color:var(--astra-negative); }
 .bot-commands + button { margin-right:auto; }
 .bot-secondary{min-width:0}

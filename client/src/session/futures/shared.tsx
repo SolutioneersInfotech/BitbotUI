@@ -75,8 +75,8 @@ export function Header({title,description,children}:{title:string;description:st
     return <header className="futures-heading"><div><h1>{title}</h1><p>{description}</p></div>{children}</header>;
 }
 
-export function Button({children,onClick,disabled=false,primary=false}:{children:ReactNode;onClick:()=>void;disabled?:boolean;primary?:boolean}) {
-    return <button type="button" className={"terminal-button"+(primary?" futures-primary":"")} onClick={onClick} disabled={disabled}>{children}</button>;
+export function Button({children,onClick,disabled=false,primary=false,title}:{title?:string;children:ReactNode;onClick:()=>void;disabled?:boolean;primary?:boolean}) {
+    return <button type="button" title={title} className={"terminal-button"+(primary?" futures-primary":"")} onClick={onClick} disabled={disabled}>{children}</button>;
 }
 
 export const money=(v:string|null|undefined)=>formatDecimal(v,v==null?"":" USD");
