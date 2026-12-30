@@ -128,7 +128,7 @@ def workspaces(p,errors):
         ('/profit','Profit Manager','Account performance'),
         ('/flight-recorder','Flight Recorder','Event ledger'),
         ('/strategies','Strategies','Strategy catalogue'),
-        ('/markets','Markets','TESTNET instruments'),
+        ('/markets','Markets','Market screener'),
         ('/integrations','Broker integrations','Refresh snapshot'),
         ('/analysis','Technical Analysis','Add to watchlist'),
         ('/expert-picks?view=simulation','Expert Picks','In-app inbox'),
