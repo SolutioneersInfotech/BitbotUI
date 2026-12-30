@@ -5,7 +5,7 @@ import type {adapter} from "./broker-read";
 
 // Only local, reviewed destinations. Never derive a link from a directory label,
 // a session or an OAuth authorization URL.
-type SetupId=NonNullable<ReturnType<typeof adapter>>["environment"]|"upstox-sandbox"|"choice"|"india-testnet";
+type SetupId=NonNullable<ReturnType<typeof adapter>>["environment"]|"upstox-sandbox"|"india-testnet";
 type Guide={
   account?:string;
   portal:string;
@@ -68,10 +68,6 @@ const guides:Record<SetupId,Guide>={
     account:"https://demo.delta.exchange/",portal:"https://demo.delta.exchange/app/account/manageapikeys",action:"Create demo key",
     steps:["Create or sign in to a Delta Exchange India demo account. In API Management, create a key for that demo account only.",
       "Once authorized, enter the TESTNET key and secret in the connection form and choose Verify & connect TESTNET. Never enter production keys."],
-  },
-  choice:{
-    account:"https://choiceindia.com/open-free-demat-account",portal:"https://finx.choiceindia.com/api/OpenAPI/Info",action:"FinX API guide",
-    steps:["You can open an account with Choice. TradeAstra can’t link Choice accounts yet, so no API key is needed here."],
   },
 };
 

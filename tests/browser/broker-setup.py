@@ -76,7 +76,6 @@ hosts = {
     "bybit-testnet": ["testnet.bybit.com"] * 2,
     "binance-spot-testnet": ["testnet.binance.vision"],
     "binance-usdm-demo": ["demo.binance.com"],
-    "Choice Broking": ["choiceindia.com", "finx.choiceindia.com"],
     "unknown-read": [],
     "Synthetic PAPER": [],
 }
@@ -99,12 +98,21 @@ with sync_playwright() as p:
             return page.locator("article").filter(has=page.locator(".broker-tags span", has_text=name))
         panels = {"upstox-sandbox": ("upstox-read", "Sandbox"), "dhan-sandbox": ("dhan-read", "Sandbox"),
                   "binance-usdm-demo": ("binance-spot-testnet", "Futures demo")}
+        expect(card("Choice Broking")).to_have_count(0)
+        page.get_by_role("button", name="India", exact=True).click()
+        expect(profile("upstox-read")).to_be_visible()
+        expect(card("Choice Broking")).to_have_count(0)
+        search = page.get_by_role("searchbox", name="Search brokers")
+        search.fill("Choice")
+        expect(page.get_by_text("No matching profiles.", exact=True)).to_be_visible()
+        search.clear()
+        page.get_by_role("button", name="All", exact=True).click()
         for name, expected in hosts.items():
             if name in panels:
                 initial, tab = panels[name]
                 profile(initial).get_by_role("button", name=tab, exact=True).click()
                 expect(profile(initial)).to_have_count(0)
-            item = card(name) if name in ["Choice Broking", "Synthetic PAPER"] else profile(name)
+            item = card(name) if name == "Synthetic PAPER" else profile(name)
             expect(item).to_have_count(1)
             assert [urlsplit(a.get_attribute("href")).hostname for a in item.locator("a").all()] == expected
             if expected:

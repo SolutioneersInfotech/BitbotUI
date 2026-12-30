@@ -14,7 +14,7 @@ import {TeamPanel,useTeam} from "./workspace-team";
 import Integrations from "./integrations";
 import "./brokers.css";
 
-const logos:Record<string,string>={upstox:"upstox.png",kite:"kite.png",dhan:"dhan.png",angel:"angel.ico",fyers:"fyers.png",bybit:"bybit.ico",binance:"binance.ico",choice:"choice.ico",delta:"delta.png"};
+const logos:Record<string,string>={upstox:"upstox.png",kite:"kite.png",dhan:"dhan.png",angel:"angel.ico",fyers:"fyers.png",bybit:"bybit.ico",binance:"binance.ico",delta:"delta.png"};
 function Brand({provider,name}:{provider:string;name:string}){
   return <h2 className="broker-brand">{Object.hasOwn(logos,provider)&&<img alt="" width={32} height={32} src={"/brokers/"+logos[provider]}/>}{name}</h2>;
 }
@@ -87,7 +87,6 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
     });
   }
   const delta=match("Delta Exchange India TESTNET","Crypto");
-  const choice=match("Choice Broking","India");
   const paper=match("Synthetic PAPER","Simulation");
   const cards=s.profiles?.filter(p=>match([p.label,p.environment,p.provider,...p.markets].join(" "),p.markets.includes("crypto")?"Crypto":"India"));
   const groups=new Map<string,Profile[]>();
@@ -157,9 +156,7 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
           {setup&&<BrokerSetup key={p.environment} id={setup} label={p.label}/>}
         </article>;
       })}
-      {choice&&<article className="ws-panel"><Brand provider="choice" name="Choice Broking"/><p>Unavailable · Identity and data contracts pending qualification.</p>
-        <BrokerSetup id="choice" label="Choice Broking"/></article>}
-      {!choice&&!delta&&!paper&&!cards?.length&&s.directory.isSuccess&&<p>No matching profiles.</p>}
+      {!delta&&!paper&&!cards?.length&&s.directory.isSuccess&&<p>No matching profiles.</p>}
     </div>
   </section>;
 }
