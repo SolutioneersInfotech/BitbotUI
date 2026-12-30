@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {useSessionFoundation} from "./provider";
 import {DemoRequestError} from "./workspace";
-import {currentPerformance,type Account} from "./profit-performance-model";
+import {currentPerformance,qualifiedAccountPerformance,qualifiedBotEvidence,type Account} from "./profit-performance-model";
 import {verifiedSnapshot} from "./testnet-state";
 // Scope and timing only; query values remain in the authorized workspace cache.
 const latestRead=new WeakMap<object,{scope:string;cut:string;started:number;owner:object}>();
@@ -60,16 +60,19 @@ export function useTestnetPerformance(account:Account|null,enabled:boolean){
         },
         enabled:ready,staleTime:Infinity,gcTime:0,refetchOnMount:"always",refetchOnWindowFocus:false,refetchOnReconnect:false,retry:false,
     });
-    const evidence=allowed&&query.isSuccess&&query.isFetchedAfterMount&&!query.isPlaceholderData&&query.fetchStatus!=="paused"?
+    const evidence=allowed&&query.isSuccess&&query.isFetchedAfterMount&&!query.isPlaceholderData&&query.fetchStatus==="idle"?
         currentPerformance(account,query.data):null;
-    const oldApi=query.error instanceof DemoRequestError&&query.error.status===404;
+    const accountEvidence=qualifiedAccountPerformance(account,evidence);
+    const markedBots=evidence?.bots.some(item=>qualifiedBotEvidence(evidence,item))??false;
+    const oldApi=query.error instanceof DemoRequestError&&(query.error.status===404||query.error.status===422);
     const status=!allowed?"The current session lacks permission to read TESTNET performance.":!account?"Verify the TESTNET broker snapshot to read performance.":query.isError?
-        oldApi?"The deployed API does not support scoped performance yet.":"Performance could not be read. Retry the read-only request.":
-        (query.isFetching||query.isPending&&delay>0)&&!evidence?"Reading the current verified snapshot…":!evidence?"Current performance evidence is unavailable or has changed.":"";
+        oldApi?"The deployed API does not support qualified performance evidence yet.":"Performance could not be read. Retry the read-only request.":
+        (query.isFetching||query.isPending&&delay>0)&&!evidence?"Reading the current verified snapshot…":!evidence?"Current performance evidence is unavailable or has changed.":
+        !accountEvidence&&!markedBots?"Current qualified performance evidence is unavailable or has changed.":!accountEvidence?"Account evidence is unavailable; independently qualified bot journal values are separate.":"";
     const refresh=()=>{
         if(!ready||query.isFetching)return;
         manual.current=cut;
         void query.refetch().finally(()=>{manual.current=undefined;});
     };
-    return {evidence,allowed,ready,status,query,refresh};
+    return {evidence,accountEvidence,allowed,ready,status,query,refresh};
 }

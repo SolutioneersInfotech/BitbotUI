@@ -23,15 +23,20 @@ test("workspace projections distinguish missing balances and merge journal evide
     assert.match(chips,/USD.*0 \/ 84.27422164.*0.00%.*ETH.*33.33%/);
     assert.doesNotMatch(chips,/INR|BTC|unavailable/i);
     const {TestnetProfitPerformance}=await server.ssrLoadModule("/client/src/session/profit-performance.tsx");
-    const flatReport=(positions,unrealized=null,byCurrency=[])=>renderToStaticMarkup(createElement(TestnetProfitPerformance,{
-        account:{positions,pnl:{unrealized,currency:"USD"}},bots:[],rows:[],performance:{query:{},evidence:{account:{state:"flat",byCurrency}}}
+    const observedAt=new Date().toISOString();
+    const flatReport=(positions,unrealized=null,byCurrency=[],currency=unrealized===null?null:"USD")=>renderToStaticMarkup(createElement(TestnetProfitPerformance,{
+        account:{provider:"delta-india",environment:"india-testnet",mode:"TESTNET",state:"connected",enrolled:true,lastError:null,lastVerifiedAt:observedAt,positions,pnl:{unrealized,currency}},bots:[],rows:[],
+        performance:{query:{},evidence:{mode:"TESTNET",observedAt,accountPnlEvidence:{revision:"verified-account-pnl.1",observedAt},account:{state:"flat",byCurrency},bots:[]}}
     }));
-    assert.match(flatReport([]),/Unrealized P&amp;L · 0.00 · No open positions/);
+    assert.match(flatReport([]),/Verified flat · No open positions. Settlement denomination unavailable/);
     assert.match(flatReport([]),/Historical account realized P&amp;L<\/strong><span>Unavailable/);
     assert.doesNotMatch(flatReport([{size:"-1"}]),/No open positions/);
     assert.match(flatReport([],"0.01"),/Open-position realized and unrealized P&amp;L: Unavailable/);
-    assert.doesNotMatch(flatReport([],"0.01"),/Unrealized P&amp;L · 0.00/);
+    assert.doesNotMatch(flatReport([],"0.01"),/Verified flat/);
     const zero={value:"0",reason:"available"};
+    const byCurrency=[{currency:"USD",realizedOpen:zero,unrealized:zero}];
+    assert.match(flatReport([],"0",byCurrency),/0 USD/);
+    assert.doesNotMatch(flatReport([],null,byCurrency,"USD"),/0 USD|No open positions/);
     assert.doesNotMatch(flatReport([{size:"1"}],null,[{currency:"USD",realizedOpen:zero,unrealized:zero}]),/0 USD|No open positions/);
     const {events}=await server.ssrLoadModule("/client/src/session/activity.tsx");
     const fill={productId:"84",id:"abc",symbol:"BTCUSD",size:"1",side:"buy",price:"95000",fee:null,createdAt:"1700000000123456"};

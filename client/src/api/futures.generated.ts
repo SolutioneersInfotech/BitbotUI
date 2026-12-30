@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "bf060aa44a0222fb1399e0a43f8707dcdc5c79ea84103b0cfa8b3ec3c91e87c8" as const;
+export const futuresContractDigest = "076cd6ba307781df7436b62f3006a2e4da42948e4738052fbfb12a863c2bf6c1" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -3507,7 +3507,21 @@ export interface components {
                 realized: components["schemas"]["TestnetPerformanceValue"];
                 unrealized: components["schemas"]["TestnetPerformanceValue"];
                 fees: components["schemas"]["TestnetPerformanceValue"];
+                /** @description Current per-bot revision and independently qualified available values only; unavailable members remain unavailable. Same cut as observedAt. */
+                pnlEvidence?: {
+                    /** @constant */
+                    revision: "verified-bot-pnl.1";
+                    /** Format: date-time */
+                    observedAt: string;
+                };
             }[];
+            /** @description Current account snapshot scope and display proof; unavailable denominated amounts remain unavailable. Same cut as observedAt. */
+            accountPnlEvidence?: {
+                /** @constant */
+                revision: "verified-account-pnl.1";
+                /** Format: date-time */
+                observedAt: string;
+            };
         };
         StrategyBacktestResult: {
             /** @enum {string} */
@@ -6449,7 +6463,10 @@ export interface operations {
     };
     getTestnetPerformance: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opt in to current scoped account and independent bot P&L evidence revision 1. Omit for strict legacy response shape. */
+                accountPnlEvidence?: "v1";
+            };
             header?: never;
             path?: never;
             cookie?: never;

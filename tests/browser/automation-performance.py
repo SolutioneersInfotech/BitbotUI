@@ -69,7 +69,7 @@ with sync_playwright() as pw:
                     balances=[dict(asset="USD",balance="1000",available="950",blockedMargin="50")],
                     positions=[] if state["flat"] else [dict(productId="84",symbol="BTCUSD",size="2",entryPrice="95000",markPrice="95100",
                           margin="50",liquidationPrice=None,unrealizedPnl=None)],
-                    orders=[],fills=[],instruments=instruments,pnl=dict(realized=None,unrealized=None,currency="USD"))
+                    orders=[],fills=[],instruments=instruments,pnl=dict(realized=None,unrealized="0" if state["flat"] else None,currency="USD" if state["flat"] or state["missing"] else None))
             if key=="/testnet/bots":
                 return dict(mode="TESTNET",brokerState="connected",strategies=[strategy],frames=["5m"],instruments=instruments,
                     items=[{**b,"revision":state["revision"] if i==0 else "4"} for i,b in enumerate(bots)])
@@ -80,18 +80,21 @@ with sync_playwright() as pw:
                     snapshotFresh=True,verifiedAt=state["cut"]) for i,b in enumerate(bots)])
             if key=="/testnet/performance":
                 cut=state["old_cut"] or state["cut"]
-                if state["stale_cut"]:cut="2000-01-01T00:00:00Z"
+                if state["stale_cut"]:cut="2000-01-01T00:00:00.000Z"
                 values=[dict(currency="USD",realizedOpen=known("0"),unrealized=known("-0.000000000000000001")),
                         dict(currency="INR",realizedOpen=known(huge),unrealized=missing("missing_mark"))]
                 if state["flat"]:values=[dict(currency="USD",realizedOpen=known("0"),unrealized=known("0"))]
                 if state["missing"]:values=[dict(currency="USD",realizedOpen=missing("missing_evidence"),unrealized=missing("missing_mark"))]
-                return dict(mode="TESTNET",observedAt=cut,account=dict(state="flat" if state["flat"] else "open_positions",byCurrency=values),
+                result=dict(mode="TESTNET",observedAt=cut,account=dict(state="flat" if state["flat"] else "open_positions",byCurrency=values),
                     historicalRealized=history,bots=[
                         dict(id=bot_ids[0],revision=state["perf_revision"],currency="USD",realized=known("-0.05"),
                              unrealized=known("0.2"),fees=known("0.05")),
                         dict(id=bot_ids[1],revision="4",currency="USD",realized=known("0"),unrealized=known("0"),fees=known("0")),
                         dict(id=bot_ids[2],revision="4",currency=None,realized=missing("incomplete_journal"),
                              unrealized=missing("incomplete_journal"),fees=missing("missing_evidence"))])
+                result["accountPnlEvidence"]=dict(revision="verified-account-pnl.1",observedAt=cut)
+                for item in result["bots"][:2]:item["pnlEvidence"]=dict(revision="verified-bot-pnl.1",observedAt=cut)
+                return result
             return None
         def route(r):
             u=urlsplit(r.request.url)
@@ -102,7 +105,7 @@ with sync_playwright() as pw:
             key=u.path[7:];calls.append(key)
             if key=="/testnet/performance":
                 perf_times.append(time.monotonic())
-                assert not u.query,"Performance endpoint must be scoped by session, not caller identity"
+                assert u.query=="accountPnlEvidence=v1","Exactly one versioned scoped read, no caller identity"
                 if state["failure"]:return r.fulfill(status=state["failure"],json={})
             result=fixture(key)
             return r.fulfill(json=result) if result is not None else r.fulfill(status=503,json={})

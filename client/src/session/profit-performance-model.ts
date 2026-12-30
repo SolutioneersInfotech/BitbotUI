@@ -17,28 +17,50 @@ export const performanceReason:Record<Exclude<PerformanceValue["reason"],"availa
     incomplete_journal:"Confirmed execution evidence is incomplete or ambiguous.",
 };
 
-// The venue snapshot time and account/workspace query key, not the HTTP return
-// time, are the validity cut. Reject duplicate identities instead of choosing
-// one arbitrary amount in a contradictory typed response.
+const canonicalCut=(value:string|null):value is string=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&
+    Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
+// Validate the shared envelope independently from account/bot evidence. A
+// legacy response can match the broker cut but still lacks qualification.
 export function currentPerformance(account:Account|null,value:Performance|undefined,now=Date.now()):Performance|null{
-    const open=openPositionCount(account);
-    if(!account||!verifiedSnapshot(account,now)||!value||value.observedAt!==account.lastVerifiedAt||open===null||
-        value.account.state==="flat"&&!flatAccountPnl(account,open)||
-        value.account.state==="open_positions"&&open===0||
-        value.account.state==="unavailable"||
-        new Set(value.account.byCurrency.map(x=>x.currency)).size!==value.account.byCurrency.length||
-        new Set(value.bots.map(x=>x.id)).size!==value.bots.length||
-        value.account.state==="unverified_currency"&&value.account.byCurrency.some(r=>r.realizedOpen.value!==null||r.unrealized.value!==null)||
-        value.account.state==="flat"&&value.account.byCurrency.some(r=>[r.realizedOpen.value,r.unrealized.value].some(v=>v!==null&&!/^0(?:\.0+)?$/.test(v))))return null;
+    if(!account||account.provider!=="delta-india"||account.environment!=="india-testnet"||account.mode!=="TESTNET"||
+        !verifiedSnapshot(account,now)||!value||value.mode!=="TESTNET"||!canonicalCut(value.observedAt)||value.observedAt!==account.lastVerifiedAt||
+        new Set(value.bots.map(x=>x.id)).size!==value.bots.length)return null;
     return value;
 }
-
+export function qualifiedAccountPerformance(account:Account|null,value:Performance|null|undefined,now=Date.now()):Performance["account"]|null{
+    if(!account||!value||!currentPerformance(account,value,now)||value.accountPnlEvidence?.revision!=="verified-account-pnl.1"||
+        value.accountPnlEvidence.observedAt!==value.observedAt)return null;
+    const projection=value.account,open=openPositionCount(account),rows=projection.byCurrency;
+    if(projection.state==="unavailable"||new Set(rows.map(x=>x.currency)).size!==rows.length||rows.some(x=>!validCurrency(x.currency)))return null;
+    // Marked withholding is not authority to display any numerical value.
+    if(projection.state==="unverified_currency")return rows.length===0&&account.pnl.unrealized===null&&account.pnl.currency===null?projection:null;
+    if(open===null||projection.state==="flat"&&(!compatibleFlatAccount(account,open)||!matchingFlatProjection(account,open,rows,now)))return null;
+    if(projection.state==="open_positions"){
+        if(open===0||!rows.length)return null;
+        // The producer derives the optional legacy scalar from the same proof;
+        // use it only as a consistency guard, never as a source of displayed P&L.
+        if(rows.length===1?(account.pnl.currency!==rows[0].currency||account.pnl.unrealized!==rows[0].unrealized.value):
+            (account.pnl.currency!==null||account.pnl.unrealized!==null))return null;
+    }
+    return projection;
+}
+export function qualifiedBotEvidence(data:Performance,item:Performance["bots"][number]){
+    return canonicalCut(data.observedAt)&&item.pnlEvidence?.revision==="verified-bot-pnl.1"&&item.pnlEvidence.observedAt===data.observedAt&&
+        validCurrency(item.currency)&&[item.realized,item.unrealized,item.fees].some(v=>v.reason==="available"&&v.value!==null);
+}
 export function botPerformanceAt(data:Performance|null,bot:Bot,rows:Life[]){
     const matches=rows.filter(r=>r.id===bot.id);
     const lifecycle=matches.length===1?matches[0]:undefined;
     if(!data||!lifecycle||lifecycle.revision!==bot.revision||lifecycle.instrumentId!==bot.instrumentId||!lifecycle.snapshotFresh||lifecycle.verifiedAt!==data.observedAt||
         lifecycle.quarantined||lifecycle.disposition||lifecycle.lifecycle==="archived"||lifecycle.lifecycle==="quarantined")return undefined;
-    return data.bots.find(r=>r.id===bot.id&&r.revision===bot.revision);
+    const matchesData=data.bots.filter(r=>r.id===bot.id);
+    const item=matchesData.length===1?matchesData[0]:undefined;
+    if(!item||item.revision!==bot.revision)return undefined;
+    if(qualifiedBotEvidence(data,item))return item;
+    // An entirely withheld row may explain missing evidence; it cannot
+    // claim a numeric amount or settlement denomination without a marker.
+    if([item.realized,item.unrealized,item.fees].every(v=>v.reason!=="available"&&v.value===null))return {...item,currency:null};
+    return undefined;
 }
 
 // Retain Command Center's verified-flat and exact venue-summary semantics.
@@ -46,10 +68,24 @@ export function openPositionCount(account:Account|null):number|null{
     return account?.positions.every(p=>/^-?\d+(?:\.\d+)?$/.test(p.size))?
         account.positions.filter(p=>!/^-?0+(?:\.0+)?$/.test(p.size)).length:null;
 }
-// Empty inventory is a zero open P&L only when the same broker cut does not
-// supply a contradictory total. No lifetime realized value follows from flatness.
-export function flatAccountPnl(account:Account|null,open=openPositionCount(account)):boolean{
-    return !!account&&open===0&&(account.pnl.unrealized===null||/^-?0+(?:\.0+)?$/.test(account.pnl.unrealized));
+export const validCurrency=(value:string|null):value is string=>typeof value==="string"&&/^[A-Z0-9]{1,12}$/.test(value);
+const zero=(value:string|null)=>typeof value==="string"&&/^-?0+(?:\.0+)?$/.test(value);
+// A display-only empty position list is not proof of zero. It is only
+// compatible with independent same-cut account performance evidence.
+export function compatibleFlatAccount(account:Account|null,open=openPositionCount(account)):boolean{
+    return !!account&&open===0&&(account.pnl.unrealized===null?account.pnl.currency===null:
+        zero(account.pnl.unrealized)&&validCurrency(account.pnl.currency));
+}
+export function flatAccountPnl(account:Account|null,open=openPositionCount(account),now=Date.now()):boolean{
+    return !!account&&verifiedSnapshot(account,now)&&open===0&&zero(account.pnl.unrealized)&&validCurrency(account.pnl.currency);
+}
+// Both producer views derive from the same verified raw position/wallet proof.
+// A single denomination is returned as explicit scalar and row; an empty
+// breakdown has no scalar or denomination. Reject old partial/mixed shapes.
+function matchingFlatProjection(account:Account,open:number|null,rows:Performance["account"]["byCurrency"],now:number){
+    if(rows.length===0)return account.pnl.unrealized===null&&account.pnl.currency===null;
+    return rows.length===1&&flatAccountPnl(account,open,now)&&rows[0].currency===account.pnl.currency&&
+        [rows[0].realizedOpen,rows[0].unrealized].every(v=>v.reason==="available"&&zero(v.value));
 }
 
 // Predator #97 projects per-position amounts only after qualifying venue
@@ -79,7 +115,8 @@ export function qualifiedPositionPnl(account:Account,position:Account["positions
     if(!currency||proof.currency!==currency)return null;
     return {value:proof.amount,currency,method:proof.method};
 }
-export function commandNeedsPerformance(account:Account|null):boolean{
-    const open=openPositionCount(account);
-    return !!account&&open!==null&&open>0&&!(account.pnl.currency&&account.pnl.unrealized!==null);
+export function commandNeedsPerformance(account:Account|null,now=Date.now()):boolean{
+    // Even an apparently complete legacy scalar must not qualify a claim.
+    // Every current Command Center cut uses the same coalesced opt-in read.
+    return !!account&&verifiedSnapshot(account,now);
 }
