@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "5ca7a934ef910d47538346c902b0e6efadb0028ffbe3651c871217e9fe1e3652" as const;
+export const futuresContractDigest = "75a98e4c94321e81fdeea6555df64944e19a8fbf342878128f2cde70d98a775f" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1169,6 +1169,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/expert-picks/discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover immutable shared synthetic replay picks for active authenticated memberships; not a live feed or private workspace data */
+        get: operations["discoverExpertPicks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/testnet/performance": {
         parameters: {
             query?: never;
@@ -1177,6 +1194,170 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getTestnetPerformance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Synthetic LAB catalogue screen only. No real historical market prices, instrument eligibility, broker or execution authority. */
+        get: operations["getStrategyBacktests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/delta-india/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectDeltaIndia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/delta-india/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectDeltaIndia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/delta-india/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Production read-only. Current account balances and margined positions only. No trading. */
+        get: operations["readDeltaIndia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/groww/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectGroww"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/groww/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectGroww"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/groww/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read-only demat holdings and INR clear cash. No trading. */
+        get: operations["readGroww"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/breeze/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectBreeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/breeze/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectBreeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/breeze/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read-only demat holdings and INR unallocated balance. No trading. */
+        get: operations["readBreeze"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2031,6 +2212,18 @@ export interface components {
             apiSecret: string;
             accountId?: string;
         };
+        TestnetPositionPnlEvidence: {
+            /** @enum {string} */
+            revision: "verified-position-pnl.1";
+            productId: string;
+            size: string;
+            amount: string;
+            currency: string;
+            /** @enum {string} */
+            method: "venue_reported" | "linear_mark";
+            /** Format: date-time */
+            observedAt: string;
+        };
         TestnetBrokerStatus: {
             /** @enum {string} */
             provider: "delta-india";
@@ -2059,6 +2252,8 @@ export interface components {
                 margin: string | null;
                 liquidationPrice: string | null;
                 unrealizedPnl: string | null;
+                /** @description Optional proof for this position only, from the same fresh owner-bound snapshot; absent for legacy, unknown or unsupported evidence. */
+                unrealizedPnlEvidence?: components["schemas"]["TestnetPositionPnlEvidence"];
             }[];
             orders: {
                 id: string;
@@ -3173,6 +3368,29 @@ export interface components {
             items: components["schemas"]["ExpertPick"][];
             nextCursor: string | null;
         };
+        DiscoveryPickBoard: {
+            /** @constant */
+            source: "synthetic-fixture.1";
+            /** @constant */
+            origin: "SIMULATED";
+            /** @constant */
+            environment: "LAB";
+            /** @constant */
+            replayCut: 230;
+            /** Format: date-time */
+            dataAsOf: string;
+            /** @constant */
+            evaluation: "COMPLETE";
+            strategies: {
+                /** @enum {string} */
+                id: "TA-001.futures@1" | "TA-002.futures@1" | "TA-003.futures@1" | "TA-004.futures@1";
+                label: string;
+            }[];
+            categories: ("crypto" | "metals" | "oil" | "equity-index" | "equity")[];
+            count: number;
+            items: components["schemas"]["ExpertPick"][];
+            nextCursor: string | null;
+        };
         TestnetPerformanceValue: {
             value: string;
             /** @constant */
@@ -3210,6 +3428,155 @@ export interface components {
                 unrealized: components["schemas"]["TestnetPerformanceValue"];
                 fees: components["schemas"]["TestnetPerformanceValue"];
             }[];
+        };
+        StrategyBacktestResult: {
+            /** @enum {string} */
+            mode: "TESTNET" | "PAPER";
+            /** @enum {string} */
+            strategyId: "TA-001.futures@1" | "TA-002.futures@1" | "TA-003.futures@1" | "TA-004.futures@1" | "grid.futures@1" | "donchian.futures@1" | "bands.futures@1";
+            /** @enum {string} */
+            status: "ready" | "unavailable";
+            netPct: string | null;
+            drawdownPct: string | null;
+            fills: number | null;
+            /** @enum {unknown} */
+            reason: "insufficient_history" | "invalid_simulation" | "unsupported_strategy_mode" | null;
+        };
+        StrategyBacktestPeriod: {
+            /** @enum {string} */
+            id: "15d" | "1m" | "3m" | "6m" | "1y" | "3y" | "5y";
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            bars: number;
+            /** @constant */
+            warmupBars: 22;
+            dataHash: string | null;
+            results: components["schemas"]["StrategyBacktestResult"][];
+        };
+        StrategyBacktestBoard: {
+            source: {
+                /** @constant */
+                kind: "synthetic-lab";
+                /** @constant */
+                label: "Synthetic LAB scenario";
+                /** @constant */
+                instrument: "LAB-USD";
+                /** @constant */
+                frame: "1d";
+                /** @constant */
+                version: "strategy-lab.1";
+                /** @constant */
+                feeBpsPerSide: 8;
+                /** @constant */
+                positionUnits: 3;
+            };
+            /** @enum {string} */
+            status: "warming" | "ready" | "stale" | "degraded" | "disabled";
+            /** Format: date-time */
+            cut: string | null;
+            modelHash: string | null;
+            /** Format: date-time */
+            lastSuccess: string | null;
+            /** Format: date-time */
+            nextRefresh: string | null;
+            marketHistory: {
+                /** @constant */
+                available: false;
+                /** @constant */
+                reason: "historical_source_rights_required";
+            };
+            periods: components["schemas"]["StrategyBacktestPeriod"][];
+        };
+        DeltaIndiaConnect: {
+            /** @constant */
+            environment: "india-production";
+        };
+        DeltaIndiaRead: {
+            /** @constant */
+            resource: "account";
+        };
+        DeltaIndiaObservation: {
+            /** @constant */
+            provider: "delta-india";
+            /** @constant */
+            environment: "india-production";
+            /** @constant */
+            resource: "account";
+            observedAt: number;
+            /** @enum {string} */
+            freshness: "fresh" | "stale";
+            /** @constant */
+            stream: false;
+            data: {
+                balances: {
+                    asset: string;
+                    balance: string | null;
+                    available: string | null;
+                    blockedMargin: string | null;
+                }[];
+                positions: {
+                    productId: string;
+                    symbol: string;
+                    size: string;
+                    entryPrice: string | null;
+                }[];
+            };
+        };
+        DematAccount: {
+            /** @constant */
+            currency: "INR";
+            balance: string;
+            holdings: {
+                isin: string;
+                symbol: string;
+                quantity: string;
+            }[];
+        };
+        GrowwConnect: {
+            /** @constant */
+            environment: "groww-read";
+        };
+        GrowwRead: {
+            /** @constant */
+            resource: "account";
+        };
+        GrowwObservation: {
+            /** @constant */
+            provider: "groww";
+            /** @constant */
+            environment: "groww-read";
+            /** @constant */
+            resource: "account";
+            observedAt: number;
+            /** @enum {string} */
+            freshness: "fresh" | "stale";
+            /** @constant */
+            stream: false;
+            data: components["schemas"]["DematAccount"];
+        };
+        BreezeConnect: {
+            /** @constant */
+            environment: "breeze-read";
+        };
+        BreezeRead: {
+            /** @constant */
+            resource: "account";
+        };
+        BreezeObservation: {
+            /** @constant */
+            provider: "breeze";
+            /** @constant */
+            environment: "breeze-read";
+            /** @constant */
+            resource: "account";
+            observedAt: number;
+            /** @enum {string} */
+            freshness: "fresh" | "stale";
+            /** @constant */
+            stream: false;
+            data: components["schemas"]["DematAccount"];
         };
     };
     responses: never;
@@ -4093,7 +4460,10 @@ export interface operations {
     };
     getTestnetBrokerStatus: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opt in to verified per-position unrealized P&L evidence revision 1. Omit for the strict legacy response shape. */
+                positionPnlEvidence?: "v1";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4190,7 +4560,10 @@ export interface operations {
     };
     refreshTestnetBroker: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opt in to verified per-position unrealized P&L evidence revision 1. Omit for the strict legacy response shape. */
+                positionPnlEvidence?: "v1";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5791,6 +6164,41 @@ export interface operations {
             };
         };
     };
+    discoverExpertPicks: {
+        parameters: {
+            query?: {
+                view?: "current" | "history";
+                strategyId?: "TA-001.futures@1" | "TA-002.futures@1" | "TA-003.futures@1" | "TA-004.futures@1";
+                category?: "crypto" | "metals" | "oil" | "equity-index" | "equity";
+                direction?: "BUY" | "SELL";
+                cursor?: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shared finite synthetic replay projection, independent of broker or wallet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveryPickBoard"];
+                };
+            };
+            /** @description Unavailable, denied, invalid filter or changed cursor */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getTestnetPerformance: {
         parameters: {
             query?: never;
@@ -5817,6 +6225,308 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                 };
+            };
+        };
+    };
+    getStrategyBacktests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One global synthetic daily snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyBacktestBoard"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    connectDeltaIndia: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeltaIndiaConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectDeltaIndia: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeltaIndiaConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readDeltaIndia: {
+        parameters: {
+            query: {
+                resource: "account";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeltaIndiaObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectGroww: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrowwConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectGroww: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrowwConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readGroww: {
+        parameters: {
+            query: {
+                resource: "account";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowwObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectBreeze: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BreezeConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectBreeze: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BreezeConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readBreeze: {
+        parameters: {
+            query: {
+                resource: "account";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreezeObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
