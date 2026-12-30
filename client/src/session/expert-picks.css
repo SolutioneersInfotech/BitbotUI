@@ -8,3 +8,5 @@
 .market-picks .picks-filters input,.market-picks .picks-filters select{background:var(--astra-panel);color:var(--astra-ink);padding:.45rem;border:1px solid var(--astra-line);border-radius:6px;min-width:0}
 .market-picks .pick-caption,.market-picks .pick-eyebrow,.market-picks dt,.market-picks .pick-score span{color:var(--astra-muted)}
 .pick-chart-page select{max-width:100%}
+.lab-progress progress{display:block;width:100%;max-width:30rem;height:12px;accent-color:var(--astra-accent);margin:8px 0}
+.lab-progress p{margin:6px 0;overflow-wrap:anywhere}

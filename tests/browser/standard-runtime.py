@@ -84,7 +84,7 @@ try:
    if (work/'control').read_text()=='ready':break
    time.sleep(.2)
   page.reload();expect(page.get_by_role('heading',name='Automation Studio',exact=True)).to_be_visible();expect(page.locator('.bot-card')).to_have_count(1)
-  page.goto(origin+'/expert-picks');expect(page.get_by_role('heading',name='Expert Picks',exact=True)).to_be_visible();page.get_by_role('button',name='Run synthetic analysis',exact=True).click();expect(page.get_by_role('link',name='View chart',exact=True).first).to_be_visible();page.screenshot(path=str(work/'normal-desktop.jpg'),full_page=True)
+  page.goto(origin+'/expert-picks?view=simulation');expect(page.get_by_role('heading',name='Expert Picks',exact=True)).to_be_visible();page.get_by_role('button',name='Run synthetic analysis',exact=True).click();expect(page.get_by_role('link',name='View chart',exact=True).first).to_be_visible();page.screenshot(path=str(work/'normal-desktop.jpg'),full_page=True)
   page.set_viewport_size({'width':390,'height':844});page.screenshot(path=str(work/'normal-mobile.jpg'),full_page=True)
   page.get_by_role('link',name='View chart',exact=True).first.click()
   expect(page.get_by_label('Synthetic high, low and close chart',exact=True)).to_be_visible()

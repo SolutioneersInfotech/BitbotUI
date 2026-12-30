@@ -1,3 +1,4 @@
+import {LabPicks} from "./lab-picks";
 import {MarketScannerSettings} from "./picks-settings";
 import {MarketPicks} from "./market-picks";
 import {standardEnabled} from "./demo-gate";
@@ -65,15 +66,18 @@ function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean
 export default function ExpertPicks(){
     const params=new URLSearchParams(useSearch());
     const scannerSettings=params.get("view")==="settings"&&!params.has("pickId");
-    const simulation=params.get("view")!=="market"&&!scannerSettings||params.has("pickId");
+    const simulation=params.get("view")==="simulation"||params.has("pickId");
+    const market=params.get("view")==="market"&&!simulation;
+    const lab=!scannerSettings&&!simulation&&!market;
     if(!standardEnabled)return <Simulation/>;
     return <>
         <nav className="terminal-page pick-actions" aria-label="Expert Picks source">
-            <Link className="terminal-button" href="/expert-picks?view=market" aria-current={!simulation&&!scannerSettings?"page":undefined}>Delta TESTNET</Link>
+            <Link className="terminal-button" href="/expert-picks" aria-current={lab?"page":undefined}>LAB replay · automatic</Link>
+            <Link className="terminal-button" href="/expert-picks?view=market" aria-current={market?"page":undefined}>Delta TESTNET</Link>
             <Link className="terminal-button" href="/expert-picks?view=simulation" aria-current={simulation?"page":undefined}>Simulation · Inbox &amp; preferences</Link>
             <Link className="terminal-button" href="/expert-picks?view=settings" aria-current={scannerSettings?"page":undefined}>Scanner settings</Link>
         </nav>
-        {scannerSettings?<MarketScannerSettings/>:simulation?<Simulation/>:<MarketPicks/>}
+        {scannerSettings?<MarketScannerSettings/>:simulation?<Simulation/>:market?<MarketPicks/>:<LabPicks/>}
     </>;
 }
 

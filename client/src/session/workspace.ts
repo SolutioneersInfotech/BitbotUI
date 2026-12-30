@@ -211,6 +211,10 @@ export class Workspace {
         return this.checked(this.futuresClient.GET("/expert-picks/market-data",{...this.options(),
             params:{header:this.headers(),query:filters}}),picksValidate.MarketPickBoard,true,true);
     }
+    labPicks(filters:NonNullable<operations["labReplayPicks"]["parameters"]["query"]>={}){
+        if(!standardEnabled||!this.state.session?.permissions.includes("picks.read"))throw new WorkspaceAuthError(403);
+        return this.checked(this.futuresClient.GET("/expert-picks/lab",{...this.options(),params:{header:this.headers(),query:filters}}),picksValidate.LabReplayBoard,true,true);
+    }
     marketPickSettings(command?:futuresComponents["schemas"]["MarketPickSettingsCommand"]){
         if(!standardEnabled||!this.state.session?.permissions.includes("picks.read"))throw new WorkspaceAuthError(403);
         const params={header:this.headers()};

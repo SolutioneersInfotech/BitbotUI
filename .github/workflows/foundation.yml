@@ -33,6 +33,7 @@ jobs:
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/profile-workspace.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/guided-setup.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/picks-config.py
+          TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/lab-picks.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/grounded-news.py
       - run: npm ci --ignore-scripts --no-audit
         working-directory: contract-source
@@ -46,7 +47,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: SolutioneersInfotech/predator
-          ref: 586b2719a43c0188c7ec10f11ca15ff04e3bbcec
+          ref: 728afe6b2dcd950a7409a6b73bfc1caf4fd73a44
           path: futures-contract-source
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit
