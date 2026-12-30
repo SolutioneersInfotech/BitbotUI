@@ -11,7 +11,7 @@ import {useSessionFoundation} from "./provider";
 import {useEffect,useState,useSyncExternalStore} from "react";
 import {Dialog,DialogContent,DialogTitle,DialogDescription,DialogTrigger} from "@/components/ui/dialog";
 import {workspaceAccess} from "./runtime-profile";
-import {Pause,Play,RefreshCw,Square,Wallet,Plug,ChevronRight} from "lucide-react";
+import {Pause,Play,RefreshCw,Square,Wallet,Plug,ChevronRight,Workflow} from "lucide-react";
 import {formatDecimal,formatPaperPnl} from "@/components/terminal/financial";
 import {DataState} from "@/components/terminal/states";
 import {Button,FuturesData,Header,Metrics,Table,percent,sideLabel,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
@@ -232,18 +232,22 @@ function PortfolioSetup(){
     const eligible=workspaceAccess(permissions).bots&&permissions.includes("account.read");
     return <Dialog defaultOpen>
         <div className="ws-panel">
-            <p>Your portfolio will appear here once you have a wallet.</p>
+            <p>Your portfolio will show the isolated virtual wallets of your configured simulated bots.</p>
             <DialogTrigger className="terminal-button">Set up portfolio</DialogTrigger>
         </div>
         <DialogContent className="astra-guide">
             <DialogTitle>Set up your portfolio</DialogTitle>
             <DialogDescription>{eligible
-                ?"You don’t have a Paper wallet yet. Choose how you’d like to get started."
+                ?"No simulated bots are configured in this PAPER account yet. Configure your first stopped bot or choose another setup option."
                 :"Ask your workspace administrator for setup access or review your permissions."}</DialogDescription>
             {eligible?<div className="portfolio-setup-options">
+                <Link href="/Automation-page?create=1">
+                    <Workflow aria-hidden/><span><strong>Create simulated bot</strong>
+                    <small>Open the setup form for your selected virtual account. Nothing is created until you confirm. Starting is separate.</small></span><ChevronRight aria-hidden/>
+                </Link>
                 <Link href="/integrations?setup=paper">
                     <Wallet aria-hidden/><span><strong>Configure Paper Mode</strong>
-                    <small>Practice with virtual funds. No broker account needed.</small></span><ChevronRight aria-hidden/>
+                    <small>Choose an authorized virtual account. No exchange broker account needed.</small></span><ChevronRight aria-hidden/>
                 </Link>
                 <Link href="/integrations?setup=delta-testnet">
                     <Plug aria-hidden/><span><strong>Set up a broker</strong>
