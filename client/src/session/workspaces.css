@@ -34,6 +34,29 @@
 .strategy-catalogue .ws-grid .ws-panel>:last-child{margin-top:auto}
 .strategy-catalogue summary{cursor:pointer;font-weight:600;color:var(--astra-accent)}
 .strategy-catalogue .ws-panel p{margin-top:4px}
+.strategy-note{display:grid;gap:6px;line-height:1.5}
+.strategy-note small:first-child{color:var(--astra-accent);font-weight:600}
+.strategy-note small:last-child{color:var(--astra-muted)}
+.strategy-note p{margin:0}
+.strategy-sample{background:var(--astra-panel);border:1px solid var(--astra-line);border-radius:9px;padding:10px 14px;font-size:13px}
+.strategy-sample label{display:flex;gap:10px;align-items:center;font-weight:600;flex-wrap:wrap}
+.strategy-sample span,.strategy-sample p{color:var(--astra-muted)}
+.strategy-sample details{margin-left:auto}
+.strategy-sample details[open]{flex-basis:100%}
+.strategy-sample details p{margin:6px 0 0;line-height:1.5}
+.strategy-summary{min-width:0}
+.strategy-catalogue .ws-grid .strategy-summary{display:flex;flex-direction:column;flex:1;gap:6px}
+.strategy-returns{padding-top:6px;margin-top:auto;font-size:12px;color:var(--astra-muted)}
+.strategy-returns dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,122px),1fr));gap:6px;margin:6px 0 0;font-variant-numeric:tabular-nums}
+.strategy-returns dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:3px 6px;flex-wrap:wrap;padding:8px;background:var(--astra-nav);border:1px solid var(--astra-line);border-radius:7px}
+.strategy-returns dt{font-weight:600;color:var(--astra-ink)}
+.strategy-returns dd{margin:0}
+.strategy-returns dd[data-sign]{font-weight:600;font-size:15px}
+.strategy-returns dd[data-sign="1"]{color:var(--astra-positive)}
+.strategy-returns dd[data-sign="-1"]{color:var(--astra-negative)}
+.strategy-returns dd span{white-space:nowrap}
+.strategy-returns dd+dd{flex-basis:100%;font-size:11px}
+@container (max-width:720px){.strategy-sample details{margin-left:0}}
 .strategy-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .strategy-list .ws-panel{padding:12px;gap:8px}
 .strategy-list .strategy-frames{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
