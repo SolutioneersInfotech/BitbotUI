@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {createFuturesClient} from "../client/src/api/futures.generated.ts";
+import {TestnetPerformance} from "../client/src/api/futures-validated.generated.js";
+import {futuresApi} from "../client/src/session/futures-api.ts";
+import {currentPerformance,botPerformanceAt,performanceReason} from "../client/src/session/profit-performance-model.ts";
+import {formatDecimal} from "../client/src/components/terminal/financial.ts";
+const now=1700000000000,observedAt=new Date(now).toISOString(),id=randomUUID();
+const verified={state:"connected",enrolled:true,lastError:null,lastVerifiedAt:observedAt};
+const known=value=>({value,reason:"available"}),unknown=reason=>({value:null,reason});
+const value={
+    mode:"TESTNET",observedAt,account:{state:"open_positions",byCurrency:[
+        {currency:"INR",realizedOpen:known("0"),unrealized:known("-0.000000000000000001")},
+        {currency:"USD",realizedOpen:known("12345678901234567890.123456789012345678"),unrealized:unknown("missing_mark")},
+    ]},historicalRealized:unknown("historical_account_evidence_unavailable"),
+    bots:[{id,revision:"4",currency:"USD",realized:known("-0.05"),unrealized:known("0"),fees:known("0.05")}]
+};
+test("read-only client uses typed exact deployed contract and rejects contradictory value and reason",async()=>{
+    assert.equal(TestnetPerformance(value),true);
+    let payload=value,calls=[];
+    const client=createFuturesClient(async req=>{calls.push([req.method,new URL(req.url).pathname,req.headers.get("X-CSRF-Token")]);return Response.json(payload);});
+    const api=futuresApi({client,options:{baseUrl:"https://workspace.invalid/api/v1",signal:new AbortController().signal},headers:()=>{throw Error("Unexpected mutation");},
+        checked:async(send,validate)=>{const result=await send();if(!result.response.ok||!validate(result.data))throw Error("Invalid response");return result.data;}});
+    assert.deepEqual(await api.testnetPerformance(),value);
+    assert.deepEqual(calls,[["GET","/api/v1/testnet/performance",null]]);
+    payload={...value,bots:[{...value.bots[0],realized:{value:null,reason:"available"}}]};
+    await assert.rejects(()=>api.testnetPerformance(),/Invalid response/);
+    payload={...value,bots:[{...value.bots[0],fees:{value:"0",reason:"missing_evidence"}}]};
+    await assert.rejects(()=>api.testnetPerformance(),/Invalid response/);
+});
+test("only matching current broker cut and noncontradictory currency/identity data are renderable",()=>{
+    assert.equal(currentPerformance(verified,value,now),value);
+    for(const [acct,data,t] of [
+        [null,value,now],[verified,value,now+15000],[verified,value,now-1],
+        [{...verified,lastVerifiedAt:new Date(now+100).toISOString()},value,now+101],
+        [verified,{...value,observedAt:null},now],
+        [verified,{...value,account:{...value.account,state:"unverified_currency"}},now],
+        [verified,{...value,account:{...value.account,state:"flat"}},now],
+        [verified,{...value,account:{...value.account,byCurrency:[value.account.byCurrency[0],value.account.byCurrency[0]]}},now],
+        [verified,{...value,bots:[value.bots[0],value.bots[0]]},now],
+    ])assert.equal(currentPerformance(acct,data,t),null);
+    assert.equal(formatDecimal(value.account.byCurrency[1].realizedOpen.value," USD"),"12,345,678,901,234,567,890.123456789012345678 USD");
+    assert.equal(formatDecimal(value.account.byCurrency[0].unrealized.value," INR"),"-0.000000000000000001 INR");
+    assert.equal(formatDecimal("0"," USD"),"0 USD");
+    assert.equal(formatDecimal(null),"Unavailable");
+    assert.ok(performanceReason.missing_mark.includes("mark"));
+});
+test("bot values require exact board revision and current nonquarantined lifecycle evidence",()=>{
+    const bot={id,revision:"4",instrumentId:"27"};
+    const row={...bot,verifiedAt:observedAt,snapshotFresh:true,lifecycle:"stopped",quarantined:false,disposition:null};
+    assert.equal(botPerformanceAt(value,bot,[row]),value.bots[0]);
+    for(const rows of [[],[{...row,revision:"5"}],[{...row,verifiedAt:new Date(now+1).toISOString()}],[{...row,snapshotFresh:false}],
+                       [{...row,quarantined:true}],[{...row,disposition:"manual_close"}],[{...row,lifecycle:"archived"}],[row,row]])
+        assert.equal(botPerformanceAt(value,bot,rows),undefined);
+    assert.equal(botPerformanceAt(value,{...bot,revision:"5"},[{...row,revision:"5"}]),undefined);
+});

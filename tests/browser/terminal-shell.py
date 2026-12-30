@@ -69,6 +69,16 @@ def route(r):
         calls.append(key)
         if key=='/testnet/broker' and not data[key]['lastVerifiedAt'].startswith('2000-'):
             data[key]['lastVerifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
+        if key=='/testnet/performance':
+            broker=data['/testnet/broker']
+            # Same verified cut; open-position unrealized is recorded zero in
+            # this fixture, not historical account realized or a missing value.
+            unknown=dict(value=None,reason='missing_evidence')
+            observed=broker['lastVerifiedAt']
+            return r.fulfill(json=dict(mode='TESTNET',observedAt=observed,
+                account=dict(state='open_positions' if broker['positions'] else 'flat',byCurrency=[
+                    dict(currency='USD',realizedOpen=unknown,unrealized=dict(value='0',reason='available'))]),
+                historicalRealized=dict(value=None,reason='historical_account_evidence_unavailable'),bots=[]))
         if key=='/testnet/bots/lifecycle':
             for item in data[key]['items']:
                 item['verifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")

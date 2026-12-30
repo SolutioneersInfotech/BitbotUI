@@ -37,6 +37,8 @@ export function Receipt(value: unknown): value is components["schemas"]["Receipt
 export function TestnetEnrollRequest(value: unknown): value is components["schemas"]["TestnetEnrollRequest"];
 export function TestnetKeyIdentifier(value: unknown): value is components["schemas"]["TestnetKeyIdentifier"];
 export function TestnetBrokerStatus(value: unknown): value is components["schemas"]["TestnetBrokerStatus"];
+export function TestnetPerformance(value: unknown): value is components["schemas"]["TestnetPerformance"];
+export function TestnetPerformanceValue(value: unknown): value is components["schemas"]["TestnetPerformanceValue"];
 export function TestnetBotReport(value: unknown): value is components["schemas"]["TestnetBotReport"];
 export function TestnetBotBoard(value: unknown): value is components["schemas"]["TestnetBotBoard"];
 export function TestnetBotCommand(value: unknown): value is components["schemas"]["TestnetBotCommand"];
