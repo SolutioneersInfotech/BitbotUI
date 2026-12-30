@@ -1,3 +1,4 @@
+import { markOpened, requestedNews } from "./market-news-navigation";
 import { NewsCards } from "./news-cards";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ChevronDown, Clock3, RefreshCw } from "lucide-react";
@@ -6,7 +7,7 @@ import type { components } from "../api/futures.generated";
 import { useSessionFoundation } from "./provider";
 import type { Choice } from "./workspace-selection";
 import { canDisplaySearch, GroundedAnswer } from "./grounded-answer";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { frames, type Frame } from "./studies";
 
 type Evidence = components["schemas"]["MarketIntelligence"];
@@ -74,7 +75,7 @@ function RetryControl({ pending, onClick, newsLabel }: { pending: boolean; onCli
 type NewsEvidence = Pick<Evidence, "availability" | "news" | "asOf" | "revision">;
 type Search = (signal: AbortSignal) => Promise<NewsEvidence>;
 
-function NewsPanel({ data, message, search }: { data?: Evidence; message?: string; search?: Search }) {
+function NewsPanel({ data, message, search, opening }: { data?: Evidence; message?: string; search?: Search; opening?: string }) {
   // This is transient display state. Never give the search answer to QueryClient.
   const active = useRef<AbortController>();
   const [result, show] = useState<NewsEvidence>();
@@ -112,17 +113,38 @@ function NewsPanel({ data, message, search }: { data?: Evidence; message?: strin
       if (active.current === task) { active.current = undefined; setPending(false); }
     }
   }
+  useEffect(() => {
+    if (!opening || !requestedNews(opening)) return;
+    const start = () => {
+      if (document.visibilityState !== "visible" || !requestedNews(opening)) return;
+      markOpened(opening);
+      if (data?.availability?.news === "grounding_display_required" && data.news.state === "unavailable" && search) {
+        void requestNews();
+      }
+    };
+    // Defer until mounted so development StrictMode cleanup can cancel the first pass.
+    const timer = window.setTimeout(start, 0);
+    document.addEventListener("visibilitychange", start);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", start);
+    };
+  }, [opening, data, search]);
+
   const newerFeed = data && result && data.asOf > result.asOf && data.news.state !== "unavailable";
   const evidence = !result?.news.grounding && newerFeed ? data : result ?? data;
   const news = evidence?.news;
   return <section className="ws-panel" aria-busy={pending}>
     <div className="ta-intelligence-heading">
       <h2>Market news</h2>
-      {search && <RetryControl pending={pending} onClick={requestNews}
+      {search && <RetryControl pending={pending} onClick={() => {
+        if (opening) markOpened(opening);
+        void requestNews();
+      }}
         newsLabel={pending ? "Searching…" : error || result?.news.state === "unavailable" ? "Retry news" : "Search news"}/>}
     </div>
     {error && <p role="status">{error}</p>}
-    {news?.grounding ? <>
+    {pending && news?.state === "unavailable" ? <p role="status">Searching for recent news…</p> : news?.grounding ? <>
       <small>Gemini · Google Search · Observed {news.observedAt === null ? "time unavailable" : utc(news.observedAt)}</small>
       <GroundedAnswer answer={news.grounding}/>
     </> : news && news.state !== "unavailable" ? <>
@@ -132,7 +154,9 @@ function NewsPanel({ data, message, search }: { data?: Evidence; message?: strin
           <small>{explanation(evidence.availability.ai, "AI analysis")}</small>}
         {news.state === "empty" ? <p>No matching recent articles.</p> :
           <NewsCards stories={news.items}/>}
-      </> : <p>{message ?? explanation(evidence?.availability?.news, "News") ?? "Verified news unavailable for this instrument."}</p>}
+      </> : !result && search && !message && data?.availability?.news === "grounding_display_required" ?
+        <p>Choose Search news for recent coverage from Google Search.</p> :
+        <p>{message ?? explanation(evidence?.availability?.news, "News") ?? "Verified news unavailable for this instrument."}</p>}
   </section>;
 }
 
@@ -165,8 +189,8 @@ function SentimentGauge({ technical, stale }: { technical: NonNullable<Evidence[
   </div>;
 }
 
-export function IntelligencePanels({ data, message, frame, scope, search, control }: {
-  data?: Evidence; message?: string; frame: Frame; scope?: string; search?: Search; control?: FrameControl;
+export function IntelligencePanels({ data, message, frame, scope, search, control, opening }: {
+  data?: Evidence; message?: string; frame: Frame; scope?: string; search?: Search; control?: FrameControl; opening?: string;
 }) {
   const tech = data?.technicalState !== "unavailable" && data?.technical;
   const deadline = tech ? tech.observedAt + frames[frame] * 1000 + 2000 : 0;
@@ -197,11 +221,24 @@ export function IntelligencePanels({ data, message, frame, scope, search, contro
       </div>
       {tech ? <SentimentGauge technical={tech} stale={data?.technicalState === "stale" || Date.now() >= deadline}/> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
     </section>
-    <NewsPanel key={scope} data={data} message={message} search={search}/>
+    <NewsPanel key={scope} data={data} message={message} search={search} opening={opening}/>
   </div>;
 }
 
-export function MarketIntelligence({ choice, symbol, frame: chart }: { choice: Choice; symbol?: string; frame: Frame }) {
+// Reuse only short-lived, independently licensed articles on a return visit.
+// Never extend the server's 15-minute observation or 48-hour publication window.
+const returnWindow = 30_000;
+export function reusableFeed(data: Evidence | undefined, updated: number, now = Date.now()) {
+  const news = data?.news;
+  return now >= updated && now - updated < returnWindow && news?.state === "available" &&
+    !news.grounding && news.observedAt !== null && now >= news.observedAt &&
+    now - news.observedAt < 900_000 && news.items.length > 0 && news.items.every(item => {
+      const age = now - Date.parse(item.publishedAt);
+      return age >= 0 && age < 48 * 3600_000;
+    });
+}
+
+export function MarketIntelligence({ choice, symbol, frame: chart, newsScope }: { choice: Choice; symbol?: string; frame: Frame; newsScope?: string }) {
   const { workspace } = useSessionFoundation();
   const [value, change] = useState<Timeframe>("chart");
   const frame = value === "chart" ? chart : value;
@@ -210,20 +247,29 @@ export function MarketIntelligence({ choice, symbol, frame: chart }: { choice: C
   const query = useQuery<Evidence>({
     queryKey,
     enabled: q => !!request && !accessDenied(q.state.error),
-    queryFn: ({signal}) => workspace.getMarketIntelligence(request!, signal),
-    staleTime: 30000, refetchInterval: q => accessDenied(q.state.error) ? false : 60000, retry: false, gcTime: 0,
+    queryFn: ({signal}) => workspace.getMarketIntelligence({...request!, availability:"v2"}, signal),
+    gcTime: returnWindow,
+    staleTime: q => reusableFeed(q.state.data, q.state.dataUpdatedAt) ? returnWindow : 0,
+    refetchOnWindowFocus: q => Date.now() - q.state.dataUpdatedAt >= returnWindow,
+    refetchInterval: q => accessDenied(q.state.error) ? false : 60000, retry: false,
   });
+  // Evaluate reuse on arrival only. Aging past the return window must not
+  // clear a mounted view while the normal refresh schedule is running.
+  const rechecking = useMemo(() => query.isFetchedAfterMount === false && !reusableFeed(query.data, query.dataUpdatedAt),
+    [query.isFetchedAfterMount, query.data, query.dataUpdatedAt]);
   if (!request) return <p className="ta-intelligence">Select a supported Delta India TESTNET instrument for intelligence.</p>;
-  const blocked = query.isError || query.data?.availability?.news === "permission_denied" ||
-    query.data?.availability?.ai === "permission_denied";
+  const data = query.isError || rechecking ? undefined : query.data;
+  const blocked = query.isError || data?.availability?.news === "permission_denied" ||
+    data?.availability?.ai === "permission_denied";
+  const opening = data || query.isError ? newsScope : undefined;
   return <section className="ta-intelligence">
     <div className="ta-intelligence-heading">
       <h2>{symbol} · Delta India TESTNET</h2>
       {query.isError && <RetryControl pending={query.isFetching} onClick={() => void query.refetch()}/>}
     </div>
-    <IntelligencePanels control={{ chart, value, change }} scope={JSON.stringify([queryKey, query.data?.revision, blocked])}
-      search={!blocked && query.data ? signal => workspace.getMarketIntelligence(request, signal, "google-search-v2") : undefined}
-      frame={frame} data={query.isError ? undefined : query.data}
-      message={query.isError ? failure(query.error) : query.isPending ? "Loading evidence…" : undefined}/>
+    <IntelligencePanels control={{ chart, value, change }} scope={JSON.stringify([queryKey, data?.revision, blocked])} opening={opening}
+      search={!blocked && data ? signal => workspace.getMarketIntelligence(request, signal, "google-search-v2") : undefined}
+      frame={frame} data={data}
+      message={query.isError ? failure(query.error) : query.isPending || rechecking ? "Loading evidence…" : undefined}/>
   </section>;
 }

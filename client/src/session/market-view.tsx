@@ -1,3 +1,4 @@
+import { marketNewsScope } from "./market-news-navigation";
 import { MarketIntelligence } from "./market-intelligence";
 import type { Choice } from "./workspace-selection";
 import { type ComponentProps, useMemo, useEffect, useState, useRef, lazy, Suspense } from "react";
@@ -260,7 +261,7 @@ function Screener({
                   </button>
                 </td>
                 <td>
-                  <button onClick={() => select(q.symbol)} title={q.symbol}>{q.symbol}</button>
+                  <button onClick={() => select(q.symbol)} title={"View chart and news for " + q.symbol}>{q.symbol}</button>
                   <small title={label}>{label}</small>
                 </td>
                 <td title={q.price}>
@@ -335,6 +336,9 @@ export default function MarketView({
     q = useQuotes();
   const now = useQuoteTime(q.data);
   const { session, scope } = workspace.snapshot();
+  // Only explicit Markets & news navigation or an instrument selection requests
+  // a search. Keep the request on reload, without putting it into shareable URLs.
+  const newsScope = screen ? marketNewsScope(workspace.snapshot(), choice) : undefined;
   const prefix = analysis ? "ta.analysis.chart.1." : "ta.chart.1.";
   const key = prefix + JSON.stringify([session?.tenantId, session?.userId, scope?.accountId, scope?.mode]);
   const [prefs, set] = useState(() =>
@@ -392,7 +396,7 @@ export default function MarketView({
     if (fixed || next === selected) return;
     const updated = new URLSearchParams(params);
     updated.set("symbol", next);
-    setParams(updated);
+    setParams(updated, newsScope ? {state: {marketNews: newsScope}} : undefined);
   }
   useEffect(() => {
     if (fixed || !current || !q.isSuccess) return;
@@ -404,7 +408,7 @@ export default function MarketView({
     if (!selected) {
       const updated = new URLSearchParams(params);
       updated.set("symbol", symbol);
-      setParams(updated, { replace: true });
+      setParams(updated, { replace: true, state: window.history.state });
     }
   }, [fixed, current, selected, symbol, q.isSuccess, params, setParams, prefs, key]);
   const history = useQuery({
@@ -608,7 +612,7 @@ export default function MarketView({
       </div>
       {analysis && current && last && !full && <ChartResize resize={height =>
         setChartHeight(height === undefined ? undefined : Math.max(200, Math.round(height)))} />}
-      {screen && choice && <MarketIntelligence choice={choice} symbol={current?.symbol} frame={frame} />}
+      {screen && choice && <MarketIntelligence newsScope={newsScope} choice={choice} symbol={current?.symbol} frame={frame} />}
     </section>
   );
 }

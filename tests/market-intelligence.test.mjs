@@ -5,6 +5,7 @@ import {createServer} from "vite";
 import {resolve} from "node:path";
 import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
+import {marketNewsScope} from "../client/src/session/market-news-navigation.ts";
 import {Workspace} from "../client/src/session/workspace.ts";
 import {formatLeverage} from "../client/src/components/terminal/financial.ts";
 import {MarketIntelligence} from "../client/src/api/futures-validated.generated.js";
@@ -19,6 +20,19 @@ const evidence={...query,revision:"1",underlying:"BTC",asOf:now,algorithm:"TA.st
  news:{state:"available",source:"NewsAPI",observedAt:now,analysis:"gemini/model",overallSentiment:"negative",keyThemes:[],
  items:[{...article,title:"Z first",url:"https://publisher.invalid/z",score:120},
  {...article,title:"A second",url:"https://publisher.invalid/a",score:90}]}};
+
+test("news navigation is specific to the requesting session, workspace and Delta connection",()=>{
+ const session={userId:"user",tenantId:"tenant",sessionRevision:"1",expiresAt:"expiry",permissions:["account.read"]};
+ const choice={mode:"testnet",provider:"delta-india",id:"delta",accountId:"a"};
+ const key=marketNewsScope({session},choice);
+ assert.ok(key);
+ for(const change of [{userId:"b"},{tenantId:"b"},{sessionRevision:"2"},{expiresAt:"new"},{permissions:[]}]){
+  assert.notEqual(marketNewsScope({session:{...session,...change}},choice),key);
+ }
+ for(const change of [{mode:"paper"},{provider:"other"},{accountId:"b"}]){
+  assert.notEqual(marketNewsScope({session},{...choice,...change}),key);
+ }
+});
 
 test("typed intelligence rejects mixed symbols, frames and obsolete scopes; resource errors preserve session",async t=>{
  const session={userId:randomUUID(),tenantId:randomUUID(),permissions:["account.read"],sessionRevision:"1",
@@ -58,7 +72,13 @@ test("five gauge zones, actual counts, independent news ordering and unsupported
  const server=await createServer({configFile:false,resolve:{alias:{"@":resolve("client/src")}},
   esbuild:{jsx:"automatic"},server:{middlewareMode:true,watch:null,hmr:false},optimizeDeps:{noDiscovery:true}});
  t.after(()=>server.close());
- const {IntelligencePanels,intelligenceRequest,accessDenied}=await server.ssrLoadModule("/client/src/session/market-intelligence.tsx");
+ const {IntelligencePanels,intelligenceRequest,accessDenied,reusableFeed}=await server.ssrLoadModule("/client/src/session/market-intelligence.tsx");
+ assert.equal(reusableFeed(evidence,now,now+29999),true);
+ assert.equal(reusableFeed(evidence,now,now+30000),false);
+ for(const change of [{observedAt:now-900000},{observedAt:now+1},{items:[]},{grounding:{}},
+  {items:[{...article,publishedAt:new Date(now-48*3600000).toISOString()}]}]){
+  assert.equal(reusableFeed({...evidence,news:{...evidence.news,...change}},now,now),false);
+ }
  assert.equal(accessDenied({status:403}),true);
  for(const error of [null,{status:429},{status:503}])assert.equal(accessDenied(error),false);
  const mode={mode:"testnet",provider:"delta-india"};
@@ -125,7 +145,7 @@ test("screener uses verified classification, exact sort keys and compact display
  assert.equal(compareAmounts("-0.001","-0.1"),1);
 });
 
-test("only explicit display requests opt into v2 and scope resets discard pending answers",async t=>{
+test("only explicit display requests opt into Google Search and scope resets discard pending answers",async t=>{
  const session={userId:randomUUID(),tenantId:randomUUID(),permissions:["account.read"],sessionRevision:"1",
   expiresAt:new Date(Date.now()+60000).toISOString(),csrfToken:randomUUID()};
  const grounded={...evidence,news:{...evidence.news,items:[],source:"gemini",grounding:{
@@ -140,7 +160,7 @@ test("only explicit display requests opt into v2 and scope resets discard pendin
   if(url.pathname==="/api/v1/session")return Response.json(session);
   calls++;
   assert.equal(req.cache,"no-store");
-  assert.equal(url.searchParams.get("availability"),calls===1?"v1":"v2");
+  assert.equal(url.searchParams.get("availability"),"v2");
   assert.equal(req.headers.get("X-News-Display"),calls===1?null:"google-search-v1");
   if(calls===3)return Response.json({}, {status:403});
   if(calls===4)await new Promise(resolve=>{release=resolve;started()});

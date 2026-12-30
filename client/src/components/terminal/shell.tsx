@@ -29,12 +29,13 @@ const items = [
   { path: "/Automation-page", name: "Automation", icon: Bot },
 ];
 
-export function TerminalShell({ profile, analysisHref, actions, children, account, ticker, notifications, modeLabel }: {
+export function TerminalShell({ profile, analysisHref, actions, children, account, ticker, notifications, modeLabel, marketNewsScope }: {
   profile: "legacy" | "session" | "demo" | "standard";
   account?:{name:string;directory:ReactNode};
   ticker?:ReactNode;
   notifications?:ReactNode;
   modeLabel?:string;
+  marketNewsScope?:string;
   analysisHref?: string;
   actions?: ReactNode;
   children: ReactNode;
@@ -72,9 +73,12 @@ export function TerminalShell({ profile, analysisHref, actions, children, accoun
             {paths.map(key=>{
               const route=routes.find(r=>r.path===key)!;
               const Icon=key==="/"?PanelsTopLeft:key==="/analysis"?CandlestickChart:route.icon;
-              return <Link key={key} title={route.name} aria-label={route.name} href={key}
+              const withNews=key==="/markets" && marketNewsScope;
+              const label=withNews?"Markets & news":route.name;
+              return <Link key={key} title={label} aria-label={label} href={key}
+                state={withNews?{marketNews:marketNewsScope}:undefined}
                 aria-current={key===path?"page":undefined} onClick={()=>setMenuOpen(false)}>
-                <Icon size={17} aria-hidden/>{!compact&&route.name}
+                <Icon size={17} aria-hidden/>{!compact&&label}
               </Link>;
             })}
           </section>)}

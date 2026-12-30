@@ -1,3 +1,4 @@
+import {marketNewsScope} from "./market-news-navigation";
 import {invitation} from "./access-model";
 import {useWorkspaceSelection} from "./use-workspace-selection";
 import {NotificationCentre} from "./notification-centre";
@@ -313,6 +314,7 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
     const tenant=state.session!.tenantId;
     const name=tenants.data?.items.find(t=>t.tenantId===tenant)?.displayName;
     return <TerminalShell profile="standard" modeLabel={selection.pending?"Discovering…":selection.active.label} actions={signOut}
+        marketNewsScope={selection.pending?undefined:marketNewsScope(state,selection.active)}
         account={{name:name&&name!==tenant?name:shortId(tenant),directory:<>{directory}
             <Link className="terminal-button" href="/settings">Profile &amp; workspace settings</Link></>}}
         notifications={<><OnboardingGuide key={JSON.stringify([state.session!.userId,tenant])} userId={state.session!.userId} tenantId={tenant} permissions={state.session!.permissions}/>
