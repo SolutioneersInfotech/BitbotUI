@@ -86,7 +86,10 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
       }
     });
   }
-  const liveDelta=s.profiles?.find(p=>adapter(p)?.delta);
+  // Discovery permission or a failed directory refresh must not leave cached
+  // profile cards/credential forms exposed.
+  const authorizedProfiles=s.discover&&s.directory.isSuccess&&!s.directory.isError?s.profiles:undefined;
+  const liveDelta=authorizedProfiles?.find(p=>adapter(p)?.delta);
   const delta=match("Delta Exchange India TESTNET"+(liveDelta?" Live Read only india-production":""),"Crypto");
   const [liveScope,setLiveScope]=useState<{scope:string;live:boolean}>();
   const live=!!liveDelta&&(liveScope?.scope===connectionScope?liveScope.live:
@@ -97,7 +100,7 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
     <button type="button" aria-pressed={live} onClick={()=>setLiveScope({scope:connectionScope,live:true})}>Live · Read only</button>
   </div>;
   const paper=match("Synthetic PAPER","Simulation");
-  const cards=s.profiles?.filter(p=>match([p.label,p.environment,p.provider,...p.markets].join(" "),p.markets.includes("crypto")?"Crypto":"India"));
+  const cards=authorizedProfiles?.filter(p=>match([p.label,p.environment,p.provider,...p.markets].join(" "),p.markets.includes("crypto")?"Crypto":"India"));
   const groups=new Map<string,Profile[]>();
   if(delta&&live&&liveDelta)groups.set(liveDelta.provider,[liveDelta]);
   for(const card of cards??[]){
@@ -106,8 +109,8 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
     group.push(card);groups.set(card.provider,group);
   }
   const canRead=workspace.snapshot().session?.permissions.includes("account.read");
-  const dormant=canRead&&workspace.snapshot().session?.permissions.includes("catalog.read")&&s.discover&&s.directory.isSuccess&&
-    !s.directory.isError&&s.profiles&&team.isSuccess&&!team.isError&&team.data?dormantSavedCredentials(s.profiles,team.data.saved):[];
+  const dormant=canRead&&workspace.snapshot().session?.permissions.includes("catalog.read")&&authorizedProfiles&&
+    team.isSuccess&&!team.isError&&team.data?dormantSavedCredentials(authorizedProfiles,team.data.saved):[];
   return <section className="broker-hub">
     <div className="broker-tools">
       <h1>Broker connections</h1>

@@ -70,8 +70,8 @@ const result=await build({bundle:true,write:false,outfile:"hub.js",jsx:"automati
    profiles:dormant?profiles.filter(p=>!["groww-read","breeze-read","india-production"].includes(p.environment)):profiles,
    directory:directoryError?{isError:true,isSuccess:false,error:{status:403}}:selection.directory,
    discover:snapshot.session?.permissions.includes("catalog.read"),testnet,active:{mode:id==="paper-1"?"paper":"read",id}}}/></QueryClientProvider>);
- window.dormantFixture=(next,saved,permissions=["account.read","catalog.read"],error=false)=>{
-   scope=next;dormant=true;directoryError=error;team.role="viewer";team.protectedStorage=false;
+ window.dormantFixture=(next,saved,permissions=["account.read","catalog.read"],error=false,includeGuarded=false)=>{
+   scope=next;dormant=!includeGuarded;directoryError=error;team.role="viewer";team.protectedStorage=false;
    team.saved=saved.map(environment=>({environment,revision:crypto.randomUUID()}));
    snapshot.session={permissions};draw(false);
  };
@@ -302,12 +302,15 @@ with sync_playwright() as p:
         assert page.evaluate("window.forgets.map(f=>f.environment)") == ["groww-read"]
         page.evaluate("dormantFixture('owner-two',[])")
         expect(dormant).to_have_count(0)
-        page.evaluate("dormantFixture('unknown-directory',['groww-read'],undefined,true)")
+        page.evaluate("dormantFixture('unknown-directory',['groww-read'],undefined,true,true)")
         expect(dormant).to_have_count(0)
+        expect(profile("groww-read")).to_have_count(0)
         page.evaluate("dormantFixture('no-account',['groww-read'],['catalog.read'])")
         expect(dormant).to_have_count(0)
-        page.evaluate("dormantFixture('no-catalog',['groww-read'],['account.read'])")
+        page.evaluate("dormantFixture('no-catalog',['groww-read'],['account.read'],false,true)")
         expect(dormant).to_have_count(0)
+        expect(profile("groww-read")).to_have_count(0)
+        expect(page.get_by_role("group", name="Delta India environments")).to_have_count(0)
         page.evaluate("dormantFixture('logout',['groww-read'],[])")
         expect(dormant).to_have_count(0)
         assert page.evaluate("window.forgets.length") == 1
