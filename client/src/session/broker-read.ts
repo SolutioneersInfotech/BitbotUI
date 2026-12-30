@@ -4,7 +4,7 @@ import * as validators from "../api/futures-validated.generated.js";
 type Models = components["schemas"];
 export type Profile = Models["BrokerDirectory"]["items"][number];
 export type Read = Models["BrokerRead"] | Models["CryptoRead"];
-export type Observation = Models["BrokerObservation"] | Models["CryptoObservation"] | Models["DeltaIndiaObservation"];
+export type Observation = Models["BrokerObservation"] | Models["CryptoObservation"] | Models["DeltaIndiaObservation"] | Models["GrowwObservation"] | Models["BreezeObservation"];
 
 // Only generated read operations may be selected. Never use an arbitrary directory URL.
 const routes = [
@@ -14,6 +14,8 @@ const routes = [
   ["dhan-sandbox","dhan","dhan-sandbox",validators.DhanSandboxRead],
   ["angel-read","angel","angel",validators.AngelRead],
   ["fyers-read","fyers","fyers",validators.FyersRead,"https://api-t1.fyers.in/api/v3/generate-authcode"],
+  ["groww-read","groww","groww",validators.GrowwRead],
+  ["breeze-read","breeze","breeze",validators.BreezeRead],
   ["india-production","delta-india","delta-india",validators.DeltaIndiaRead],
   ["bybit-testnet","bybit","bybit-testnet",validators.CryptoRead],
   ["binance-spot-testnet","binance","binance-spot-testnet",validators.CryptoRead],
@@ -28,7 +30,10 @@ export function adapter(p:Profile) {
   const crypto = delta || validate === validators.CryptoRead;
   const access = crypto && !delta ? "testnet" : environment==="dhan-sandbox" ? "sandbox" : "production-read";
   if (p.access!==access || p.mode!==(access==="production-read"?"READ_ONLY":"SANDBOX")) return;
-  return {environment,route,validate,oauth,crypto,delta};
+  const observation = delta ? validators.DeltaIndiaObservation : crypto ? validators.CryptoObservation :
+    environment==="groww-read" ? validators.GrowwObservation : environment==="breeze-read" ? validators.BreezeObservation :
+    validators.BrokerObservation;
+  return {environment,route,validate,oauth,crypto,delta,observation};
 }
 export function connected(p:Profile,now=Date.now()) {
   return !!adapter(p) && p.connection==="connected" && !!p.enabled.length && (p.expiresAt??0)>now;

@@ -50,7 +50,7 @@ const result=await build({bundle:true,write:false,outfile:"hub.js",jsx:"automati
   },
   brokerCommand:()=>window.commands.push("connect")},
   stream:{delivery:{snapshot:()=>snapshot,listen:()=>()=>{},requestTestnet(){}}}};
- const profiles=["upstox-read","upstox-sandbox","kite-read","dhan-read","dhan-sandbox","angel-read","fyers-read",
+ const profiles=["upstox-read","upstox-sandbox","kite-read","dhan-read","dhan-sandbox","angel-read","fyers-read","groww-read","breeze-read",
   "bybit-testnet","binance-spot-testnet","binance-usdm-demo","unknown-read"].map(environment=>{
   const read=environment.endsWith("-read"),crypto=!read&&!environment.endsWith("-sandbox");
   return {label:environment,environment,provider:environment.split("-")[0],markets:[crypto?"crypto":"NSE"],
@@ -74,6 +74,8 @@ hosts = {
     "dhan-read": ["dhan.co", "web.dhan.co"],
     "dhan-sandbox": ["cloud.dhanhq.co"],
     "angel-read": ["www.angelone.in", "smartapi.angelone.in"],
+    "groww-read": ["groww.in", "groww.in"],
+    "breeze-read": ["www.icicidirect.com", "api.icicidirect.com"],
     "fyers-read": ["fyers.in", "fyers.in"],
     "bybit-testnet": ["testnet.bybit.com"] * 2,
     "binance-spot-testnet": ["testnet.binance.vision"],
@@ -104,6 +106,21 @@ with sync_playwright() as p:
         page.get_by_role("button", name="India", exact=True).click()
         expect(profile("upstox-read")).to_be_visible()
         expect(card("Choice Broking")).to_have_count(0)
+        for name, fields in [("groww-read", ["token"]), ("breeze-read", ["clientId", "secret", "token"])]:
+            item = profile(name)
+            expect(item).to_contain_text("Live · Read only")
+            expect(item.get_by_role("button", name="Sandbox")).to_have_count(0)
+            item.get_by_role("button", name="Set up connection").click()
+            dialog = page.get_by_role("dialog")
+            expect(dialog).to_contain_text("IST")
+            inputs = dialog.locator('input[type="password"]')
+            assert inputs.evaluate_all("els=>els.map(e=>e.name)") == fields
+            inputs.last.fill("discard-on-close")
+            page.keyboard.press("Escape")
+            expect(dialog).to_have_count(0)
+            item.get_by_role("button", name="Set up connection").click()
+            expect(inputs.last).to_have_value("")
+            dialog.get_by_role("button", name="Cancel").click()
         search = page.get_by_role("searchbox", name="Search brokers")
         search.fill("Choice")
         expect(page.get_by_text("No matching profiles.", exact=True)).to_be_visible()

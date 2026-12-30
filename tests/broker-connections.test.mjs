@@ -113,6 +113,12 @@ test("read-only views preserve native units, unavailable amounts and the executi
     positions:[{productId:"84",symbol:"BTCUSD",size:"-2",entryPrice:"40125.75"}]}}));
  assert.match(delta(["balances","positions"]),/Delta India balances.*USD.*BTCUSD.*-2.*40,125.75/);
  assert.doesNotMatch(delta(["balances"]),/BTCUSD|open positions/);
+ for(const [name,label] of [["groww","Clear cash"],["breeze","Unallocated balance"]]){
+   const holdings=render(h(Inventory,{profile:{...profile(name),enabled:["balances","holdings"]},
+      data:{currency:"INR",balance:"123.001",holdings:[{symbol:"EXAMPLE",isin:"INE000A01010",quantity:"4"}]}}));
+   assert.match(holdings,new RegExp(label+" · INR 123.001.*Demat holdings.*EXAMPLE.*INE000A01010"));
+   assert.doesNotMatch(holdings,/Available|Orders|Positions|P&L/);
+ }
  const india=render(h(Inventory,{profile:upstox,data:{currency:"INR",available:"123456789.001"}}));
  assert.match(india,/INR 123,456,789\.001/);
  const {Router}=await import("wouter");
@@ -147,5 +153,33 @@ test("Delta production is account-only, scope checked and distinct from TESTNET"
  assert.deepEqual(await w.brokerRead(p,{resource:"account"},signal()),snapshot);
  snapshot.environment="india-testnet";
  await assert.rejects(w.brokerRead(p,{resource:"account"},signal()));
+ await w.brokerCommand(p,"disconnect");
+});
+
+for(const provider of ["groww","breeze"])test(provider+" only accepts its own read-only balance and demat contract",async t=>{
+ const p={...profile(provider),enabled:["balances","holdings"]};
+ const snapshot={provider,environment:p.environment,observedAt:Date.now(),resource:"account",freshness:"fresh",
+  stream:false,data:{balance:"90.01",currency:"INR",holdings:[{symbol:"EXAMPLE",isin:"INE000A01010",quantity:"4"}]}};
+ const w=await workspace(t,async(req,url)=>{
+   assert.ok(url.pathname.startsWith("/api/v1/broker-connections/"+provider+"/"));
+   if(req.method==="POST"){
+     assert.equal(req.headers.get("X-CSRF-Token"),session.csrfToken);
+     assert.deepEqual(await req.json(),{environment:p.environment});
+     return new Response(null,{status:204});
+   }
+   assert.equal(url.search,"?resource=account");
+   return Response.json(snapshot);
+ });
+ assert.equal(adapter({...p,execution:true}),undefined);
+ assert.equal(adapter({...p,access:"sandbox"}),undefined);
+ await w.brokerCommand(p,"connect");
+ await assert.rejects(w.brokerRead(p,q,signal()),{status:422});
+ const read=()=>w.brokerRead(p,{resource:"account"},signal());
+ assert.deepEqual(await read(),snapshot);
+ snapshot.data.currency="USD";
+ await assert.rejects(read());
+ snapshot.data.currency="INR";
+ snapshot.environment=provider==="breeze"?"groww-read":"breeze-read";
+ await assert.rejects(read());
  await w.brokerCommand(p,"disconnect");
 });

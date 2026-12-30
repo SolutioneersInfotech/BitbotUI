@@ -64,6 +64,18 @@ const guides:Record<SetupId,Guide>={
     steps:["Sign in on Binance Demo Trading and open API Management. Create a system-generated HMAC key for USD-M demo reads.",
       "Save the demo account alias, key and secret here, then choose Connect. Never reuse a Spot Test Network or production key."],
   },
+  "groww-read":{
+    account:"https://groww.in/",portal:"https://groww.in/user/profile/trading-apis",action:"Groww Trading APIs",
+    steps:["Sign in to Groww and find your unique client code (UCC). Check your Trading API subscription and any applicable fees.",
+      "Under Trading APIs, choose Generate API keys → Access Token. Use a dedicated token and the minimum permissions available.",
+      "Save your UCC and access token here, then choose Connect. Replace the token after the daily 6 AM IST reset to reconnect."],
+  },
+  "breeze-read":{
+    account:"https://www.icicidirect.com/",portal:"https://api.icicidirect.com/apiuser/home",action:"Breeze apps",
+    steps:["Sign in to ICICI Direct and register a Breeze app. Keep its API key and secret private.",
+      "In View Apps, generate today’s session key for that app. Complete sign-in only on ICICI Direct.",
+      "Save your ICICI Direct user ID, API key, secret and API session key here. Choose Connect. Replace the session key after midnight IST."],
+  },
   "india-production":{
     account:"https://www.delta.exchange/",portal:"https://www.delta.exchange/app/account/manageapikeys",action:"Create read-only key",
     steps:["Sign in to Delta Exchange India and note the numeric user ID for this account.",

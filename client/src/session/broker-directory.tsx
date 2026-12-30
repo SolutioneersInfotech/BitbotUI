@@ -14,7 +14,7 @@ import {TeamPanel,useTeam} from "./workspace-team";
 import Integrations from "./integrations";
 import "./brokers.css";
 
-const logos:Record<string,string>={upstox:"upstox.png",kite:"kite.png",dhan:"dhan.png",angel:"angel.ico",fyers:"fyers.png",bybit:"bybit.ico",binance:"binance.ico",delta:"delta.png","delta-india":"delta.png"};
+const logos:Record<string,string>={groww:"groww.ico",breeze:"breeze.png",upstox:"upstox.png",kite:"kite.png",dhan:"dhan.png",angel:"angel.ico",fyers:"fyers.png",bybit:"bybit.ico",binance:"binance.ico",delta:"delta.png","delta-india":"delta.png"};
 function Brand({provider,name}:{provider:string;name:string}){
   return <h2 className="broker-brand">{Object.hasOwn(logos,provider)&&<img alt="" width={32} height={32} src={"/brokers/"+logos[provider]}/>}{name}</h2>;
 }

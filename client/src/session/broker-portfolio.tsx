@@ -17,8 +17,13 @@ function Table({title,columns,rows}:{title:string;columns:string[];rows:string[]
   </section>;
 }
 
-export function Inventory({data,profile}:{data:Models["BrokerInventory"]|Models["CryptoEvidence"]|Models["DeltaIndiaObservation"]["data"];profile:Profile}){
+export function Inventory({data,profile}:{data:Models["BrokerInventory"]|Models["CryptoEvidence"]|Models["DeltaIndiaObservation"]["data"]|Models["DematAccount"];profile:Profile}){
   const has=(op:Profile["enabled"][number])=>profile.enabled.includes(op);
+  if("balance" in data)return <>
+    {has("balances")&&<div className="ws-panel">{profile.provider==="groww"?"Clear cash":"Unallocated balance"} · INR {amount(data.balance)}</div>}
+    {has("holdings")&&<Table title="Demat holdings" columns={["Symbol","ISIN","Quantity"]}
+      rows={data.holdings.map(r=>[r.symbol,r.isin,amount(r.quantity)])}/>}
+  </>;
   if(!("currency" in data)&&!("symbol" in data))return <>
     {has("balances")&&<Table title="Delta India balances" columns={["Asset","Balance","Available","Blocked margin"]}
       rows={data.balances.map(b=>[b.asset,amount(b.balance),amount(b.available),amount(b.blockedMargin)])}/>}
@@ -61,6 +66,7 @@ export function BrokerPortfolio({profile}:{profile:Profile}){
       <label>Exact market symbol <input required pattern="[A-Za-z0-9]{2,32}" name="symbol" placeholder="e.g. BTCUSDT"/></label>
       <button>Read account</button>
     </form>}
+    {profile.environment==="breeze-read"&&<p>Automatic refresh every minute while visible. Observations older than 15 seconds are marked stale.</p>}
     <Evidence result={result}/>
     {result.value?.resource==="account"&&<Inventory profile={profile} data={result.value.data}/>}
   </>;

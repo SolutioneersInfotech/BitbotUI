@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "b101adae5226b4f23d2cad31faaa492bd065d72972f30d0d631e9a4d17af4a76" as const;
+export const futuresContractDigest = "7460c9f7665e2628bc0600ad08d12b79d035a1432c452a5e556461012888ad6e" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1243,6 +1243,104 @@ export interface paths {
         };
         /** @description Production read-only. Current account balances and margined positions only. No trading. */
         get: operations["readDeltaIndia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/groww/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectGroww"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/groww/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectGroww"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/groww/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read-only demat holdings and INR clear cash. No trading. */
+        get: operations["readGroww"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/breeze/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectBreeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/breeze/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectBreeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broker-connections/breeze/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read-only demat holdings and INR unallocated balance. No trading. */
+        get: operations["readBreeze"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3371,6 +3469,60 @@ export interface components {
                     entryPrice: string | null;
                 }[];
             };
+        };
+        DematAccount: {
+            /** @constant */
+            currency: "INR";
+            balance: string;
+            holdings: {
+                isin: string;
+                symbol: string;
+                quantity: string;
+            }[];
+        };
+        GrowwConnect: {
+            /** @constant */
+            environment: "groww-read";
+        };
+        GrowwRead: {
+            /** @constant */
+            resource: "account";
+        };
+        GrowwObservation: {
+            /** @constant */
+            provider: "groww";
+            /** @constant */
+            environment: "groww-read";
+            /** @constant */
+            resource: "account";
+            observedAt: number;
+            /** @enum {string} */
+            freshness: "fresh" | "stale";
+            /** @constant */
+            stream: false;
+            data: components["schemas"]["DematAccount"];
+        };
+        BreezeConnect: {
+            /** @constant */
+            environment: "breeze-read";
+        };
+        BreezeRead: {
+            /** @constant */
+            resource: "account";
+        };
+        BreezeObservation: {
+            /** @constant */
+            provider: "breeze";
+            /** @constant */
+            environment: "breeze-read";
+            /** @constant */
+            resource: "account";
+            observedAt: number;
+            /** @enum {string} */
+            freshness: "fresh" | "stale";
+            /** @constant */
+            stream: false;
+            data: components["schemas"]["DematAccount"];
         };
     };
     responses: never;
@@ -6090,6 +6242,188 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeltaIndiaObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectGroww: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrowwConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectGroww: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrowwConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readGroww: {
+        parameters: {
+            query: {
+                resource: "account";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowwObservation"];
+                };
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectBreeze: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BreezeConnect"];
+            };
+        };
+        responses: {
+            /** @description Verified server-side token linked to this session */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnectBreeze: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BreezeConnect"];
+            };
+        };
+        responses: {
+            /** @description Local session link removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readBreeze: {
+        parameters: {
+            query: {
+                resource: "account";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped broker response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreezeObservation"];
                 };
             };
             /** @description Permission, validation, rate or broker failure */

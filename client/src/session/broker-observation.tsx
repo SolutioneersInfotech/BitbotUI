@@ -8,7 +8,8 @@ export type Models=components["schemas"];
 export function useObservation(profile:Profile,query?:Read){
   const {workspace}=useSessionFoundation();
   const enabled=!!query&&connected(profile)&&supports(profile,query.resource);
-  const poll=query?.resource==="account"?12000:query?.resource==="quote"?10000:60000;
+  // Two requests per observation. Keep a full day in one Breeze tab below its daily cap.
+  const poll=query?.resource==="account"?(profile.environment==="breeze-read"?60000:12000):query?.resource==="quote"?10000:60000;
   const result=useQuery<Observation>({
     queryKey:[...workspace.viewKey("broker-observation"),profile.environment,profile.expiresAt,query],
     queryFn:({signal})=>workspace.brokerRead(profile,query!,signal),
