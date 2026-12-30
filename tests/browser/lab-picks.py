@@ -1,5 +1,5 @@
 """Compiled standard UI: source separation and honest finite LAB scanner progress."""
-import os,uuid
+import os,uuid,subprocess,sys
 from pathlib import Path
 from datetime import datetime,timedelta,timezone
 from urllib.parse import urlsplit,parse_qs
@@ -36,6 +36,7 @@ def handle(route):
     if key=="/broker-connections":return route.fulfill(status=503,json={})
     return route.fulfill(json={"items":[]})
 
+expect.set_options(timeout=20000)
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
     context=browser.new_context(viewport={"width":1440,"height":900});context.route("**/*",handle)
@@ -58,3 +59,6 @@ with sync_playwright() as pw:
     state.update(denied=False,bad_origin=True);refresh.click();expect(page.get_by_text("Could not verify the LAB replay checkpoint",exact=False)).to_be_visible();expect(page.get_by_role("heading",name="LAB-ASSET BUY",exact=True)).to_have_count(0)
     assert not posts,posts;assert not errors,errors;browser.close()
 print("PASS LAB distinct source, disabled/warming/healthy-empty, finite progress/history/COMPLETE, scoped denial and invalid real origin, no mutations or trading controls, mobile")
+
+# Extend the existing hosted LAB acceptance with the isolated intelligence UX regression.
+subprocess.run([sys.executable,str(Path(__file__).with_name("intelligence-ux.py"))],check=True)

@@ -53,13 +53,15 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
 }
 
 function Restricted({feature}:{feature:string}){
- const description=feature==="Expert Picks"?"Explore simulated signals and historical chart evidence. Access requires Expert Picks and audit read grants.":
+ const description=feature==="Expert Picks"?"Explore simulated signals and historical chart evidence. Access requires Expert Picks read permission. Managing alerts requires separate notification management permission.":
   feature==="Alpha Lab"?"Replay historical scenarios and inspect strategy results. Access requires research read and run grants.":
   feature==="Delta India TESTNET"?"Broker access requires account read, audit read and bot management grants.":
+  feature==="Technical Analysis"?"Public chart access requires account read permission.":
   "This view is unavailable for the current workspace.";
  return <section className="terminal-page"><div className="terminal-panel ws-restricted">
   <small>Access restricted</small><h1>{feature}</h1><p>{description}</p>
   <p>Check your organization in Workspace settings or request access from its administrator.</p>
-  <Link href="/" className="terminal-button">Command Center</Link>
+  <div className="flex flex-wrap gap-2"><Link href="/settings" className="terminal-button">Workspace settings</Link>
+    <Link href="/" className="terminal-button">Command Center</Link></div>
  </div></section>;
 }
