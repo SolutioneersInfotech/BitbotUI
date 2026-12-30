@@ -41,24 +41,17 @@ with sync_playwright() as pw:
                 file=dist/u.path.lstrip("/");return r.fulfill(path=file if file.is_file() else dist/"index.html")
             key=u.path[7:];calls.append(key)
             if req.method!="GET":
-                # Preview invokes only the existing explicitly requested
-                # hypothetical preview path, simulated in this local fixture.
                 body=req.post_data_json
-                assert req.method=="POST" and key=="/expert-picks" and body.get("action") in ("preview","subscribe"),(key,body)
+                # Historical preferences remain writable with authorization, but
+                # retired synthetic generation/preview must never be dispatched.
+                assert req.method=="POST" and key=="/expert-picks" and body.get("action")=="subscribe",(key,body)
                 assert req.headers.get("x-csrf-token")=="x"*43 and req.headers.get("idempotency-key")
                 mutations.append(body)
-                if body.get("action")=="subscribe":
-                    assert body==({"action":"subscribe","enabled":True,"filters":{"pickId":picks[0]["pickId"]}} if body["enabled"] else {"action":"subscribe","enabled":False}),body
-                    if state["hold"]:
-                        held.append(r);return
-                    state["subscribed"]=body["enabled"]
-                    return r.fulfill(json=board())
-                if state["preview"]=="error":return r.fulfill(status=503,json={})
-                result=board()
-                if state["preview"]=="ok":
-                    result["preview"]=dict(authority="NONE",eligible=False,reason="Synthetic test preview only")
-                    if state["holdPreview"]:state.update(holdPreview=False,holdNextRead=True)
-                return r.fulfill(json=result)
+                assert body==({"action":"subscribe","enabled":True,"filters":{}} if body["enabled"] else {"action":"subscribe","enabled":False}),body
+                if state["hold"]:
+                    held.append(r);return
+                state["subscribed"]=body["enabled"]
+                return r.fulfill(json=board())
             if key=="/session":
                 grants=[p for p in permissions if (p not in ["picks.read","research.run"] or state["allowed"]) and
                                                         (p!="notifications.manageOwn" or state["write"])]
@@ -92,27 +85,41 @@ with sync_playwright() as pw:
             if os.environ.get("TA_INTELLIGENCE_SHOTS"):
                 path=Path(os.environ["TA_INTELLIGENCE_SHOTS"]);path.mkdir(parents=True,exist_ok=True)
                 page.screenshot(path=path/f"{name}-{width}.png",animations="disabled")
+        # Old public synthetic bookmark is now archive-only, even for a writer.
         page.goto(origin+"/expert-picks?view=simulation")
         tour=page.get_by_role("dialog",name="Welcome to TradeAstra")
+        expect(page.get_by_role("heading",name="Expert Picks",exact=True).or_(tour).first).to_be_visible()
         if tour.count():
             tour.get_by_role("checkbox",name="Don't show again").check();tour.get_by_role("button",name="Skip tour").click()
-        cards=page.locator(".pick-card");expect(cards).to_have_count(8)
-        expect(cards.first.get_by_text("Unavailable: suggested leverage, expected ROE and calibrated probability.",exact=True)).to_be_visible()
-        direction=page.get_by_role("combobox",name="Direction")
-        direction.select_option("BUY");expect(cards).to_have_count(4)
-        page.get_by_role("button",name="Reset filters").click();expect(cards).to_have_count(8)
-        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-        capture("picks")
+        inbox=page.get_by_role("region",name="In-app notifications");expect(inbox).to_be_visible()
+        cards=page.locator(".pick-card");expect(cards).to_have_count(0)
+        expect(page.get_by_role("button",name="Run synthetic analysis")).to_have_count(0)
+        expect(page.get_by_role("button",name="PAPER preview")).to_have_count(0)
+        expect(page.get_by_role("button",name="Set Alert")).to_have_count(0)
+        capture("archive-inbox")
 
-        # Off-screen subscription is now an immediate accessible modal. No
-        # consent is applied and no request is made when opening or closing.
-        opener=cards.first.get_by_role("button",name="Set Alert")
+        # A specific historical notification preserves the exact record, not a
+        # synthetic ideas feed or write/preview controls.
+        inbox.get_by_role("link",name="Synthetic pick update").click()
+        expect(cards).to_have_count(1)
+        expect(cards.first.get_by_role("heading",name="FIXTURE-1 BUY")).to_be_visible()
+        expect(cards.first.get_by_text("Unavailable: suggested leverage, expected ROE and calibrated probability.",exact=True)).to_be_visible()
+        expect(cards.first.get_by_role("link",name="View chart")).to_be_visible()
+        expect(page.get_by_role("button",name="Run synthetic analysis")).to_have_count(0)
+        expect(page.get_by_role("button",name="Set Alert")).to_have_count(0)
+        expect(page.get_by_role("button",name="PAPER preview")).to_have_count(0)
+        page.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.reject(new Error('fixture denied'))}})")
+        cards.first.get_by_role("button",name="Copy Parameters").click()
+        text=cards.first.get_by_role("textbox");expect(text).to_be_focused()
+        assert text.evaluate("el=>el.selectionEnd-el.selectionStart===el.value.length")
+        assert "PARAMETERS_ONLY" in text.input_value()
+        capture("historical-pick")
+        opener=page.get_by_role("button",name="Notification preferences")
         opener.focus();page.keyboard.press("Enter")
         dialog=page.get_by_role("dialog",name="Alert subscription")
-        expect(dialog).to_be_visible()
-        box=dialog.bounding_box();assert box and box["y"]>=0 and box["y"]+box["height"]<=height+1,(width,box)
+        expect(dialog).to_be_visible();box=dialog.bounding_box()
+        assert box and box["y"]>=0 and box["y"]+box["height"]<=height+1,(width,box)
         assert dialog.evaluate("(el)=>el.contains(document.activeElement)")
-        capture("alert")
         checkbox=dialog.get_by_role("checkbox")
         expect(dialog.get_by_role("button",name="Enable in-app alerts")).to_be_disabled()
         checkbox.check();expect(dialog.get_by_role("button",name="Enable in-app alerts")).to_be_enabled()
@@ -120,43 +127,6 @@ with sync_playwright() as pw:
         opener.click();expect(checkbox).not_to_be_checked()
         dialog.get_by_role("button",name="Close preferences").click();expect(dialog).to_have_count(0);expect(opener).to_be_focused()
         assert mutations==[]
-
-        # Simulated clipboard denied fallback must focus/select the parameters.
-        page.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.reject(new Error('fixture denied'))}})")
-        cards.first.get_by_role("button",name="Copy Parameters").click()
-        text=cards.first.get_by_role("textbox")
-        expect(text).to_be_focused();assert text.evaluate("el=>el.selectionEnd-el.selectionStart===el.value.length")
-        assert "PARAMETERS_ONLY" in text.input_value()
-        preview=cards.first.get_by_role("button",name="PAPER preview")
-        pd=page.get_by_role("dialog",name="PAPER parameter preview")
-        def close_before_preview_refresh():
-            state.update(preview="ok",holdPreview=True)
-            preview.click()
-            expect(pd).to_contain_text("Synthetic test preview only")
-            expect(pd).to_contain_text("no execution authority")
-            # Force actual overlap: the result is visible while its scoped
-            # follow-up read has not completed and the opener is disabled.
-            for _ in range(50):
-                if heldPreview:break
-                page.wait_for_timeout(100)
-            assert len(heldPreview)==1
-            page.keyboard.press("Escape");expect(pd).to_have_count(0)
-            expect(preview).to_be_disabled()
-            expect(page.locator("#terminal-content")).to_be_focused()
-        close_before_preview_refresh()
-        heldPreview.pop().fulfill(json=board())
-        expect(preview).to_be_enabled();expect(preview).to_be_focused()
-        close_before_preview_refresh()
-        reset=page.get_by_role("button",name="Reset filters")
-        reset.focus();expect(reset).to_be_focused()
-        heldPreview.pop().fulfill(json=board())
-        expect(preview).to_be_enabled();expect(reset).to_be_focused()
-        state["preview"]="missing";preview.click();expect(pd).to_contain_text("No authorized preview was returned")
-        pd.get_by_role("button",name="Close preview").click();expect(pd).to_have_count(0)
-        state["preview"]="error";preview.click();expect(pd).to_contain_text("The operation is unavailable")
-        page.keyboard.press("Escape");expect(pd).to_have_count(0);expect(preview).to_be_focused()
-        assert [m["action"] for m in mutations]==["preview","preview","preview","preview"]
-
         # Pending authorized subscription cannot close a different reopened
         # preferences dialog. This POST is fully intercepted in the fixture.
         state["hold"]=True
@@ -183,25 +153,22 @@ with sync_playwright() as pw:
         nd=page.get_by_role("dialog",name="Notifications");expect(nd).to_be_visible()
         page.keyboard.press("Escape");expect(nd).to_have_count(0);expect(bell).to_be_focused()
         bell.click();expect(nd).to_be_visible()
-        link=nd.get_by_role("link",name="Expert Picks inbox & preferences")
-        expect(link).to_have_attribute("href","/expert-picks?view=simulation&section=inbox")
+        link=nd.get_by_role("link",name="Historical inbox & preferences")
+        expect(link).to_have_attribute("href","/expert-picks?view=archive&section=inbox")
         link.click()
         inbox=page.get_by_role("region",name="In-app notifications")
-        expect(inbox).to_be_focused();expect(page.get_by_role("link",name="Workspace simulation")).to_have_attribute("aria-current","page")
+        expect(inbox).to_be_focused();expect(page.get_by_role("link",name="Historical inbox & preferences",exact=True)).to_have_attribute("aria-current","page")
+        expect(cards).to_have_count(0)
         box=inbox.bounding_box();assert box and box["y"]<height and box["y"]+box["height"]>0,(width,box)
         capture("inbox")
         pref=inbox.get_by_role("button",name="Notification preferences");pref.click();expect(dialog).to_be_visible()
         expect(dialog.get_by_role("checkbox")).not_to_be_checked()
         dialog.get_by_role("button",name="Close preferences").click();expect(pref).to_be_focused()
 
-        # Maintain separation of LAB, rights-gated Delta and synthetic inbox.
-        page.get_by_role("link",name="LAB replay · automatic").click()
-        expect(page.get_by_text("LAB replay is disabled by the operator",exact=False)).to_be_visible()
-        state["lab"]=True;page.get_by_role("button",name="Refresh LAB replay").click()
-        expect(page.get_by_text("No qualifying hypothetical opportunities",exact=False)).to_be_visible()
-        page.get_by_role("button",name="Replay history").click()
-        expect(page.get_by_text("No hypothetical historical outcomes",exact=False)).to_be_visible()
-        page.get_by_role("link",name="Delta TESTNET").click()
+        # No synthetic public source tabs. Existing qualified in-house scanner remains separate from legacy inbox.
+        prior=len(calls);page.goto(origin+"/expert-picks?view=lab")
+        expect(page.get_by_role("link",name="TradeAstra Picks",exact=True)).to_have_attribute("aria-current","page")
+        assert not any(k in ("/expert-picks/lab","/expert-picks/discovery") for k in calls[prior:])
         expect(page.get_by_text("No approved market data rights",exact=False)).to_be_visible()
         state["market"]=True;page.get_by_role("button",name="Refresh",exact=True).click()
         expect(page.get_by_text("No current opportunities from fresh scanners.")).to_be_visible()
@@ -213,20 +180,20 @@ with sync_playwright() as pw:
         expect(page.get_by_role("heading",name="Scanner settings")).to_be_visible()
 
         state["write"]=False;page.goto(origin+"/expert-picks?view=simulation")
-        expect(page.get_by_role("button",name="Run synthetic analysis")).to_be_disabled()
-        expect(cards.first.get_by_role("button",name="Set Alert")).to_be_disabled()
-        expect(cards.first.get_by_role("button",name="PAPER preview")).to_be_disabled()
+        expect(page.get_by_role("button",name="Run synthetic analysis")).to_have_count(0)
+        expect(page.get_by_role("button",name="Notification preferences")).to_be_disabled()
+        expect(cards).to_have_count(0)
         state["allowed"]=False;start_calls=len(calls);page.goto(origin+"/expert-picks")
-        expect(page.get_by_text("Shared discovery snapshot unavailable on this deployment.")).to_be_visible()
+        expect(page.get_by_text("Market picks not authorized for this workspace")).to_be_visible()
         expect(page.get_by_role("link",name="Workspace simulation")).to_have_count(0)
-        page.get_by_role("link",name="Delta TESTNET").click()
-        expect(page.get_by_text("Market-driven picks require Expert Picks read permission",exact=False)).to_be_visible()
-        assert not any(k.startswith("/expert-picks") and k!="/expert-picks/discovery" for k in calls[start_calls:])
+        page.get_by_role("link",name="TradeAstra Picks",exact=True).click()
+        expect(page.get_by_text("TradeAstra Picks requires Expert Picks read permission",exact=False)).to_be_visible()
+        assert not any(k.startswith("/expert-picks") for k in calls[start_calls:])
         page.goto(origin+"/alpha-lab");expect(page.locator(".ws-restricted")).to_contain_text("research read and run grants")
         assert not errors,errors
-        assert [m["action"] for m in mutations]==["preview","preview","preview","preview","subscribe","subscribe"]
+        assert [m["action"] for m in mutations]==["subscribe","subscribe"]
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-        print("PASS",width,"Expert Picks focused drawers, clipboard fallback, scoped simulation preview, actual inbox handoff, source/permission/empty states")
+        print("PASS",width,"Expert Picks archive-only historical record and clipboard fallback, scoped notification focus/consent, no synthetic generation/preview, real source/permission/empty states")
         page.close()
     browser.close()
 

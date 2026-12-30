@@ -20,7 +20,7 @@ export function describeNotice(notice:Notice,bots:boolean){
     const event=notice.reasons?.[0]??"";
     if(notice.pickId)return {
         category:"Synthetic pick",title:labels.get(event)??"Opportunity update",
-        href:"/expert-picks?pickId="+encodeURIComponent(notice.pickId),link:"View pick"
+        href:"/expert-picks?view=archive&pickId="+encodeURIComponent(notice.pickId),link:"View pick"
     };
     if(event==="RISK_WARNING")return {
         category:"PAPER risk",title:"Review bot protection after a worker warning",
@@ -76,7 +76,7 @@ export function NotificationCentre({workspace}:{workspace:Workspace}){
             onCloseAutoFocus={event=>{if(inboxHandoff.current){event.preventDefault();inboxHandoff.current=false;}}}>
             <DialogTitle>Notifications</DialogTitle>
             <DialogDescription>In-app updates · Synthetic Expert Picks and PAPER activity</DialogDescription>
-            <Link href="/expert-picks?view=simulation&section=inbox" onClick={()=>{inboxHandoff.current=true;change(false);}}>Expert Picks inbox &amp; preferences</Link>
+            <Link href="/expert-picks?view=archive&section=inbox" onClick={()=>{inboxHandoff.current=true;change(false);}}>Historical inbox &amp; preferences</Link>
             {!writable&&<p>Read-only access. Notification management permission is required to mark items read.</p>}
             {failed&&<p role="alert">Could not confirm the read receipt. Refresh the inbox and try again.</p>}
             {query.isPending?<p role="status">Loading notifications…</p>:!board?
