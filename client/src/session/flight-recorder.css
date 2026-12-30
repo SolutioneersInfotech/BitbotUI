@@ -28,3 +28,6 @@
 }
 .flight-ledger-actions .terminal-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .flight-ledger .ws-fields>label{white-space:nowrap;overflow-wrap:normal}
+
+.flight-ledger-paging{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.flight-ledger-paging .terminal-button{white-space:nowrap}

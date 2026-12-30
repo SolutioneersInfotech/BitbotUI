@@ -86,6 +86,18 @@ with sync_playwright() as pw:
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         if os.environ.get("TA_LEDGER_SCREENSHOTS"):
             page.screenshot(path=Path(os.environ["TA_LEDGER_SCREENSHOTS"])/f"ledger-{width}.png",animations="disabled")
+        # Tall desktop: the first page can fit without overflow; keyboard paging
+        # must still expose the next batch, independently of scroll events.
+        if width==1920:
+            page.set_viewport_size({"width":1920,"height":2000})
+            assert table.evaluate("el=>el.scrollHeight<=el.clientHeight+1")
+            expect(table.locator("tbody tr")).to_have_count(25)
+            more=ledger.get_by_role("button",name="Load more events")
+            more.focus();expect(more).to_be_focused();page.keyboard.press("Enter")
+            expect(table.locator("tbody tr")).to_have_count(50)
+            ledger.get_by_role("searchbox",name="Search events").fill("fixture event")
+            ledger.get_by_role("button",name="Clear").click()
+            page.set_viewport_size({"width":width,"height":height})
         # Windowed rows: table scrolls without losing its sticky header and can be focused by keyboard.
         expect(table.locator("tbody tr")).to_have_count(25)
         table.focus();expect(table).to_be_focused()
@@ -96,8 +108,21 @@ with sync_playwright() as pw:
         ledger.get_by_role("combobox",name="Event category").select_option("Fill")
         expect(table.locator("tbody tr")).to_have_count(1)
         item=table.get_by_role("button",name="buy 1 @",exact=False)
-        item.focus();page.keyboard.press("Enter");expect(page.get_by_role("dialog")).to_contain_text("0.012")
-        page.keyboard.press("Escape");expect(item).to_be_focused()
+        if width==390:
+            # Simulate the missing document capture callback that could leave a
+            # newly opened modal stuck even with keyboard focus inside it.
+            page.evaluate("""() => {
+                const add=document.addEventListener.bind(document);
+                document.addEventListener=(type,listener,options)=>{
+                    if(type==="keydown"&&(options===true||options?.capture))return;
+                    add(type,listener,options);
+                };
+            }""")
+        item.focus();page.keyboard.press("Enter")
+        dialog=page.get_by_role("dialog",name="Fill · BTCUSD")
+        expect(dialog).to_contain_text("0.012")
+        expect(dialog.get_by_role("button",name="Close")).to_be_focused()
+        page.keyboard.press("Escape");expect(dialog).to_have_count(0);expect(item).to_be_focused()
         ledger.get_by_role("searchbox",name="Search events").fill("no such item")
         expect(table).to_contain_text("No matching observations in this window.")
         ledger.get_by_role("button",name="Clear").click()
