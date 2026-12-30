@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {createFuturesClient} from "../client/src/api/futures.generated.ts";
 import * as validate from "../client/src/api/futures-validated.generated.js";
 import {futuresApi} from "../client/src/session/futures-api.ts";
-import {pristineStart,resumeCandidate,selectionStillMatches,previewMatches,resumeProofUsable,resumeClock} from "../client/src/session/resume-model.ts";
+import {pristineStart,resumeCandidate,selectionStillMatches,previewMatches,resumeProofUsable,resumeClock,advanceResumeCut,verifyResumeGuard} from "../client/src/session/resume-model.ts";
 const id=randomUUID(),now=Date.now(),observedAt=new Date(now-1000).toISOString();
 const bot={id,revision:"4",instrumentId:"85",symbol:"ETHUSD",state:"stopped",lastSignal:null,lastError:null,orders:[],fills:[],activity:[]};
 const row={id,revision:"4",instrumentId:"85",symbol:"ETHUSD",generation:"1",lifecycle:"stopped",confirmedLots:"2",reason:"account_not_flat",quarantined:false,archivedAt:null,disposition:null,snapshotFresh:true,verifiedAt:observedAt};
@@ -45,4 +45,18 @@ test("resume TTL uses exact server clock upper bound and counts request transit"
  for(const invalid of [null,"invalid",new Date(now-60000).toUTCString(),new Date(now+60000).toUTCString()])assert.equal(resumeClock(preview,invalid,100,200,now),null);
  assert.equal(resumeClock(preview,date,100,15101,now-5000),null);
  assert.equal(resumeClock(preview,date,100,99,now),null);
+});
+
+test("once-invalid proof cannot be restored by device rewind or regressing broker cuts",()=>{
+ const clock=resumeClock(preview,new Date(now).toUTCString(),100,200,now);
+ const guard=()=>({preview,clock,wallMax:now,invalid:false});
+ let g=guard(),cut=Date.parse(observedAt);
+ assert.ok(verifyResumeGuard(g,preview,selected,true,cut,"2",now,200));
+ assert.ok(!verifyResumeGuard(g,preview,selected,true,cut,"2",now-1,201));
+ assert.ok(!verifyResumeGuard(g,preview,selected,true,cut,"2",now,202));
+ g=guard();assert.ok(verifyResumeGuard(g,preview,selected,true,cut,"2",now,200));
+ cut=advanceResumeCut(cut,new Date(now).toISOString());assert.ok(!verifyResumeGuard(g,preview,selected,true,cut,"2",now,201));
+ cut=advanceResumeCut(cut,observedAt);assert.equal(cut,now);assert.ok(!verifyResumeGuard(g,preview,selected,true,cut,"2",now,202));
+ g=guard();assert.ok(!verifyResumeGuard(g,preview,selected,true,Date.parse(observedAt),"2",now,15101));
+ assert.ok(!verifyResumeGuard(g,preview,selected,true,Date.parse(observedAt),"2",now,201));
 });

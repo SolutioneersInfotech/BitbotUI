@@ -48,3 +48,18 @@ export const resumeBlockerText:Record<ResumePreview["blockers"][number],string>=
  deployment_hold:"New entries are temporarily held by deployment safeguards.",account_changed:"The bound account or observed evidence changed during review.",
  execution_disarmed:"TESTNET execution is not armed.",identity_unverified:"Session or owner identity could not be verified. Sign in and recheck your workspace.",
 };
+
+export type ResumeGuard={preview:ResumePreview;clock:AstraEvidenceClock|null;wallMax:number;invalid:boolean};
+export function advanceResumeCut(prior:number,observation?:string|null){
+    const observed=Date.parse(observation??"");
+    return Number.isFinite(observed)?Math.max(prior,observed):prior;
+}
+/** Mutates only the dialog-local in-memory proof guard, never backend state. */
+export function verifyResumeGuard(guard:ResumeGuard|undefined,p:ResumePreview|undefined,s:ResumeSelection,current:boolean,maxCut:number,recorded?:string|null,wall=Date.now(),monotonic=performance.now()){
+    if(!p||!guard||guard.preview!==p||guard.invalid)return false;
+    const latest=Number.isFinite(maxCut)?new Date(maxCut).toISOString():undefined;
+    if(!current||!guard.clock||wall<guard.wallMax||evidenceRemaining(guard.clock,monotonic,wall)<=0||!resumeProofUsable(p,s,wall,latest,recorded)){
+        guard.invalid=true;return false;
+    }
+    guard.wallMax=wall;return true;
+}

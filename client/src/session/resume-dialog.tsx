@@ -4,8 +4,8 @@ import {useSessionFoundation} from "./provider";
 import {Button,useFuturesAction,type Models} from "./futures/shared";
 import {LifecycleError} from "./retirement-state";
 import {testnetCommandIntent} from "./testnet-state";
-import {previewMatches,resumeBlockerText,resumeProofUsable,type ResumePreview,type ResumeSelection} from "./resume-model";
-import {evidenceRemaining,type AstraEvidenceClock} from "./astra-evidence-clock";
+import {previewMatches,resumeBlockerText,advanceResumeCut,verifyResumeGuard,type ResumeGuard,type ResumePreview,type ResumeSelection} from "./resume-model";
+import {evidenceRemaining} from "./astra-evidence-clock";
 import "./resume-dialog.css";
 const amount=(value:string|null)=>value===null?"Unavailable":value+" lots";
 const outcome:Record<ResumePreview["eligibility"],string>={
@@ -26,22 +26,10 @@ export function ResumeDialog({selection,current,latestObservation,latestRecorded
     const mounted=useRef(true),flight=useRef<AbortController|null>(null),confirmLock=useRef(false);
     const live=useRef({current,latestObservation,latestRecordedLots});live.current={current,latestObservation,latestRecordedLots};
     const latestCut=useRef<number>(-Infinity);
-    const seenCut=Date.parse(latestObservation??"");
-    if(Number.isFinite(seenCut))latestCut.current=Math.max(latestCut.current,seenCut);
-    const fence=useRef<{preview:ResumePreview;clock:AstraEvidenceClock|null;wallMax:number;invalid:boolean}>();
+    latestCut.current=advanceResumeCut(latestCut.current,latestObservation);
+    const fence=useRef<ResumeGuard>();
     function validReview(candidate:ResumePreview|undefined,now:number){
-        if(!candidate)return false;
-        const guard=fence.current;
-        if(!guard||guard.preview!==candidate||guard.invalid)return false;
-        const greatestObservation=Number.isFinite(latestCut.current)?new Date(latestCut.current).toISOString():undefined;
-        if(!live.current.current||!guard.clock||now<guard.wallMax||evidenceRemaining(guard.clock,performance.now(),now)<=0||
-            !resumeProofUsable(candidate,selection,now,greatestObservation,live.current.latestRecordedLots)){
-            // A once-invalid review can never be restored by rewinding the
-            // client clock or regressing a cached broker cut. Only a new GET.
-            guard.invalid=true;
-            return false;
-        }
-        guard.wallMax=now;return true;
+        return verifyResumeGuard(fence.current,candidate,selection,live.current.current,latestCut.current,live.current.latestRecordedLots,now);
     }
     const [preview,setPreview]=useState<ResumePreview>(),[loading,setLoading]=useState(false),[approved,setApproved]=useState(false);
     const [problem,setProblem]=useState("");

@@ -94,14 +94,27 @@ with sync_playwright() as pw:
         state['preview']='valid';dialog.get_by_role('button',name='Preview again').click()
         expect(dialog.get_by_text('Existing open position reconciled to this bot')).to_be_visible()
         dialog.get_by_role('checkbox').check();expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_enabled()
-        page.clock.set_fixed_time(epoch+dt.timedelta(seconds=14));expect(dialog.get_by_text('Evidence has changed, expired',exact=False)).to_be_visible()
+        original_cut=state['cut'];advanced_cut=iso(epoch-dt.timedelta(milliseconds=500));state['cut']=advanced_cut
+        with page.expect_response(lambda res:'/api/v1/testnet/broker?' in res.url):
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(dialog.get_by_text('Evidence has changed, expired',exact=False)).to_be_visible()
+        state['cut']=original_cut
+        with page.expect_response(lambda res:'/api/v1/testnet/broker?' in res.url):
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_disabled();expect(dialog.get_by_role('checkbox')).to_have_count(0)
+        state['cut']=advanced_cut
+        with page.expect_response(lambda res:'/api/v1/testnet/broker?' in res.url):
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        dialog.get_by_role('button',name='Preview again').click()
+        expect(dialog.get_by_role('checkbox')).not_to_be_checked();dialog.get_by_role('checkbox').check();expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_enabled()
+        page.clock.set_fixed_time(epoch+dt.timedelta(seconds=15));expect(dialog.get_by_text('Evidence has changed, expired',exact=False)).to_be_visible()
         expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_disabled();assert not state['posts']
         page.clock.set_fixed_time(epoch);page.wait_for_timeout(400)
         expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_disabled();expect(dialog.get_by_role('checkbox')).to_have_count(0)
         assert not state['posts']
-        page.clock.set_fixed_time(epoch+dt.timedelta(seconds=14))
+        page.clock.set_fixed_time(epoch+dt.timedelta(seconds=15))
         dialog.get_by_role('button',name='Cancel').click();expect(dialog).to_have_count(0)
-        state['cut']=iso(epoch+dt.timedelta(seconds=13));page.reload();expect(resume).to_be_enabled();resume.click()
+        state['cut']=iso(epoch+dt.timedelta(seconds=14));page.reload();expect(resume).to_be_enabled();resume.click()
         expect(dialog.get_by_text('Existing open position reconciled to this bot')).to_be_visible()
         expect(dialog.get_by_role('checkbox')).not_to_be_checked()
         expect(dialog.get_by_text('Resume does not close an existing position.',exact=False)).to_be_visible()
