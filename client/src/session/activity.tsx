@@ -6,7 +6,13 @@ import {reasonText,type Life} from "./retirement-state";
 
 export function Drawer({opener,title,close,children}:{opener:HTMLButtonElement|undefined;title:string;close:()=>void;children:ReactNode}){
  return <Dialog open onOpenChange={v=>{if(!v)close();}}>
-  <DialogContent className="ws-drawer" onCloseAutoFocus={event=>{
+  <DialogContent className="ws-drawer" onKeyDown={event=>{
+    // If the document-level Radix Escape listener misses this focused modal,
+    // dismiss locally without changing normal Radix handling or restoring focus early.
+    if(event.key==="Escape"&&!event.defaultPrevented){
+     event.preventDefault();event.stopPropagation();close();
+    }
+   }} onCloseAutoFocus={event=>{
     // Direct links and background updates can leave a drawer without a usable trigger.
     event.preventDefault();
     if(document.activeElement?.closest('[role="dialog"]'))return;
@@ -71,7 +77,8 @@ export function paperEvents(bots:Models["BrokerBotReport"][]){
  }
  return rows;
 }
-export function Activity({items,recent=false,fees=false}:{items:EventRow[];recent?:boolean;fees?:boolean}){
+type LedgerLayout={broker:string;actions:ReactNode;footer:ReactNode;emptyMessage?:string};
+export function Activity({items,recent=false,fees=false,ledger}:{items:EventRow[];recent?:boolean;fees?:boolean;ledger?:LedgerLayout}){
  const [opener,setOpener]=useState<HTMLButtonElement>();
  const [selected,show]=useState<EventRow>();
  const [text,search]=useState(""),[date,day]=useState("");
@@ -80,7 +87,9 @@ export function Activity({items,recent=false,fees=false}:{items:EventRow[];recen
  const ordered=items.filter(r=>(!date||r.at?.startsWith(date))&&keys.every(k=>!filter[k]||r[k]===filter[k])&&
   Object.values(r).join(" ").toLowerCase().includes(text.trim().toLowerCase()))
   .sort((a,b)=>(b.at??"").localeCompare(a.at??""));
- return <section className={recent?"ws-panel":"ws-panel windowed-table"}><h2>{recent?"Recent activity":fees?"Reported fills & fees":"Event ledger"}</h2>
+ return <section className={ledger?"ws-panel windowed-table flight-ledger":recent?"ws-panel":"ws-panel windowed-table"}>
+ {ledger?<header className="flight-ledger-header"><div><h2>Event ledger</h2><small>{ledger.broker}</small></div>{ledger.actions}</header>:
+  <h2>{recent?"Recent activity":fees?"Reported fills & fees":"Event ledger"}</h2>}
  {!recent&&<div className="ws-fields">
   <input type="search" aria-label="Search events" placeholder="Search evidence" value={text} onChange={e=>search(e.target.value)}/>
   {keys.map(k=><select key={k} value={filter[k]??""} aria-label={"Event "+k} onChange={e=>set({...filter,[k]:e.target.value})}>
@@ -90,25 +99,29 @@ export function Activity({items,recent=false,fees=false}:{items:EventRow[];recen
   <label>UTC <input type="date" value={date} onChange={e=>day(e.target.value)}/></label>
   <button className="terminal-button" onClick={()=>{set({});day("");search("");}}>Clear</button>
  </div>}
- {!ordered.length?<p>No matching observations in this window.</p>:
-  <ActivityTable key={JSON.stringify([text,date,filter,fees])} ordered={ordered} fees={fees} recent={recent}
+ {!ordered.length&&!ledger?<p>No matching observations in this window.</p>:
+  <ActivityTable key={JSON.stringify([text,date,filter,fees])} ordered={ordered} fees={fees} recent={recent} emptyMessage={ledger?.emptyMessage} explicitPaging={!!ledger}
    open={(button,row)=>{setOpener(button);show(row);}}/>}
  <small>Available window only. Undated records appear last and are excluded by date filters.</small>
+ {ledger?.footer}
  {selected&&<Drawer opener={opener} title={selected.category+" · "+selected.symbol} close={()=>show(undefined)}>
   <strong>{selected.summary}</strong><p>{selected.detail}</p><p>{selected.at??"Time not supplied"}</p><p>{selected.bot||"Account activity without bot attribution"}</p>
  </Drawer>}</section>;
 }
 
-function ActivityTable({ordered,fees,recent,open}:{
- ordered:EventRow[];fees:boolean;recent:boolean;open:(button:HTMLButtonElement,row:EventRow)=>void;
+function ActivityTable({ordered,fees,recent,open,emptyMessage,explicitPaging}:{
+ ordered:EventRow[];fees:boolean;recent:boolean;emptyMessage?:string;explicitPaging:boolean;open:(button:HTMLButtonElement,row:EventRow)=>void;
 }){
- const {shown,onScroll}=useTableWindow(ordered.length);
+ const {shown,onScroll,loadMore}=useTableWindow(ordered.length);
  return <>
  <Table onScroll={recent?undefined:onScroll} label="Activity evidence" labels={["Time · UTC","Instrument","Source","Category",fees?"Fee evidence":"Outcome"]}>
  {ordered.slice(0,recent?5:shown).map((r,i)=><tr key={i}>
   <td>{r.at?.replace("T"," ").slice(0,19)??"Undated"}</td><td>{r.symbol}</td><td>{r.bot?r.bot.slice(-8):"Account"}</td>
   <td>{r.category}</td><td><button key={JSON.stringify(r)} className="ws-link" onClick={e=>open(e.currentTarget,r)}>{fees?r.detail:r.summary}</button></td>
- </tr>)}</Table>
- {!recent&&<small role="status">{shown} of {ordered.length} matching records</small>}
+ </tr>)}{!ordered.length&&<tr><td colSpan={5}>{emptyMessage??"No matching observations in this window."}</td></tr>}</Table>
+ {!recent&&(explicitPaging?<div className="flight-ledger-paging">
+  <small role="status">{shown} of {ordered.length} matching records</small>
+  <button type="button" className="terminal-button" disabled={shown>=ordered.length} onClick={loadMore}>Load more events</button>
+ </div>:<small role="status">{shown} of {ordered.length} matching records</small>)}
  </>;
 }

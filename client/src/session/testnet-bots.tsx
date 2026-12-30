@@ -2,6 +2,7 @@ import {useTestnetBroker,verificationTime,BrokerVerification,useTestnetSync} fro
 import {BotSetup,Wizard,Problem,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
 import {CandleStrategyNote,Insights} from "./insights";
 import {Drawer} from "./activity";
+import {FlightRecorder} from "./flight-recorder";
 import type {Destination} from "./standard-routes";
 import {ArchiveCard,LifecycleFilters,RetirementActions,RetirementDialog} from "./retirement";
 import {exposureBlock,verifiedArchive,type Life,fresh,canActivate,badge,reasonText,LifecycleError,type Filter,type Operation} from "./retirement-state";
@@ -378,6 +379,9 @@ export default function TestnetBots({route="/Automation-page",title = "Delta TES
         });
     };
     const streaming=useTestnetSync(brokerQuery.isSuccess&&!!brokerQuery.data);
+    if(route==="/flight-recorder")return <FlightRecorder key={JSON.stringify(workspace.viewKey("flight-recorder"))} query={query} status={status} displayCurrent={displayCurrent}
+        streaming={streaming} refreshing={brokerQuery.isFetching||manualBusy} failed={brokerQuery.isError}
+        refresh={refreshBroker} refreshProblem={refreshAction.problem}/>;
     if(query.isError)return <DataState state="error" retry={()=>void query.refetch()}>{query.error instanceof LifecycleError?query.error.message:"Unable to read TESTNET bots. Check your session and broker connection, then retry."}</DataState>;
     return <>{refreshAction.problem && <DataState state="error">{refreshAction.problem}</DataState>}<FuturesData query={query}>{(board) => <TestnetDashboard streaming={streaming} refreshing={brokerQuery.isFetching||manualBusy} failed={brokerQuery.isError} route={route} key={JSON.stringify(workspace.viewKey("testnet-dashboard"))} board={board} brokerStatus={status} displayCurrent={displayCurrent} retirementVerified={retirementCurrent} brokerCurrent={actionCurrent && !manualBusy} refresh={refreshBroker} refreshBusy={Boolean(refreshAction.busy)} title={title} manage={manage}/>}</FuturesData></>;
 }

@@ -122,11 +122,11 @@ const rowBatch=25;
 export function useTableWindow(total:number) {
     const [limit,setLimit]=useState(rowBatch);
     const shown=Math.min(limit,total);
+    const loadMore=()=>{if(shown<total)setLimit(shown+rowBatch);};
     const onScroll:UIEventHandler<HTMLDivElement>=({currentTarget:table})=>{
-        if(shown<total&&table.scrollHeight-table.clientHeight-table.scrollTop<=100)
-            setLimit(shown+rowBatch);
+        if(table.scrollHeight-table.clientHeight-table.scrollTop<=100)loadMore();
     };
-    return {shown,onScroll};
+    return {shown,onScroll,loadMore};
 }
 
 export function Table({labels,children,label,onScroll}:{labels:string[];children:ReactNode;label:string;onScroll?:UIEventHandler<HTMLDivElement>}) {
