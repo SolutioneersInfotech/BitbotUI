@@ -16,7 +16,7 @@ import {Workspace} from "./workspace";
 import {RiskStream} from "./risk-stream";
 import {TerminalShell,TradeAstraMark} from "@/components/terminal/shell";
 import {DataState} from "@/components/terminal/states";
-import {useLocation} from "wouter";
+import {Link,useLocation} from "wouter";
 
 const StandardWorkspace=lazy(()=>import("./standard-workspace"));
 const DemoWorkspace=lazy(()=>import("./demo/workspace").then(module=>({default:module.DemoWorkspace})));
@@ -314,9 +314,7 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
     const name=tenants.data?.items.find(t=>t.tenantId===tenant)?.displayName;
     return <TerminalShell profile="standard" modeLabel={selection.pending?"Discovering…":selection.active.label} actions={signOut}
         account={{name:name&&name!==tenant?name:shortId(tenant),directory:<>{directory}
-            <details><summary>Profile · {shortId(state.session!.userId)}</summary>
-                <p>User ID · {state.session!.userId}</p><p>Workspace ID · {tenant}</p>
-            </details></>}}
+            <Link className="terminal-button" href="/settings">Profile &amp; workspace settings</Link></>}}
         notifications={<><OnboardingGuide key={JSON.stringify([state.session!.userId,tenant])} userId={state.session!.userId} tenantId={tenant} permissions={state.session!.permissions}/>
             {workspaceAccess(state.session!.permissions).picks&&<NotificationCentre key={workspace.viewKey("notifications").join(":")} workspace={workspace}/>}</>}
         ticker={selection.active.mode==="read"?<span>{selection.active.label} · Account and market observations only</span>:state.session!.permissions.includes("account.read")?<Ticker key={workspace.viewKey("ticker").join(":")}/>:<span>Market access unavailable</span>}>

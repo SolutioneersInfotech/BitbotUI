@@ -42,6 +42,7 @@ export function TerminalShell({ profile, analysisHref, actions, children, accoun
   const [path] = useLocation();
   const [narrow,collapse]=useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(()=>setMenuOpen(false),[path]);
   const routes=profile==="demo"||profile==="standard"?[
     items[0],{path:"/alpha-lab",name:"Alpha Lab",icon:FlaskConical},
     {path:"/Automation-page",name:"Automation Studio",icon:Bot},
@@ -49,7 +50,7 @@ export function TerminalShell({ profile, analysisHref, actions, children, accoun
     {path:"/risk",name:"Risk Guardian",icon:ShieldCheck},
     {path:"/profit",name:"Profit Manager",icon:Target},
     {path:"/flight-recorder",name:"Flight Recorder",icon:ScrollText},
-    {path:"/integrations",name:"Integrations",icon:Plug},{path:"/markets",name:"Markets",icon:Activity},items[2],items[1],items[3],
+    {path:"/integrations",name:"Integrations",icon:Plug},...(profile==="standard"?[{path:"/settings",name:"Profile & Workspace",icon:UserRound}]:[]),{path:"/markets",name:"Markets",icon:Activity},items[2],items[1],items[3],
   ].filter(item=>item!==undefined):items;
   const title = profile === "session" ? "Workspace" : routes.find(item => item.path === path)?.name;
   const [settings,showSettings]=useState(false);
@@ -159,5 +160,5 @@ const groups=[
   ["Trading",["/markets","/Automation-page","/portfolio"]],
   ["Intelligence",["/analysis","/strategies","/alpha-lab","/expert-picks"]],
   ["Management",["/risk","/profit"]],
-  ["Operations",["/integrations","/flight-recorder"]]
+  ["Operations",["/integrations","/settings","/flight-recorder"]]
 ] as const;

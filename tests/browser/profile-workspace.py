@@ -1,0 +1,110 @@
+"""Compiled standard workspace regression with a fully isolated, mocked API."""
+import os, uuid
+from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright, expect
+
+dist=Path(os.environ["TA_STANDARD_DIST"])
+origin="https://terminal.invalid"
+home,guest,first,second,home_account,guest_account,invite_id=[str(uuid.uuid4()) for _ in range(7)]
+expires=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(timespec="milliseconds").replace("+00:00","Z")
+token="x"*43
+state={"tenant":home,"member":first,"revision":"1","csrf":"a"*43,"invite":False,"fail_team":False}
+posts=[]
+def handle(route):
+    request=route.request
+    u=urlsplit(request.url)
+    if u.hostname!="terminal.invalid":return route.abort()
+    if not u.path.startswith("/api/v1/"):
+        if request.method!="GET":raise AssertionError(request.method)
+        path=dist/u.path.lstrip("/")
+        return route.fulfill(path=path if path.is_file() else dist/"index.html")
+    key=u.path[len("/api/v1"):]
+    if request.method=="POST":
+        posts.append(key)
+        assert request.headers.get("x-csrf-token")==state["csrf"],key
+        if key=="/workspace-access":
+            assert state["tenant"]==home and request.post_data_json=={"action":"invite","role":"viewer"}
+            state["invite"]=True
+            return route.fulfill(json={"token":token})
+        if key=="/session/tenant":
+            assert request.post_data_json=={"tenantId":guest}
+            state.update(tenant=guest,member=second,revision="2",csrf="b"*43)
+            return route.fulfill(json=session())
+        raise AssertionError("Unexpected mutation "+key)
+    if key=="/session":return route.fulfill(json=session())
+    if key=="/tenants":
+        return route.fulfill(json={"items":[
+            {"tenantId":home,"displayName":"Home desk","state":"active"},
+            {"tenantId":guest,"displayName":"Guest desk","state":"active"}]})
+    if key=="/workspace-access":
+        if state["fail_team"]:return route.fulfill(status=503,json={})
+        return route.fulfill(json={"role":"owner" if state["tenant"]==home else "viewer",
+            "members":[],"invitations":[{"id":invite_id,"role":"viewer","expires":expires}] if state["invite"] and state["tenant"]==home else [],
+            "saved":[],"protectedStorage":True,"invited":False})
+    if key in ("/modes/PAPER/accounts","/modes/BACKTEST/accounts"):
+        mode=key.split("/")[2]
+        return route.fulfill(json={"items":[{"scope":{"tenantId":state["tenant"],"accountId":home_account if state["tenant"]==home else guest_account,"mode":mode},
+             "providerId":"fixture","label":"Home wallet" if state["tenant"]==home else "Guest wallet",
+             "baseCurrency":"USD","positionMode":"netted","state":"ready","version":"1","permissions":["account.read"]}]})
+    # A broker discovery outage cannot block access to profile or workspace settings.
+    if key=="/broker-connections":return route.fulfill(status=503,json={})
+    return route.fulfill(json={"items":[]})
+def session():
+    return {"tenantId":state["tenant"],"userId":state["member"],"sessionRevision":state["revision"],
+            "expiresAt":expires,"csrfToken":state["csrf"],"permissions":["catalog.read","account.read"]}
+
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
+    context=browser.new_context(viewport={"width":1440,"height":900})
+    context.route("**/*",handle)
+    page=context.new_page()
+    errors=[]
+    page.on("pageerror",lambda error:errors.append(str(error)))
+    page.goto(origin+"/settings")
+    tour=page.get_by_role("dialog")
+    if tour.count():
+        expect(tour.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
+        tour.get_by_role("checkbox",name="Don't show again").check()
+        tour.get_by_role("button",name="Skip tour").click()
+    expect(page.get_by_role("heading",name="Profile & Workspace",exact=True)).to_be_visible()
+    expect(page.get_by_role("heading",name="Your profile")).to_be_visible()
+    expect(page.get_by_text(first,exact=True)).to_be_visible()
+    expect(page.get_by_text("Market catalogue")).to_be_visible()
+    expect(page.get_by_text("Home wallet",exact=True)).to_be_visible()
+    assert state["csrf"] not in page.locator("body").inner_text()
+    expect(page.get_by_role("button",name="Create invite link")).to_be_visible()
+    page.get_by_role("button",name="Create invite link").click()
+    expect(page.get_by_role("textbox",name="Private invitation link")).to_have_value(origin+"/integrations#join="+token)
+    assert token not in page.evaluate("JSON.stringify({...localStorage,...sessionStorage})")
+    page.get_by_role("combobox",name="Profile account directory mode").select_option("BACKTEST")
+    expect(page.get_by_role("combobox",name="Profile account directory mode")).to_have_value("BACKTEST")
+    page.get_by_role("combobox",name="Switch organization").select_option(guest)
+    page.get_by_role("button",name="Switch workspace").click()
+    expect(page.get_by_role("heading",name="Profile & Workspace",exact=True)).to_be_visible()
+    # A newly authorized scoped session must replace all prior membership data.
+    if tour.count():
+        tour.get_by_role("button",name="Skip tour").click()
+    expect(page.get_by_text(second,exact=True)).to_be_visible()
+    expect(page.get_by_text("Guest wallet",exact=True)).to_be_visible()
+    expect(page.get_by_role("button",name="Create invite link")).to_have_count(0)
+    expect(page.get_by_role("textbox",name="Private invitation link")).to_have_count(0)
+    expect(page.get_by_text(first,exact=True)).to_have_count(0)
+    assert posts==["/workspace-access","/session/tenant"],posts
+    assert token not in page.evaluate("JSON.stringify({...localStorage,...sessionStorage})")
+    assert state["csrf"] not in page.locator("body").inner_text()
+    # A membership API outage does not suppress the profile. Mobile navigation
+    # still reaches settings without requiring a trading-mode selection.
+    state["fail_team"]=True
+    page.reload()
+    expect(page.get_by_text("Workspace membership unavailable.",exact=False)).to_be_visible()
+    expect(page.get_by_role("heading",name="Your profile")).to_be_visible()
+    page.set_viewport_size({"width":390,"height":844})
+    page.get_by_role("button",name="Open navigation").click()
+    page.get_by_role("link",name="Profile & Workspace",exact=True).last.click()
+    expect(page.get_by_role("heading",name="Profile & Workspace",exact=True)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),"Profile overflows narrow viewport"
+    assert not errors,errors
+    browser.close()
+print("PASS: compiled profile/workspace settings, role-scoped team access, private invite, tenant switch isolation, API outage, mobile navigation")

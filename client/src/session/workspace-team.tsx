@@ -16,7 +16,7 @@ export function accessError(e:unknown){
   "A record changed or is already in use. Refresh and check your selection.":code===422?
   "Check the account ID, credential format and expiry.":"Workspace changes are unavailable. Refresh and try again.";
 }
-export function TeamPanel({team,refresh}:{team:Team;refresh:()=>Promise<unknown>}){
+export function TeamPanel({team,refresh,expanded=false}:{team:Team;refresh:()=>Promise<unknown>;expanded?:boolean}){
  const {workspace}=useSessionFoundation();
  const [pending,setPending]=useState(invitation),[link,setLink]=useState(""),[role,setRole]=useState<"analyst"|"viewer">("viewer");
  const [issuedAs,setIssuedAs]=useState("");
@@ -30,7 +30,7 @@ export function TeamPanel({team,refresh}:{team:Team;refresh:()=>Promise<unknown>
      const result=await workspace.changeAccess(change);
      if(result.token&&change.action==="invite"){setIssuedAs(change.role);setLink(location.origin+"/integrations#join="+result.token);}
      if(result.tenantId){await workspace.switchTenant(result.tenantId);return;}
-     if(change.action==="dismiss"){history.replaceState(history.state,"","/integrations");setPending(undefined);}
+     if(change.action==="dismiss"){history.replaceState(history.state,"",location.pathname+location.search);setPending(undefined);}
      await refresh();
    }catch(e){setNotice(accessError(e));}
    finally{setBusy(false);}
@@ -43,7 +43,7 @@ export function TeamPanel({team,refresh}:{team:Team;refresh:()=>Promise<unknown>
    <button disabled={busy} onClick={()=>run({action:"dismiss"})}>Dismiss</button>
    {!owner&&<p>Switch to your personal workspace to join.</p>}
   </div>}
-  <details><summary>Workspace members · {owner?"Owner (admin)":team.role}</summary>
+  <details open={expanded||undefined}><summary>Workspace members · {owner?"Owner (admin)":team.role}</summary>
    <p>Viewers have read access. Analysts can also link their own read-only brokers. Admins can invite and manage members. Only the owner can appoint admins. Invitations never grant trading access.</p>
    {manage&&<>
     <div className="broker-tools">
