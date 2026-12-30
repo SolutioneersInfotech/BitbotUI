@@ -1,9 +1,10 @@
 """Compiled standard app only. Intercept every request, with no mutation handlers."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 import datetime as dt
 import sys
+import os
 import uuid
 
 dist, output = map(Path, sys.argv[1:3])
@@ -127,16 +128,43 @@ def workspaces(p,errors):
         ('/profit','Profit Manager','Account performance'),
         ('/flight-recorder','Flight Recorder','Event ledger'),
         ('/strategies','Strategies','Strategy catalogue'),
-        ('/markets','Markets','TESTNET instruments'),
+        ('/markets','Markets','Market screener'),
         ('/integrations','Broker integrations','Refresh snapshot'),
         ('/analysis','Technical Analysis','Add to watchlist'),
         ('/expert-picks?view=simulation','Expert Picks','In-app inbox'),
         ('/alpha-lab','Alpha Lab','Submit backtest')]
+    def testnet_url(path):
+        target=urlsplit(origin+path)
+        query=[(key,value) for key,value in parse_qsl(target.query,keep_blank_values=True) if key!='mode']
+        query.append(('mode','testnet'))
+        return target._replace(query=urlencode(query)).geturl()
+    assert testnet_url('/expert-picks?view=simulation')==origin+'/expert-picks?view=simulation&mode=testnet'
+    assert testnet_url('/markets?symbol=BTCUSD&mode=paper')==origin+'/markets?symbol=BTCUSD&mode=testnet'
+    assert testnet_url('/portfolio')==origin+'/portfolio?mode=testnet'
+    first_navigation=True
     def goto(path):
-        p.goto(origin+path+'?mode=testnet')
+        nonlocal first_navigation
+        p.goto(testnet_url(path))
+        if first_navigation:
+            tour=p.get_by_role('dialog',name='Welcome to TradeAstra')
+            tour.wait_for()
+            tour.get_by_role('checkbox',name="Don't show again").check()
+            tour.get_by_role('button',name='Skip tour').click()
+            first_navigation=False
+        if path=='/expert-picks?view=simulation':
+            assert dict(parse_qsl(urlsplit(p.url).query))==dict(view='simulation',mode='testnet')
     def button(name):
         return p.get_by_role('button',name=name,exact=True)
     p.emulate_media(reduced_motion='reduce')
+    if '--expert-picks-route' in sys.argv:
+        goto('/')
+        goto('/expert-picks?view=simulation')
+        expect(p.get_by_text('In-app inbox',exact=True).first).to_be_visible()
+        expect(p.locator('main h1').first).to_have_text('Expert Picks')
+        assert '/expert-picks' in calls and '/expert-picks/lab' not in calls
+        assert not errors and not writes,(errors,writes)
+        print('PASS terminal-shell explicit simulation route and TESTNET query')
+        return
     if '--drawer-focus' in sys.argv:
         dialog=p.get_by_role('dialog')
         for path,opener in [('/Automation-page',button('Details for BTCUSD')),
@@ -731,7 +759,7 @@ def bot_cards(p,errors):
     print('PASS bot identities, status, grid, list and details')
 
 with sync_playwright() as pw:
-    b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
+    b=pw.chromium.launch(executable_path=os.environ.get('TA_CHROMIUM_BIN','/usr/bin/chromium'),args=['--disable-dev-shm-usage'])
     p=b.new_page(service_workers='block')
     p.route('**/*',route)
     p.set_default_timeout(3500)
@@ -757,7 +785,7 @@ with sync_playwright() as pw:
         advanced(p,errors)
         b.close()
         sys.exit(0)
-    if '--routes' in sys.argv or '--drawer-focus' in sys.argv:
+    if '--routes' in sys.argv or '--drawer-focus' in sys.argv or '--expert-picks-route' in sys.argv:
         workspaces(p,errors)
         b.close()
         sys.exit(0)
