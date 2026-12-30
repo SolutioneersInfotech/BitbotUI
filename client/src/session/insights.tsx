@@ -151,14 +151,14 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
      {bots.map(b=><tr key={b.id}><td>{b.symbol} · {b.id.slice(-8)}</td><td>{b.maxPositionSize}</td><td>{b.maxDailyLoss}</td><td>{b.stopLossPct}%</td><td>{b.takeProfitPct}%</td><td>{b.leverage}×</td></tr>)}
     </Table>{emergency}</section></>;
   case "/":return <>
-   <Metrics items={[{label:"USD balance",value:amount(wallet?.balance)},{label:"Available USD",value:amount(wallet?.available)},
+   <div className="command-metrics"><Metrics items={[{label:"USD balance",value:amount(wallet?.balance)},{label:"Available USD",value:amount(wallet?.available)},
     {label:"Open positions",value:account?String(account.positions.length):"Unavailable"},{label:"Running bots",value:String(bots.filter(b=>b.state==="running").length)},
-    {label:"Unrealized P&L",value:amount(account?.pnl.unrealized,currency)}]}/>
-   <div className="ws-overview"><MarketView/><aside>{alerts}
+    {label:"Unrealized P&L",value:amount(account?.pnl.unrealized,currency)}]}/></div>
+   <div className="ws-overview command-overview"><aside>{alerts}
     <section className="ws-panel"><h2>Automation health</h2>
     <p>{bots.length} active records · {bots.filter(b=>b.state==="paused").length} paused · {bots.filter(b=>b.state==="stopped").length} stopped</p>
     <div className="ws-fields"><Link className="terminal-button futures-primary" href="/Automation-page">Manage automation</Link>
-    <Link className="terminal-button" href="/risk">Review risk</Link></div></section></aside></div>
+    <Link className="terminal-button" href="/risk">Review risk</Link></div></section></aside><div className="command-market"><MarketView/></div></div>
    <Activity items={ledger} recent/></>;
   default:return null;
  }

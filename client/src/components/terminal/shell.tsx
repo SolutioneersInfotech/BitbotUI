@@ -54,7 +54,9 @@ export function TerminalShell({ profile, analysisHref, actions, children, accoun
     {path:"/integrations",name:"Integrations",icon:Plug},...(profile==="standard"?[{path:"/settings",name:"Profile & Workspace",icon:UserRound}]:[]),{path:"/markets",name:"Markets",icon:Activity},items[2],items[1],items[3],
   ].filter(item=>item!==undefined):items;
   const title = profile === "session" ? "Workspace" : routes.find(item => item.path === path)?.name;
-  const [settings,showSettings]=useState(false);
+  const [settings,showSettings]=useState<"desktop"|"mobile">();
+  useEffect(()=>showSettings(undefined),[path]);
+  useEffect(()=>{if(!menuOpen)showSettings(current=>current==="mobile"?undefined:current);},[menuOpen]);
   useEffect(()=>{
     if(profile==="standard") document.title=(title??"Workspace")+" · TradeAstra";
   },[profile,title]);
@@ -84,11 +86,18 @@ export function TerminalShell({ profile, analysisHref, actions, children, accoun
           </section>)}
         </nav>
         <footer className="atlas-footer">
-          <button type="button" title="Workspace settings" aria-label="Workspace settings" aria-expanded={!compact&&settings}
-            onClick={()=>{if(compact){collapse(false);showSettings(true);}else showSettings(!settings);}}>
-            <UserRound size={17}/>{!compact&&<><span><small>Workspace</small>{account.name}</span><ChevronsUpDown size={15}/></>}
-          </button>
-          {!compact&&settings&&<div className="atlas-settings">{account.directory}</div>}
+          <Dialog open={settings===(mobile?"mobile":"desktop")} onOpenChange={open=>showSettings(current=>open?(mobile?"mobile":"desktop"):current===(mobile?"mobile":"desktop")?undefined:current)}>
+            <DialogTrigger asChild>
+              <button type="button" title="Workspace settings" aria-label="Workspace settings">
+                <UserRound size={17} aria-hidden="true"/>{!compact&&<><span><small>Workspace</small>{account.name}</span><ChevronsUpDown size={15} aria-hidden="true"/></>}
+              </button>
+            </DialogTrigger>
+            <DialogContent className="atlas-workspace-dialog">
+              <DialogTitle>Workspace settings</DialogTitle>
+              <DialogDescription>Choose an organization or inspect the authorized account directory.</DialogDescription>
+              <div className="atlas-settings">{account.directory}</div>
+            </DialogContent>
+          </Dialog>
           {!compact&&<div className="atlas-tools"><ThemeButton/>{actions}</div>}
         </footer>
       </>;

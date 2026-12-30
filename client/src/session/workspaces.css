@@ -25,6 +25,16 @@
 .ws-restricted{max-width:580px;margin:8vh auto;display:grid;gap:14px;justify-items:start}
 .ws-restricted small{color:var(--astra-warning)}
 @media(min-width:1100px){.ws-overview{grid-template-columns:minmax(0,1.9fr) minmax(260px,1fr)}}
+/* Command Center: operational exceptions precede the optional market chart on narrow screens. */
+.command-overview{grid-template-areas:"attention" "market";align-items:start}
+.command-overview>aside{grid-area:attention}
+.command-market{grid-area:market;min-width:0}
+@media(min-width:1100px){.command-overview{grid-template-areas:"market attention"}}
+@media(max-width:600px){
+ .command-metrics .futures-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .command-metrics .futures-metrics>div:last-child{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+ .command-metrics .futures-metrics>div:last-child dd{min-width:0;margin-top:0;text-align:end}
+}
 
 .strategy-catalogue{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .strategy-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
