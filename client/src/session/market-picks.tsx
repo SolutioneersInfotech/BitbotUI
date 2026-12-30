@@ -35,7 +35,7 @@ function Evidence({pick,now}:{pick:Pick;now:number}){
 
 function Card({pick:p,rank,now}:{pick:Pick;rank?:number;now:number}){
     return <article className="terminal-panel pick-card">
-        <header><div><p className="pick-eyebrow"><span className="pick-source-pill">DELTA TESTNET</span> {rank&&"#"+rank+" · "}{strategyName(p.strategy)} · {p.timeframe}</p>
+        <header><div><p className="pick-eyebrow"><span className="pick-source-pill">TRADEASTRA · DELTA TESTNET DATA</span> {rank&&"#"+rank+" · "}{strategyName(p.strategy)} · {p.timeframe}</p>
             <h3>{p.symbol} <span className={p.direction==="BUY"?"pick-buy":"pick-sell"}>{p.direction}</span></h3>
             <p className="pick-caption">Hypothetical · {outcome(p)}</p></div>
             <div className="pick-score"><strong>{p.score.points}/100</strong><span>Heuristic, not probability</span></div>
@@ -81,24 +81,25 @@ export function MarketPicks(){
     const now=board?evidenceTime(board.asOf,query.dataUpdatedAt):Date.now();
     const statuses=board?.scans.map(scan=>health(scan,now))??[];
     const available=board?.available&&statuses.some(s=>s!=="Unavailable");
+    const unavailableReason=board&&!board.available&&settings.isSuccess&&!settings.isFetching?settings.data?.reason:undefined;
     const ranked=board?opportunities(board,history,now):[];
     const filtered=ranked.filter(p=>p.symbol.toLowerCase().includes(symbol.trim().toLowerCase())&&
         (!strategy||p.strategy===strategy)&&(!direction||p.direction===direction));
     const retry=()=>{void query.refetch({cancelRefetch:false});if(board&&!board.available)void settings.refetch({cancelRefetch:false});};
     const next=board?.nextCursor;
     return <section className="terminal-page expert-picks market-picks">
-        <header className="picks-heading"><div><h2>Market-driven opportunities</h2>
-            <p>Delta India TESTNET · Hypothetical plans and observed outcomes. Heuristic scores are not probabilities.</p></div>
+        <header className="picks-heading"><div><h2>TradeAstra Picks</h2>
+            <p>In-house strategy scanner · approved market data only. Hypothetical plans and observed outcomes; heuristic scores are not probabilities.</p></div>
             <PickViewControls history={history} toggle={()=>{setHistory(v=>!v);setCursor(undefined);}} refresh={retry} pending={query.isFetching}/>
         </header>
         {query.isPending?<DataState state="loading">Reading authorized scanners…</DataState>:
-        query.isError||!board?<DataState state="error" retry={retry}>Market picks request failed. {cursor&&<button className="terminal-button" onClick={()=>setCursor(undefined)}>First page</button>}</DataState>:
-        !available?<DataState state="unavailable"><span className="pick-state-copy">{settings.data?.reason==="no_approved_rights"?"No approved market data rights have been issued for this workspace.":settings.data?.reason==="scanner_disabled"?"Market scanning is disabled by the operator.":"No enabled, currently authorized market scanners are available."}</span>
+        query.isError||!board?<DataState state="error" retry={retry}>{(query.error as {status?:number}|null)?.status===403?"TradeAstra Picks access is not available for this workspace. Review workspace permissions and approved data rights.":"TradeAstra Picks could not verify current market evidence."} {cursor&&<button className="terminal-button" onClick={()=>setCursor(undefined)}>First page</button>}</DataState>:
+        !available?<DataState state="unavailable"><span className="pick-state-copy">{unavailableReason==="no_approved_rights"?"No approved market data rights have been issued for this workspace.":unavailableReason==="scanner_disabled"?"Market scanning is disabled by the operator.":"TradeAstra Picks has no enabled, currently authorized market scanners."}</span>
             <span className="pick-state-copy">A broker connection does not grant market-data publication rights. No market signals are displayed without verified coverage.</span>
-            <span className="pick-actions"><Link className="terminal-button" href="/expert-picks">Explore simulation discovery</Link><Link href="/expert-picks?view=settings">Scanner settings</Link></span></DataState>:
+            <span className="pick-actions"><button className="terminal-button" onClick={retry} disabled={query.isFetching}>Check scanner availability</button><Link href="/expert-picks?view=settings">Scanner settings</Link></span></DataState>:
         <>
             <details className="terminal-panel scan-health">
-                <summary>Scanners · {Array.from(new Set(statuses)).map(s=>s+" "+statuses.filter(x=>x===s).length).join(" · ")}</summary>
+                <summary>Data source: Delta India TESTNET · Scanners · {Array.from(new Set(statuses)).map(s=>s+" "+statuses.filter(x=>x===s).length).join(" · ")}</summary>
                 {board.scans.map(s=><p key={s.scanId}>{strategies[s.strategy]} · {s.timeframe} · {health(s,now)} · {s.cut===null?"No finalized cut":when(s.cut)} · {s.instrumentKey.slice(0,8)}</p>)}
             </details>
             <div className="terminal-panel picks-filters">

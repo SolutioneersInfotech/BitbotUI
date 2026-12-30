@@ -69,7 +69,7 @@ test("bell requires pick access and signals page-local unread without an invente
     assert.match(render(),/aria-label="Notifications, unread on this page"/);
     workspace.queries.setQueryData(key,{...page,notifications:[]});
     assert.match(render(),/aria-label="Notifications"/);
-    assert.equal(describeNotice(notice,false).href,"/expert-picks?pickId="+pickId);
+    assert.equal(describeNotice(notice,false).href,"/expert-picks?view=archive&pickId="+pickId);
     for(const [reason,link] of [["BOT_LIFECYCLE","/Automation-page"],["RISK_WARNING","/risk"]]){
         assert.equal(describeNotice({reasons:[reason]},true).href,link);
         assert.equal(describeNotice({reasons:[reason]},false).href,null);

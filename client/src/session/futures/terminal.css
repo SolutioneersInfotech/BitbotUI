@@ -165,6 +165,7 @@
 .windowed-table .futures-table { border-collapse: separate; border-spacing: 0; }
 .windowed-table th { position: sticky; top: 0; z-index: 1; }
 .terminal-shell .portfolio-accounts .futures-table :is(td,th) { padding-inline: 6px; }
+.terminal-shell .portfolio-accounts .position-pnl-source { display: block; color: var(--astra-muted); margin-top: .12rem; }
 @media (max-width: 620px) {
   .terminal-shell .windowed-table .futures-table :is(td,th) { padding-inline: 6px; }
   .portfolio-fills td:first-child {

@@ -25,14 +25,14 @@ const result=await build({bundle:true,write:false,outfile:"hub.js",jsx:"automati
  const queries=new QueryClient({defaultOptions:{queries:{retry:false}}});
  const snapshot={session:{permissions:["account.read","catalog.read"]}};
  window.commands=[];
- window.changes=[];
+ window.changes=[];window.forgets=[];let scope="initial";let dormant=false;let directoryError=false;
  const team={role:"owner",members:[],invitations:[],saved:[],protectedStorage:true,invited:false};
  window.reveals=0;
  const id=crypto.randomUUID();
  const status=()=>({state:"connected",enrolled:true,lastVerifiedAt:new Date().toISOString(),lastError:null,
    instruments:[],positions:[],orders:[],fills:[],balances:[],accountHint:"****"+id.slice(-4)});
  let linked=false;
- window.fixture={workspace:{queries,snapshot:()=>snapshot,viewKey:k=>[k],onReset:()=>()=>{},
+ window.fixture={workspace:{queries,snapshot:()=>snapshot,viewKey:k=>[scope,k],onReset:()=>()=>{},
   futures:async()=>({
    testnetBrokerStatus:async()=>linked?status():{state:"disconnected",enrolled:false},
    testnetEnroll:async()=>{linked=true;return status()},
@@ -45,6 +45,11 @@ const result=await build({bundle:true,write:false,outfile:"hub.js",jsx:"automati
    if(body.action==="save"){
     if(body.environment!=="upstox-read"||!body.credentials.secret||!body.consent)throw Error();
     team.saved=[{environment:body.environment,revision:crypto.randomUUID()}];
+   }
+   if(body.action==="forget"){
+    if(Object.keys(body).sort().join(",")!=="action,environment,previous"||
+      !team.saved.some(s=>s.environment===body.environment&&s.revision===body.previous))throw Error("Unscoped removal");
+    window.forgets.push(body);team.saved=team.saved.filter(s=>s.environment!==body.environment);
    }
    return {};
   },
@@ -61,7 +66,15 @@ const result=await build({bundle:true,write:false,outfile:"hub.js",jsx:"automati
    execution:false,synthetic:false,mode:"READ_ONLY",access:"production-read",enabled:[],connection:"unavailable"});
  const selection={profiles,active:{mode:"paper"},testnet:true,discover:true,directory:{isSuccess:true},options:[{mode:"paper",label:"Demo wallet",id:"paper-1"}],select:id=>window.selected=id};
  const root=createRoot(document.querySelector("main"));
- window.draw=(testnet,id="read:fixture",guide)=>root.render(<QueryClientProvider client={queries}><BrokerDirectory guidedSetup={guide} selection={{...selection,testnet,active:{mode:id==="paper-1"?"paper":"read",id}}}/></QueryClientProvider>);
+ window.draw=(testnet,id="read:fixture",guide)=>root.render(<QueryClientProvider client={queries}><BrokerDirectory guidedSetup={guide} selection={{...selection,
+   profiles:dormant?profiles.filter(p=>!["groww-read","breeze-read","india-production"].includes(p.environment)):profiles,
+   directory:directoryError?{isError:true,isSuccess:false,error:{status:403}}:selection.directory,
+   discover:snapshot.session?.permissions.includes("catalog.read"),testnet,active:{mode:id==="paper-1"?"paper":"read",id}}}/></QueryClientProvider>);
+ window.dormantFixture=(next,saved,permissions=["account.read","catalog.read"],error=false,includeGuarded=false)=>{
+   scope=next;dormant=!includeGuarded;directoryError=error;team.role="viewer";team.protectedStorage=false;
+   team.saved=saved.map(environment=>({environment,revision:crypto.randomUUID()}));
+   snapshot.session={permissions};draw(false);
+ };
  window.draw(true);
  `}});
 console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.split(".").pop(),f.text]))));
@@ -269,6 +282,38 @@ with sync_playwright() as p:
         expect(overlay.get_by_text("This session cannot link", exact=False)).to_be_visible()
         overlay.get_by_role("button",name="Close").click()
         assert page.evaluate("window.commands") == []
+        # Gated profiles omitted: no signup fields or activation, only explicit removal for
+        # own pre-existing saved records even when viewer/protected storage has been disabled.
+        page.evaluate("dormantFixture('owner-one',['groww-read','breeze-read','india-production'])")
+        dormant = page.get_by_role("region", name="Unavailable saved broker connections")
+        expect(dormant).to_be_visible()
+        expect(dormant.get_by_role("button", name="Remove credentials")).to_have_count(3)
+        expect(dormant.locator("input,form")).to_have_count(0)
+        expect(page.get_by_role("group", name="Delta India environments")).to_have_count(0)
+        expect(profile("groww-read")).to_have_count(0)
+        expect(profile("breeze-read")).to_have_count(0)
+        expect(profile("india-production")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        dormant.get_by_role("button",name="Remove credentials").first.click() # native default-dismiss
+        assert page.evaluate("window.forgets.length") == 0
+        page.once("dialog", lambda d: d.accept())
+        dormant.locator(".personal-credentials").filter(has=page.get_by_role("heading",name="Groww",exact=True)).get_by_role("button",name="Remove credentials").click()
+        expect(dormant.get_by_role("button",name="Remove credentials")).to_have_count(2)
+        assert page.evaluate("window.forgets.map(f=>f.environment)") == ["groww-read"]
+        page.evaluate("dormantFixture('owner-two',[])")
+        expect(dormant).to_have_count(0)
+        page.evaluate("dormantFixture('unknown-directory',['groww-read'],undefined,true,true)")
+        expect(dormant).to_have_count(0)
+        expect(profile("groww-read")).to_have_count(0)
+        page.evaluate("dormantFixture('no-account',['groww-read'],['catalog.read'])")
+        expect(dormant).to_have_count(0)
+        page.evaluate("dormantFixture('no-catalog',['groww-read'],['account.read'],false,true)")
+        expect(dormant).to_have_count(0)
+        expect(profile("groww-read")).to_have_count(0)
+        expect(page.get_by_role("group", name="Delta India environments")).to_have_count(0)
+        page.evaluate("dormantFixture('logout',['groww-read'],[])")
+        expect(dormant).to_have_count(0)
+        assert page.evaluate("window.forgets.length") == 1
         print(f"{width}px passed")
         page.close()
     browser.close()

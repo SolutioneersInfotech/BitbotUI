@@ -1,5 +1,6 @@
 import {validChange,validTeam,validPersonalProfile,type Change} from "./access-model.ts";
 import {adapter,connected,matchesRead,oauthDestination,supports,type Profile,type Read,type Observation} from "./broker-read.ts";
+import {coherentDiscovery,type DiscoveryFilters} from "./discovery-picks-model.ts";
 import type {MarketFilters} from "./market-picks-state.ts";
 import {quotes,candles} from "./market.ts";
 import * as picksValidate from "../api/futures-validated.generated.js";
@@ -17,8 +18,13 @@ export type Mode = "PAPER" | "BACKTEST";
 type State = {phase:"pending"|"anonymous"|"ready"|"forbidden"|"unavailable"; session?: Models["Session"]; scope?: Scope; accountDenied?:boolean};
 type Check<T> = (value:unknown)=>value is T;
 export class WorkspaceAuthError extends Error {readonly status:number; constructor(status:number){super("Session or grant unavailable");this.status=status;}}
-export class DemoRequestError extends Error {readonly status:number; constructor(status:number){super("Demo request unavailable");this.status=status;}}
-type Result = {response:Response;data?:unknown};
+type SafeErrorCode="broker_profile_unavailable";
+function safeErrorCode(status:number,error:unknown):SafeErrorCode|undefined{
+    return status===403&&error&&typeof error==="object"&&Reflect.get(error,"code")==="broker_profile_unavailable"?
+      "broker_profile_unavailable":undefined;
+}
+export class DemoRequestError extends Error {readonly status:number;readonly code?:SafeErrorCode; constructor(status:number,code?:SafeErrorCode){super("Demo request unavailable");this.status=status;this.code=code;}}
+type Result = {response:Response;data?:unknown;error?:unknown};
 const sameScope = (a:Scope,b:Scope)=>a.tenantId===b.tenantId && a.accountId===b.accountId && a.mode===b.mode;
 
 export class Workspace {
@@ -75,7 +81,7 @@ export class Workspace {
         if(generation!==this.generation)throw Error("Scope changed");
         if(result.response.status===401){this.dispose();throw new WorkspaceAuthError(401);}
         if(result.response.status===403&&!resourceDenial){this.reset({phase:"forbidden"});throw new WorkspaceAuthError(403);}
-        if(demo&&!result.response.ok) throw new DemoRequestError(result.response.status);
+        if(demo&&!result.response.ok) throw new DemoRequestError(result.response.status,safeErrorCode(result.response.status,result.error));
         if(!result.response.ok || !check(result.data))throw Error("Invalid workspace response");
         return result.data;
     }
@@ -85,6 +91,11 @@ export class Workspace {
         const response=await transport(new Request(this.baseUrl+path,{method,headers,
             credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:this.controller.signal,
             ...(body===undefined?{}:{body:JSON.stringify(body)})}));
+        if(path==="/workspace-access"&&response.status===403){
+            let error:unknown;
+            try{const code=safeErrorCode(response.status,await response.json());if(code)error={code};}catch{/* Non-JSON denial remains generic. */}
+            return {response,error};
+        }
         return {response,data:response.ok?await response.json():undefined};
     }
     async askAstra(body:futuresComponents["schemas"]["AstraQuestion"],signal:AbortSignal){
@@ -164,6 +175,11 @@ export class Workspace {
         return this.checked(this.futuresClient.GET("/broker-connections",{...this.options(),
             signal:AbortSignal.any([signal,this.controller.signal])}),picksValidate.BrokerDirectory,true,true);
     }
+    strategyBacktests(signal:AbortSignal){
+        if(!this.state.session?.permissions.includes("catalog.read"))throw new WorkspaceAuthError(403);
+        return this.checked(this.futuresClient.GET("/strategy-backtests",{...this.options(),
+            signal:AbortSignal.any([signal,this.controller.signal])}),picksValidate.StrategyBacktestBoard,true,true);
+    }
     private brokerAdapter(profile:Profile){
         const permissions=this.state.session?.permissions;
         const route=adapter(profile);
@@ -223,6 +239,14 @@ export class Workspace {
         if(!permissions?.includes("picks.read"))throw Error("Market picks unavailable");
         return this.checked(this.futuresClient.GET("/expert-picks/market-data",{...this.options(),
             params:{header:this.headers(),query:filters}}),picksValidate.MarketPickBoard,true,true);
+    }
+    async discoverExpertPicks(filters:DiscoveryFilters={},signal?:AbortSignal){
+        if(!standardEnabled||this.state.phase!=="ready"||!this.state.session)throw new WorkspaceAuthError(403);
+        const board=await this.checked(this.futuresClient.GET("/expert-picks/discovery",{...this.options(),
+            signal:signal?AbortSignal.any([signal,this.controller.signal]):this.controller.signal,
+            params:{header:this.headers(),query:filters}}),picksValidate.DiscoveryPickBoard,true,true);
+        if(signal?.aborted||!coherentDiscovery(board,filters))throw Error("Invalid discovery snapshot");
+        return board;
     }
     labPicks(filters:NonNullable<operations["labReplayPicks"]["parameters"]["query"]>={}){
         if(!standardEnabled||!this.state.session?.permissions.includes("picks.read"))throw new WorkspaceAuthError(403);

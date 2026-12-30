@@ -66,9 +66,9 @@ with sync_playwright() as pw:
     if tour.count():
         tour.get_by_role("checkbox",name="Don't show again").check();tour.get_by_role("button",name="Skip tour").click()
     expect(page.get_by_role("heading",name="Expert Picks",exact=True)).to_be_visible()
-    expect(page.get_by_role("button",name="Run synthetic analysis")).to_be_disabled()
-    expect(page.get_by_text("No synthetic picks match this authorized view.",exact=False)).to_be_visible()
-    page.get_by_role("link",name="Delta TESTNET",exact=True).click()
+    expect(page.get_by_role("button",name="Run synthetic analysis")).to_have_count(0)
+    expect(page.get_by_text("No notifications in this scope.")).to_be_visible()
+    page.get_by_role("link",name="TradeAstra Picks",exact=True).click()
     expect(page.get_by_text("No approved market data rights",exact=False)).to_be_visible()
     page.get_by_role("link",name="Scanner settings",exact=True).first.click()
     expect(page.get_by_text("No approved data rights have been issued",exact=False)).to_be_visible()

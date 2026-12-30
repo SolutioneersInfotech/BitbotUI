@@ -125,13 +125,14 @@ export function TestnetProjection({status,portfolioHeader}:{portfolioHeader?:Rea
                     <span>No open positions or orders{instrument?" for "+instrument:""} in this snapshot.</span>
                 </div>:<>
                 <p className="futures-caption">{positions.length} open {positions.length===1?"position":"positions"} · {orders.length} open {orders.length===1?"order":"orders"}</p>
-                {positions.length>0?<Table label="TESTNET positions" labels={["Symbol","Size","Entry","Mark","Margin","Liquidation","Unrealized P&L"]}>
+                {positions.length>0?<Table label="TESTNET positions" labels={["Symbol","Size","Unrealized P&L","Entry","Mark","Margin","Liquidation"]}>
                     {positions.map(p=>{
                         const currency=positionSettlementCurrency(status,p), pnl=qualifiedPositionPnl(status,p);
                         return <tr key={p.productId}><td>{p.symbol}</td><td>{formatDecimal(p.size)}</td>
+                        <td>{pnl?<><span>{formatDecimal(pnl.value," "+pnl.currency)}</span><small className="position-pnl-source">{pnl.method==="venue_reported"?"Venue-reported":"Verified linear mark"}</small></>:!currency?<small>Settlement currency unverified</small>:
+                            <small>{p.markPrice===null&&p.unrealizedPnl===null?"Current mark missing":"Position P&L not verified"}</small>}</td>
                         <td>{formatDecimal(p.entryPrice)}</td><td>{formatDecimal(p.markPrice)}</td><td>{formatDecimal(p.margin)}</td>
-                        <td>{formatDecimal(p.liquidationPrice)}</td><td>{pnl?formatDecimal(pnl.value," "+pnl.currency):!currency?<small>Settlement currency unverified</small>:
-                            <small>{p.markPrice===null&&p.unrealizedPnl===null?"Current mark missing":"Position P&L not verified"}</small>}</td></tr>;
+                        <td>{formatDecimal(p.liquidationPrice)}</td></tr>;
                     })}
                 </Table>:null}
                 {orders.length>0?<Table label="TESTNET open orders" labels={["Order","Symbol","Side","Size","Remaining","Limit","State","Reduce-only"]}>
