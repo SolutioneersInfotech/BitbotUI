@@ -1,4 +1,5 @@
 import {TestnetSync,useTestnetBroker,verificationTime} from "./testnet-sync";
+import {BrokerSetup} from "./broker-setup";
 import {Confirm} from "./desk";
 import {useState} from "react";
 import {Link} from "wouter";
@@ -177,6 +178,7 @@ function DeltaTestnetIntegration({active}:{active:boolean}) {
                 {status.state==="error"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET unreachable."}</DataState>}
                 {action.problem&&<DataState state="error">{action.problem}</DataState>}
 
+                <BrokerSetup id="india-testnet" label="Delta India TESTNET"/>
                 {status.state!=="connected"?<form className="bot-config" onSubmit={e=>{
                     e.preventDefault();
                     const k=apiKey.trim(), s=apiSecret.trim(), a=accountId.trim();

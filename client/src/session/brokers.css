@@ -19,3 +19,12 @@
 .broker-hub .ta-screen th:nth-child(2),.broker-hub .ta-screen td:nth-child(2){width:36%}
 .broker-hub .ta-screen th:first-child,.broker-hub .ta-screen td:first-child{width:36px}
 .broker-hub .ta-inner {overflow-wrap:anywhere}
+
+.broker-cards>.ws-panel {display:flex;flex-direction:column}
+.broker-setup {margin-top:auto;padding-top:12px;border-top:1px solid var(--astra-line);font-size:13px}
+.broker-resources {display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.broker-resources a {display:inline-flex;align-items:center;gap:5px;min-height:32px;color:var(--astra-accent);font-weight:600}
+.broker-resources a:hover {text-decoration:underline;text-underline-offset:3px}
+.broker-setup summary {cursor:pointer;color:var(--astra-ink);width:fit-content}
+.broker-setup ol {list-style:decimal;padding-left:20px;color:var(--astra-muted);line-height:1.55}
+.broker-setup li+li,.broker-setup p+ol {margin-top:6px}

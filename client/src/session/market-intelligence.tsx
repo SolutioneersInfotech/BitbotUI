@@ -161,6 +161,7 @@ function SentimentGauge({ technical, stale }: { technical: NonNullable<Evidence[
         </g>
       </svg>
       <strong>{classification}{stale && " · Stale"}</strong>
+      <small>Observed {localObservation(technical.observedAt)}</small>
     </div>
     <div className="ta-votes">
       <span>{bearish} bearish</span><span>{neutral} neutral</span><span>{bullish} bullish</span>
@@ -188,16 +189,17 @@ export function IntelligencePanels({ data, message, frame, scope, search, contro
           <Clock3 size={14} aria-hidden="true"/>
           <select aria-label="Sentiment timeframe" value={control.value}
             onChange={event => control.change(event.target.value as Timeframe)}>
-            <option value="chart">Chart · {control.chart}</option>
-            {Object.keys(frames).map(f => <option key={f}>{f}</option>)}
+            <optgroup label="Auto">
+              <option value="chart">{control.chart}</option>
+            </optgroup>
+            <optgroup label="Fixed">
+              {Object.keys(frames).map(f => <option key={f}>{f}</option>)}
+            </optgroup>
           </select>
           <ChevronDown size={14} aria-hidden="true"/>
         </label>}
       </div>
-      {tech ? <>
-        <SentimentGauge technical={tech} stale={data?.technicalState === "stale" || Date.now() >= deadline}/>
-        <small>Observed {localObservation(tech.observedAt)}</small>
-      </> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
+      {tech ? <SentimentGauge technical={tech} stale={data?.technicalState === "stale" || Date.now() >= deadline}/> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
     </section>
     <NewsPanel key={scope} data={data} message={message} search={search}/>
   </div>;

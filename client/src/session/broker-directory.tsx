@@ -3,6 +3,7 @@ import {useMutation} from "@tanstack/react-query";
 import {adapter,connected,readError,type Profile} from "./broker-read";
 import {useSessionFoundation} from "./provider";
 import type {WorkspaceSelection} from "./use-workspace-selection";
+import {BrokerSetup} from "./broker-setup";
 import Integrations from "./integrations";
 import "./brokers.css";
 
@@ -43,36 +44,47 @@ export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
       <input type="search" placeholder="Search brokers" aria-label="Search brokers" value={term} onChange={e=>setTerm(e.target.value)}/>
       {["All","India","Crypto","Simulation"].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f}</button>)}
     </div>
-    <p>Connections are session scoped. Use the workspace selector to change views. LIVE is disabled.</p>
+    <p>Follow a setup guide to connect for this session. Broker links open in a new tab. Never send secrets by email or chat. LIVE is disabled.</p>
     {!s.discover?<p>Broker discovery requires catalogue access.</p>:s.directory.isPending?<p>Loading authorized profiles…</p>:
       s.directory.isError?<p role="alert">{readError(s.directory.error)}</p>:null}
     {command.isError&&<p role="alert">{command.variables.profile.label} · {readError(command.error)}</p>}
     {command.isSuccess&&!command.data&&<p role="status">{command.variables.profile.label} · {command.variables.action==="disconnect"?"Session disconnected":"Authorization completed"}</p>}
     <div className="broker-cards">
       {paper&&<article className="ws-panel"><h2>Synthetic PAPER</h2><p>Local simulation · Virtual balances</p>
-        <span>{s.options.filter(o=>o.mode==="paper").length} authorized account choices</span></article>}
+        <span>{s.options.filter(o=>o.mode==="paper").length} authorized account choices</span>
+        <p>Select PAPER in the workspace selector. No broker account or API key required.</p></article>}
       {cards?.map(p=>{
         const route=adapter(p),available=!!route&&canRead&&p.connection!=="unavailable"&&p.enabled.length>0;
         const linked=connected(p),expired=p.connection==="connected"&&!linked;
+        const sandbox=p.provider==="upstox"&&p.environment==="upstox-sandbox"&&
+          p.mode==="SANDBOX"&&p.access==="sandbox"&&!p.synthetic&&!p.execution;
+        const setup=route?.environment??(sandbox?"upstox-sandbox":undefined);
         return <article key={p.environment} className="ws-panel">
           <h2>{p.label}</h2>
           <div className="broker-tags"><span>{p.environment}</span><span>Read only</span>
             <strong>{!route?"Qualification pending":!available?"Disabled or unauthorized":linked?"Connected":expired?"Expired":"Disconnected"}</strong></div>
           <p>{p.markets.join(" · ")} {p.restriction}</p>
-          <div className="broker-tags">{p.enabled.map(op=><span key={op}>{op}</span>)}</div>
+          {p.enabled.length>0&&<div className="broker-tags">{p.enabled.map(op=><span key={op}>{op}</span>)}</div>}
           {linked&&<small>Verification time unavailable. Portfolio shows the last account observation.</small>}
-          <small>Session expiry · {p.expiresAt?new Date(p.expiresAt).toLocaleString():"Unavailable"}</small>
+          {(p.expiresAt!=null||p.connection==="connected")&&<small>Session expiry · {p.expiresAt?new Date(p.expiresAt).toLocaleString():"Unavailable"}</small>}
           {available&&<div className="broker-tools">
             <button disabled={command.isPending} onClick={()=>run(p,"connect")}>{linked||expired?"Reauthorize":"Connect"}{route.oauth?" ↗":""}</button>
             {linked&&<button disabled={command.isPending} onClick={()=>run(p,"disconnect")}>Disconnect</button>}
             {linked&&<button disabled={s.active.profile===p||command.isPending} onClick={()=>s.select("read:"+p.environment)}>
               {s.active.profile===p?"Selected":"Use workspace"}</button>}
           </div>}
+          {setup&&<BrokerSetup id={setup} label={p.label} blocked={!!route&&!available}/>}
         </article>;
       })}
-      {choice&&<article className="ws-panel"><h2>Choice Broking</h2><p>Unavailable · Identity and data contracts pending qualification.</p></article>}
+      {choice&&<article className="ws-panel"><h2>Choice Broking</h2><p>Unavailable · Identity and data contracts pending qualification.</p>
+        <BrokerSetup id="choice" label="Choice Broking"/></article>}
+      {delta&&!s.testnet&&<article className="ws-panel">
+        <h2>Delta Exchange India · TESTNET</h2>
+        <p>Delta India TESTNET requires account, bot and audit access.</p>
+        <BrokerSetup id="india-testnet" label="Delta India TESTNET" blocked/>
+      </article>}
       {!choice&&!delta&&!paper&&!cards?.length&&s.directory.isSuccess&&<p>No matching profiles.</p>}
     </div>
-    {delta&&(s.testnet?<Integrations activeTestnet={s.active.mode==="testnet"}/>:<p>Delta India TESTNET requires account, bot and audit access.</p>)}
+    {delta&&s.testnet&&<Integrations activeTestnet={s.active.mode==="testnet"}/>}
   </section>;
 }
