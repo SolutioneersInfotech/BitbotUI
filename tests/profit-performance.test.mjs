@@ -95,27 +95,40 @@ test("qualified position P&L requires unique matching currency and row identitie
 });
 
 
-test("legacy and current position rows need independent single-position aggregate proof",()=>{
+test("verified opt-in position evidence is exact per-row, independent of aggregate and other positions",()=>{
     const raw={productId:"84",symbol:"BTCUSD",size:"-1",unrealizedPnl:"-12345678901234567890.123456789012345678"};
-    const instrument={id:"84",symbol:"BTCUSD",settlementCurrency:"USD"};
-    const base={...verified,positions:[raw],instruments:[instrument],pnl:{currency:"USD",unrealized:raw.unrealizedPnl}};
+    const proof={revision:"verified-position-pnl.1",productId:raw.productId,size:raw.size,amount:raw.unrealizedPnl,currency:"USD",method:"linear_mark",observedAt};
+    const position={...raw,unrealizedPnlEvidence:proof},second={productId:"85",symbol:"ETHINR",size:"2",unrealizedPnl:"0",
+      unrealizedPnlEvidence:{revision:proof.revision,productId:"85",size:"2",amount:"0",currency:"INR",method:"venue_reported",observedAt}};
+    const instrument={id:"84",symbol:"BTCUSD",settlementCurrency:"USD"},other={id:"85",symbol:"ETHINR",settlementCurrency:"INR"};
+    const base={...verified,provider:"delta-india",environment:"india-testnet",mode:"TESTNET",positions:[position,second],
+        instruments:[instrument,other],pnl:{currency:null,unrealized:null}};
     const display=(account)=>qualifiedPositionPnl(account,account.positions[0],now);
-    assert.deepEqual(display(base),{currency:"USD",value:raw.unrealizedPnl});
+    const expected={currency:"USD",value:raw.unrealizedPnl,method:"linear_mark"};
+    assert.deepEqual(display(base),expected);
+    assert.deepEqual(qualifiedPositionPnl(base,second,now),{currency:"INR",value:"0",method:"venue_reported"});
     assert.equal(formatDecimal(display(base).value," USD"),"-12,345,678,901,234,567,890.123456789012345678 USD");
-    const current={...base,positions:[{...raw,unrealizedPnl:null}]};
-    assert.deepEqual(display(current),display(base),"one verified aggregate suffices even if the legacy row has no amount");
-    const zero={...base,positions:[{...raw,unrealizedPnl:"0.00"}],pnl:{currency:"USD",unrealized:"-0.000"}};
-    assert.deepEqual(display(zero),{currency:"USD",value:"-0.000"});
-    const normalized={...base,positions:[{...raw,unrealizedPnl:"01.0100"}],pnl:{currency:"USD",unrealized:"1.01"}};
-    assert.deepEqual(display(normalized),{currency:"USD",value:"1.01"});
+    // Old producers ignore the opt-in, and new producers omit contradictory or unsupported proofs.
+    // A matching account total must never promote those raw rows, including a sole open position.
+    assert.equal(display({...base,positions:[raw],pnl:{currency:"USD",unrealized:raw.unrealizedPnl}}),null);
+    assert.equal(display({...base,positions:[{...raw,unrealizedPnl:null}],pnl:{currency:"USD",unrealized:raw.unrealizedPnl}}),null);
+    const withProof=fields=>({...base,positions:[{...position,unrealizedPnlEvidence:{...proof,...fields}},second]});
+    for(const fields of [{revision:"legacy"},{productId:"85"},{size:"1"},{amount:"0"},{amount:"-01.000"},{amount:"NaN"},{currency:"INR"},
+        {currency:"usd"},{method:"unknown"},{observedAt:new Date(now-1).toISOString()},{observedAt:new Date(now+1).toISOString()}])
+        assert.equal(display(withProof(fields)),null,JSON.stringify(fields));
     for(const candidate of [
-        {...base,pnl:{currency:null,unrealized:null}}, {...base,pnl:{currency:"INR",unrealized:raw.unrealizedPnl}},
-        {...base,pnl:{currency:"USD",unrealized:"0"}}, {...base,pnl:{currency:"USD",unrealized:"NaN"}},
-        {...base,positions:[{...raw,size:"0"}]}, {...base,positions:[{...raw,size:"invalid"}]},
-        {...base,positions:[raw,{...raw,productId:"85",size:"1"}]}, // filtering cannot hide another open row
-        {...base,positions:[raw,{...raw,size:"0",unrealizedPnl:null}]},
-        {...base,positions:[raw,{...raw,productId:"85",size:"0",unrealizedPnl:"0.01"}]},
-        {...base,instruments:[{...instrument,symbol:"ETHUSD"}]}, {...base,instruments:[instrument,instrument]},
-        {...base,state:"error"}, {...base,lastVerifiedAt:new Date(now-15000).toISOString()},
+        {...base,positions:[{...position,unrealizedPnl:null},second]},
+        {...base,positions:[{...position,size:"0"},second]}, {...base,positions:[{...position,size:"invalid"},second]},
+        {...base,positions:[position,{...position,size:"0",unrealizedPnl:null}]},
+        {...base,instruments:[{...instrument,symbol:"ETHUSD"},other]}, {...base,instruments:[instrument,instrument,other]},
+        {...base,instruments:[{...instrument,settlementCurrency:"INR"},other]},
+        {...base,state:"error"},{...base,lastError:"error"},{...base,enrolled:false},
+        {...base,provider:"other"},{...base,environment:"india-production"},{...base,mode:"PAPER"},
+        {...base,lastVerifiedAt:new Date(now-15000).toISOString()},{...base,lastVerifiedAt:new Date(now+1).toISOString()},
     ])assert.equal(display(candidate),null);
+    // An identical-shaped row from another snapshot is not a reference in this account cut.
+    assert.equal(qualifiedPositionPnl(base,{...position},now),null);
+    const partial={...base,positions:[raw,second]};
+    assert.deepEqual(qualifiedPositionPnl(partial,second,now),{currency:"INR",value:"0",method:"venue_reported"});
+    assert.equal(qualifiedPositionPnl(base,second,now+15000),null);
 });

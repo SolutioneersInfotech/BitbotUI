@@ -49,14 +49,14 @@ export function futuresApi(ctx:Context) {
         botBoard:()=>checked(()=>client.GET("/continuous",{...options,params:{header:ctx.headers(),query:{profile:"broker-selection-v1"}}}),validate.BrokerBotBoard),
         botCommand:(body:Models["BrokerBotCommand"],key:string)=>checked(
             ()=>client.POST("/continuous",{...options,params:{header:headers(key),query:{profile:"broker-selection-v1"}},body}),validate.BotReply),
-        testnetBrokerStatus:()=>checked(()=>client.GET("/testnet/broker",options),validate.TestnetBrokerStatus),
+        testnetBrokerStatus:()=>checked(()=>client.GET("/testnet/broker",{...options,params:{query:{positionPnlEvidence:"v1"}}}),validate.TestnetBrokerStatus),
         testnetPerformance:()=>checked(()=>client.GET("/testnet/performance",options),validate.TestnetPerformance),
         testnetRevealKey:()=>checked(
             ()=>client.POST("/testnet/broker/reveal-key",{...options,params:{header:ctx.headers()},body:{}}),validate.TestnetKeyIdentifier),
         testnetEnroll:(body:Models["TestnetEnrollRequest"])=>checked(
             ()=>client.POST("/testnet/broker/enroll",{...options,headers:ctx.headers(),body}),validate.TestnetBrokerStatus),
         testnetRefresh:()=>checked(
-            ()=>client.POST("/testnet/broker/refresh",{...options,headers:ctx.headers(),body:{}}),validate.TestnetBrokerStatus),
+            ()=>client.POST("/testnet/broker/refresh",{...options,params:{query:{positionPnlEvidence:"v1"}},headers:ctx.headers(),body:{}}),validate.TestnetBrokerStatus),
         testnetDisconnect:()=>checked(
             ()=>client.POST("/testnet/broker/disconnect",{...options,headers:ctx.headers(),body:{}}),validate.TestnetBrokerStatus),
         testnetBotBoard:()=>lifecycle(()=>client.GET("/testnet/bots",options),validate.TestnetBotBoard),

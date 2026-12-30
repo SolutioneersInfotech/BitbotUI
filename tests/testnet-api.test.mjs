@@ -27,9 +27,9 @@ test("TESTNET futuresApi methods validate contracts, send CSRF/Idempotency-Key, 
     let identifier={apiKey:randomUUID()};
     const client = createFuturesClient(async (req) => {
         const u = new URL(req.url, "https://workspace.invalid");
-        seen.push({ method: req.method, path: u.pathname, csrf: req.headers.get("X-CSRF-Token"), idemp: req.headers.get("Idempotency-Key") });
+        seen.push({ method: req.method, path: u.pathname, csrf: req.headers.get("X-CSRF-Token"), idemp: req.headers.get("Idempotency-Key"), query:u.search });
         if (u.pathname === "/api/v1/testnet/broker/reveal-key") return Response.json(identifier);
-        if (u.pathname === "/api/v1/testnet/broker") return Response.json(validStatus);
+        if (u.pathname === "/api/v1/testnet/broker" || u.pathname === "/api/v1/testnet/broker/refresh") return Response.json(validStatus);
         if (u.pathname === "/api/v1/testnet/broker/enroll") return Response.json(validStatus);
         if (u.pathname === "/api/v1/testnet/bots" && req.method === "GET") {
             return Response.json({
@@ -71,13 +71,29 @@ test("TESTNET futuresApi methods validate contracts, send CSRF/Idempotency-Key, 
     const status = await api.testnetBrokerStatus();
     assert.equal(status.mode, "TESTNET");
     assert.equal(status.state, "connected");
+    assert.deepEqual(seen,[{method:"GET",path:"/api/v1/testnet/broker",csrf:null,idemp:null,query:"?positionPnlEvidence=v1"}]);
+    // A rollback producer ignores the parameter and returns the legacy status.
+    // No extra fetch, unsupported-version retry, or refresh replay follows.
+    assert.deepEqual(await api.testnetRefresh(),status);
+    assert.deepEqual(seen.at(-1),{method:"POST",path:"/api/v1/testnet/broker/refresh",csrf,idemp:null,query:"?positionPnlEvidence=v1"});
+    assert.equal(seen.length,2);
+    const position={productId:"27",symbol:"BTCUSD",size:"1",entryPrice:"95000",markPrice:"95100",margin:"10",liquidationPrice:null,unrealizedPnl:"0.1"};
+    const evidence={revision:"verified-position-pnl.1",productId:"27",size:"1",amount:"0.1",currency:"USD",method:"linear_mark",observedAt:validStatus.lastVerifiedAt};
+    validStatus={...validStatus,positions:[{...position,unrealizedPnlEvidence:evidence}]};
+    assert.deepEqual((await api.testnetBrokerStatus()).positions[0].unrealizedPnlEvidence,evidence);
+    assert.equal(seen.length,3);
+    validStatus.positions[0].unrealizedPnlEvidence={...evidence,method:"approximation"};
+    await assert.rejects(()=>api.testnetBrokerStatus(),/Invalid TESTNET response/);
+    assert.equal(seen.length,4,"no fallback GET for rejected proof shape");
+    validStatus.positions=[position];
 
     const enrolled = await api.testnetEnroll({ provider: "delta-india", environment: "india-testnet", apiKey: "key123456", apiSecret: "secret123456" });
     assert.equal(enrolled.accountHint, "****1234");
+    assert.equal(seen.at(-1).query,"");
     assert.equal(seen.at(-1).csrf, csrf);
 
     assert.deepEqual(await api.testnetRevealKey(),identifier);
-    assert.deepEqual(seen.at(-1),{method:"POST",path:"/api/v1/testnet/broker/reveal-key",csrf,idemp:null});
+    assert.deepEqual(seen.at(-1),{method:"POST",path:"/api/v1/testnet/broker/reveal-key",csrf,idemp:null,query:""});
     identifier={...identifier,apiSecret:randomUUID()};
     await assert.rejects(()=>api.testnetRevealKey());
 
