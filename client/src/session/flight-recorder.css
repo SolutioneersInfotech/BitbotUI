@@ -1,0 +1,30 @@
+/* The terminal's grid already determines the usable content height. Constrain
+   only this route, never the shell layout or other windowed tables. */
+.workspace-route:has(.flight-recorder){height:100%;min-height:0}
+.workspace-route>.terminal-page:has(>.flight-recorder){height:100%;min-height:0;display:flex;flex-direction:column}
+.flight-recorder{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;gap:12px}
+.flight-ledger{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.flight-ledger-header,.flight-ledger-actions,.flight-ledger-verification{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.flight-ledger-header{justify-content:space-between}
+.flight-ledger-header h2{margin:0}
+.flight-ledger .futures-table-scroll{flex:1;min-height:12rem;max-height:none;overflow:auto}
+.flight-ledger-footer{border-top:1px solid var(--astra-line);padding-top:6px;display:grid;gap:4px;min-width:0}
+.flight-ledger-verification{justify-content:space-between;color:var(--astra-muted);font-size:12px}
+.flight-ledger-footer p{margin:0;font-size:12px;overflow-wrap:anywhere}
+.flight-ledger-footer [role=alert]{color:var(--astra-warning)}
+@media(max-width:620px){
+ .workspace-route:has(.flight-recorder),.workspace-route>.terminal-page:has(>.flight-recorder){height:auto;min-height:100%}
+ .flight-recorder{min-height:calc(100dvh - 88px)}
+ .flight-ledger .futures-table-scroll{height:clamp(12rem,42dvh,26rem);max-height:clamp(12rem,42dvh,26rem);flex:none}
+}
+/* A loaded bot UUID/category must not resize the filters and wrap the entire
+   row after the initial empty snapshot. Keep track sizes independent of data. */
+.flight-ledger .ws-fields{display:grid;grid-template-columns:minmax(0,1.25fr) repeat(3,minmax(0,1fr)) minmax(132px,1fr) auto}
+.flight-ledger .ws-fields>:is(input,select){width:100%;min-width:0;text-overflow:ellipsis}
+.flight-ledger .ws-fields>label{display:flex;align-items:center;gap:4px;min-width:0}
+.flight-ledger .ws-fields>label>input{min-width:0;width:100%}
+@media(max-width:620px){
+ .flight-ledger .ws-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.flight-ledger-actions .terminal-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.flight-ledger .ws-fields>label{white-space:nowrap;overflow-wrap:normal}
