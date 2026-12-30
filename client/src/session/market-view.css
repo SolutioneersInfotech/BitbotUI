@@ -256,7 +256,7 @@
 }
 .ta-intelligence .ws-panel { min-height: 11rem; }
 .ta-intelligence small, .ta-votes { font-variant-numeric: tabular-nums; }
-.ta-sentiment { container-type: inline-size; }
+.ta-sentiment { container-type: inline-size; grid-template-rows: auto 1fr; }
 .ta-sentiment-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .ta-sentiment-heading h2 { margin: 0; }
 .ta-sentiment-frame { position: relative; flex: none; color: var(--astra-accent); }
@@ -275,7 +275,7 @@
 .ta-sentiment-frame svg:last-child { right: 8px; }
 .ta-sentiment-reading { display: flex; justify-content: center; align-items: center; gap: clamp(24px, 9cqi, 64px); }
 .ta-dial { display: grid; justify-items: center; gap: 5px; }
-.ta-dial svg { width: 184px; max-width: 100%; }
+.ta-dial svg { width: clamp(184px, 48cqi, 260px); max-width: 100%; }
 .ta-dial path[data-selected] { stroke: var(--astra-muted); stroke-linecap: butt; }
 .ta-dial path[data-selected]:nth-child(-n+2) { stroke: var(--astra-negative); }
 .ta-dial path[data-selected]:nth-child(n+4) { stroke: var(--astra-positive); }
@@ -398,10 +398,72 @@
   color: var(--astra-muted);
 }
 
-.ta-news-preference { display: grid; gap: 4px; }
-.ta-news-preference label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
-.ta-news-preference select { min-width: 0; max-width: 100%; cursor: pointer; }
-.ta-news-preference small { color: var(--astra-muted); line-height: 1.45; }
+.ta-intelligence-actions, .ta-intelligence-heading .ta-settings-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ta-intelligence-heading .ta-settings-trigger {
+  width: auto;
+  padding: 0 11px;
+  font-size: 13px;
+}
+.ta-market-settings-backdrop { position: fixed; inset: 0; z-index: 80; background: rgb(4 8 18 / 68%); }
+.ta-market-settings {
+  position: fixed;
+  z-index: 81;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(28rem, calc(100vw - 28px));
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 20px;
+  border: 1px solid var(--astra-line);
+  border-radius: 14px;
+  background: var(--astra-panel);
+  color: var(--astra-ink);
+  font-size: 14px;
+  line-height: 1.5;
+  box-shadow: 0 20px 70px rgb(0 0 0 / 25%);
+}
+.ta-market-settings :is(header,footer) { display: flex; align-items: center; gap: 8px; }
+.ta-market-settings header { justify-content: space-between; }
+.ta-market-settings h2 { margin: 0; font-size: 18px; }
+.ta-market-settings p { font-size: 13px; color: var(--astra-muted); margin: 8px 0 16px; }
+.ta-market-settings [role="alert"] { color: var(--astra-warning); }
+.ta-market-settings fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ta-market-settings legend { font-weight: 600; }
+.ta-market-settings label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid var(--astra-line);
+  background: var(--astra-nav);
+  border-radius: 9px;
+  margin: 8px 0;
+  padding: 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.ta-market-settings input { flex: none; margin: 3px 0 0; accent-color: var(--astra-brand); }
+.ta-market-settings label:has(:checked) { background: var(--astra-active); border-color: var(--astra-accent); }
+.ta-market-settings small { display: block; color: var(--astra-muted); font-size: 13px; font-weight: 400; }
+.ta-market-settings footer { justify-content: flex-end; }
+.ta-market-settings button {
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--astra-line);
+  cursor: pointer;
+}
+.ta-market-settings header button { display: grid; padding: 7px; }
+.ta-market-settings footer button:last-child { background: var(--astra-accent); color: var(--astra-bg); font-weight: 600; }
+.ta-market-settings button:disabled { opacity: .55; cursor: default; }
+.ta-market-settings :is(button:enabled,label):hover { border-color: var(--astra-accent); }
+.ta-market-settings :focus-visible, .ta-overview:focus-visible { outline: 2px solid var(--astra-focus); outline-offset: 2px; }
 .ta-intelligence-heading .ta-search-news {
   display: inline-flex;
   width: auto;
@@ -409,12 +471,63 @@
   padding-inline: 10px;
   font-size: 13px;
 }
-.ta-grounded { min-width: 0; overflow-wrap: anywhere; }
-.ta-grounded p { white-space: pre-wrap; margin: 0; }
-.ta-grounded ol { padding-inline-start: 1.4rem; }
-.ta-grounded li + li { margin-top: 8px; }
-.ta-grounded small { display: block; }
-.ta-grounded iframe { display: block; width: 100%; height: 9rem; border: 0; }
+.ta-news-origin, .ta-news-origin span, .ta-news-notice, .ta-overview :is(h3,a) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ta-news-origin { justify-content: space-between; flex-wrap: wrap; }
+.ta-news-origin span { font-size: 13px; font-weight: 600; color: var(--astra-accent); }
+.ta-grounded { display: grid; min-width: 0; gap: 12px; overflow-wrap: anywhere; }
+.ta-grounded svg { flex: none; }
+.ta-news-attribution { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ta-news-attribution button { display: flex; align-items: center; gap: 4px; color: var(--astra-accent); }
+.ta-news-notice { flex: 1 1 16rem; align-items: flex-start; line-height: 1.5; }
+.ta-news-notice svg { margin-top: 2px; }
+.ta-overview {
+  position: relative;
+  max-height: clamp(15rem, 35vh, 23rem);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-right: 6px;
+  border-radius: 8px;
+}
+.ta-overview p { white-space: pre-wrap; margin: 0; font-size: 14px; line-height: 1.6; }
+.ta-overview p span:not(:empty) {
+  display: inline-block;
+  vertical-align: top;
+  box-sizing: border-box;
+  width: 100%;
+  background: var(--astra-nav);
+  padding: 10px 13px;
+  border: 1px solid var(--astra-line);
+  border-radius: 9px;
+}
+.ta-overview p span:not(:first-child) { margin-top: 8px; }
+.ta-overview h3 { font-size: 14px; margin: 16px 0 8px; }
+.ta-overview ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.ta-overview li { min-width: 0; padding: 10px 12px; border: 1px solid var(--astra-line); border-radius: 9px; }
+.ta-market .ta-overview a, .ta-overview a {
+  justify-content: space-between;
+  color: var(--astra-accent);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  min-height: 0;
+}
+.ta-overview a:hover { text-decoration: underline; }
+.ta-overview small { display: block; margin-top: 5px; line-height: 1.5; }
+.ta-grounded iframe { display: block; width: 100%; height: 6rem; border: 0; }
 
 .ta-news-feed {
   display: grid;

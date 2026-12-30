@@ -60,6 +60,7 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
        mode:"native",text:lines.join("\\n"),supports,suggestionsHtml:'<a href="https://www.google.com/search?q=Ethereum">Search</a>',
        citations:lines.map((_,i)=>({title:i===4?"Other coverage":"Publisher "+i,url:"https://publisher.invalid/"+i,publisher:"publisher.invalid",publishedAt:null}))}}};
    }
+   if(!explicit && window.holdRead)await new Promise(resolve=>window.finishRead=resolve);
    if(!explicit)return result;
    if(window.hold)await new Promise(resolve=>window.release=resolve);
    if(window.reason)return {...result,availability:{news:window.reason}};
@@ -162,6 +163,14 @@ with sync_playwright() as p:
             "[Very High] Ethereum network upgrade — Éther\n[High] Ethereum fund flows\n[Medium] Exchange activity\n[Low] Routine maintenance\nLegacy item",
             use_inner_text=True)
         expect(page.locator(".ta-grounded ol a")).to_have_count(5)
+        expect(page.locator(".ta-overview p span")).to_have_count(5)
+        page.get_by_role("button", name="5 sources").click()
+        expect(page.get_by_role("heading", name="Cited sources")).to_be_focused()
+        assert page.locator(".ta-overview").evaluate("el => el.scrollTop>0")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        expect(page.get_by_role("region", name="Search overview and sources")).to_be_visible()
+        assert page.locator(".ta-overview").evaluate("el => el.scrollWidth <= el.clientWidth")
+        assert page.locator(".ta-grounded p").text_content().count("\n") == 4
         expect(frame).to_be_visible()
         expect(page.get_by_role("dialog")).to_have_count(0)
         page.evaluate("events=false;articles=true")
@@ -243,7 +252,23 @@ with sync_playwright() as p:
             page.evaluate("refresh()")
             assert page.evaluate("requests") == 3
         # A saved choice works even on a fresh URL with no navigation history.
-        auto = page.get_by_role("combobox", name="Automatically load market news")
+        def settings(tab, selected, choose=None):
+            trigger = tab.get_by_role("button", name="Market settings")
+            expect(tab.get_by_text("Automatically load market news", exact=True)).to_have_count(0)
+            expect(tab.locator(".ws-panel").get_by_role("button", name="Market settings")).to_have_count(0)
+            trigger.click()
+            dialog = tab.get_by_role("dialog", name="Market settings")
+            expect(dialog).to_be_visible()
+            expect(dialog.get_by_role("group",name="Automatically load market news")).to_be_visible()
+            expect(dialog.locator(f'input[value="{selected}"]')).to_be_checked()
+            assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth")
+            if choose:
+                dialog.locator(f'input[value="{choose}"]').check()
+                dialog.get_by_role("button",name="Save settings").click()
+            else:
+                tab.keyboard.press("Escape")
+            expect(dialog).to_have_count(0)
+            expect(trigger).to_be_focused()
         def fresh_visit(**flags):
             page.goto("https://terminal.invalid/markets?symbol=ETHUSD")
             page.evaluate("flags=>{history.replaceState(null,''); Object.assign(window,flags)}", flags)
@@ -251,48 +276,68 @@ with sync_playwright() as p:
             page.evaluate(bundle["js"])
 
         fresh_visit()
-        expect(auto).to_have_value("navigation")
+        settings(page, "navigation")
+        assert page.evaluate("requests") == 0
+        page.get_by_role("button", name="Market settings").click()
+        page.get_by_role("radio", name="Every visit and reload").check()
+        page.get_by_role("button", name="Cancel").click()
+        settings(page, "navigation")
         assert page.evaluate("requests") == 0
         other = page.context.new_page()
         other.route("**/*", respond)
         other.goto("https://terminal.invalid/markets")
         other.evaluate(bundle["js"])
-        other_control = other.get_by_role("combobox", name="Automatically load market news")
-        expect(other_control).to_have_value("navigation")
+        settings(other, "navigation")
+        other.get_by_role("button", name="Market settings").click()
+        other.get_by_role("radio", name="Manual only").check()
         page.bring_to_front()
-        auto.focus()
-        page.keyboard.press("Home")
+        settings(page, "navigation", "on")
         expect(frame).to_be_visible()
-        expect(auto).to_have_value("on")
+        settings(page, "on")
         assert page.evaluate("requests") == 1
         assert page.evaluate("Object.entries(localStorage).filter(([k])=>k.includes('ta.market-news.')).map(([,v])=>v)") == ["on"]
         assert page.evaluate("!JSON.stringify(localStorage).includes('Ethereum')")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-        expect(other_control).to_have_value("on")
+        expect(other.get_by_role("alert")).to_contain_text("changed in another tab")
+        expect(other.get_by_role("radio", name="Manual only")).to_be_checked()
+        expect(other.get_by_role("button", name="Save settings")).to_be_disabled()
+        other.keyboard.press("Escape")
+        settings(other, "on")
         other.bring_to_front()
         other.evaluate("refresh()")
         assert other.evaluate("requests") == 0
         other.close()
         page.bring_to_front()
+        # A delayed eligibility read must not start a search behind the settings dialog.
+        fresh_visit(holdRead=True)
+        page.wait_for_function("typeof window.finishRead === 'function'")
+        page.get_by_role("button", name="Market settings").click()
+        page.evaluate("finishRead()")
+        expect(page.locator(".ta-search-news")).to_be_visible()
+        expect(page.get_by_role("dialog", name="Market settings")).to_be_visible()
+        assert page.evaluate("requests") == 0
+        page.keyboard.press("Escape")
+        expect(frame).to_be_visible()
+        assert page.evaluate("requests") == 1
         for flags in ({}, {"revisionId": 3}):
             fresh_visit(**flags)
-            expect(auto).to_have_value("on")
+            settings(page, "on")
             expect(frame).to_be_visible()
             for _ in range(3):
                 page.evaluate("refresh()")
             assert page.evaluate("requests") == 1
         for flags in ({"member": "other"}, {"tenant": "other"}):
             fresh_visit(**flags)
-            expect(auto).to_have_value("navigation")
+            settings(page, "navigation")
             assert page.evaluate("requests") == 0
         fresh_visit(denied=True)
         expect(page.get_by_text("Technical sentiment",exact=True)).to_be_visible()
-        expect(auto).to_have_value("on")
+        settings(page, "on")
         expect(button).to_have_count(0)
         assert page.evaluate("requests") == 0
         fresh_visit(articles=True)
         expect(feed.locator("article").first).to_contain_text("Article 0")
-        expect(auto).to_have_value("on")
+        settings(page, "on")
         assert page.evaluate("requests") == 0
         # A fullscreen chart hides the panel. Defer search until it is visible.
         page.goto("https://terminal.invalid/markets?symbol=ETHUSD")
@@ -303,10 +348,10 @@ with sync_playwright() as p:
         assert page.evaluate("requests") == 0
         page.evaluate("document.querySelector('main').hidden=false;document.dispatchEvent(new Event('fullscreenchange'))")
         expect(frame).to_be_visible()
-        auto.select_option("off")
+        settings(page, "on", "off")
         page.reload()
         page.evaluate(bundle["js"])
-        expect(auto).to_have_value("off")
+        settings(page, "off")
         expect(button).to_be_visible()
         assert page.evaluate("requests") == 0
         # Even with a matching history entry, another tab cannot start a search.
@@ -314,15 +359,15 @@ with sync_playwright() as p:
         other.route("**/*", respond)
         other.goto("https://terminal.invalid/markets")
         other.evaluate(bundle["js"])
-        other.get_by_role("combobox", name="Automatically load market news").select_option("on")
-        expect(auto).to_have_value("on")
+        settings(other, "off", "on")
+        settings(page, "on")
         page.bring_to_front()
         page.evaluate("refresh()")
         assert page.evaluate("requests") == 0
-        auto.select_option("off")
+        settings(page, "on", "off")
         button.click()
         expect(frame).to_be_visible()
-        expect(auto).to_have_value("off")
+        settings(page, "off")
         context.close()
         print(width, "passed")
     browser.close()
