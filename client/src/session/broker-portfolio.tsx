@@ -17,8 +17,19 @@ function Table({title,columns,rows}:{title:string;columns:string[];rows:string[]
   </section>;
 }
 
-export function Inventory({data,profile}:{data:Models["BrokerInventory"]|Models["CryptoEvidence"];profile:Profile}){
+export function Inventory({data,profile}:{data:Models["BrokerInventory"]|Models["CryptoEvidence"]|Models["DeltaIndiaObservation"]["data"]|Models["DematAccount"];profile:Profile}){
   const has=(op:Profile["enabled"][number])=>profile.enabled.includes(op);
+  if("balance" in data)return <>
+    {has("balances")&&<div className="ws-panel">{profile.provider==="groww"?"Clear cash":"Unallocated balance"} · INR {amount(data.balance)}</div>}
+    {has("holdings")&&<Table title="Demat holdings" columns={["Symbol","ISIN","Quantity"]}
+      rows={data.holdings.map(r=>[r.symbol,r.isin,amount(r.quantity)])}/>}
+  </>;
+  if(!("currency" in data)&&!("symbol" in data))return <>
+    {has("balances")&&<Table title="Delta India balances" columns={["Asset","Balance","Available","Blocked margin"]}
+      rows={data.balances.map(b=>[b.asset,amount(b.balance),amount(b.available),amount(b.blockedMargin)])}/>}
+    {has("positions")&&<Table title="Delta India open positions" columns={["Instrument","Signed contracts","Entry price"]}
+      rows={data.positions.map(p=>[p.symbol,amount(p.size),amount(p.entryPrice)])}/>}
+  </>;
   if("currency" in data)return <>
     <div className="ws-panel">Available · INR {amount(data.available)}</div>
     {(["holdings","positions"] as const).map(key=>has(key)&&<Table key={key} title={key==="holdings"?"Holdings":"Positions"}
@@ -44,16 +55,18 @@ export function Inventory({data,profile}:{data:Models["BrokerInventory"]|Models[
 }
 
 export function BrokerPortfolio({profile}:{profile:Profile}){
-  const crypto=adapter(profile)?.crypto;
+  const route=adapter(profile);
+  const needsSymbol=route?.crypto&&!route.delta;
   const [symbol,set]=useState("");
-  const result=useObservation(profile,crypto?symbol?{resource:"account",instrumentId:symbol}:undefined:{resource:"account"});
+  const result=useObservation(profile,needsSymbol?symbol?{resource:"account",instrumentId:symbol}:undefined:{resource:"account"});
   if(!supports(profile,"account"))return <p>Account reads are unavailable for this profile.</p>;
   return <>
     <p>External broker evidence · Separate from bot wallets. Coverage depends on the broker’s reporting window.</p>
-    {crypto&&<form className="broker-tools" onSubmit={e=>{e.preventDefault();set(String(new FormData(e.currentTarget).get("symbol")).toUpperCase());}}>
+    {needsSymbol&&<form className="broker-tools" onSubmit={e=>{e.preventDefault();set(String(new FormData(e.currentTarget).get("symbol")).toUpperCase());}}>
       <label>Exact market symbol <input required pattern="[A-Za-z0-9]{2,32}" name="symbol" placeholder="e.g. BTCUSDT"/></label>
       <button>Read account</button>
     </form>}
+    {profile.environment==="breeze-read"&&<p>Automatic refresh every minute while visible. Observations older than 15 seconds are marked stale.</p>}
     <Evidence result={result}/>
     {result.value?.resource==="account"&&<Inventory profile={profile} data={result.value.data}/>}
   </>;

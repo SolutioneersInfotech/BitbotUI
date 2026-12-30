@@ -14,7 +14,7 @@ import {TeamPanel,useTeam} from "./workspace-team";
 import Integrations from "./integrations";
 import "./brokers.css";
 
-const logos:Record<string,string>={upstox:"upstox.png",kite:"kite.png",dhan:"dhan.png",angel:"angel.ico",fyers:"fyers.png",bybit:"bybit.ico",binance:"binance.ico",choice:"choice.ico",delta:"delta.png"};
+const logos:Record<string,string>={groww:"groww.ico",breeze:"breeze.png",upstox:"upstox.png",kite:"kite.png",dhan:"dhan.png",angel:"angel.ico",fyers:"fyers.png",bybit:"bybit.ico",binance:"binance.ico",delta:"delta.png","delta-india":"delta.png"};
 function Brand({provider,name}:{provider:string;name:string}){
   return <h2 className="broker-brand">{Object.hasOwn(logos,provider)&&<img alt="" width={32} height={32} src={"/brokers/"+logos[provider]}/>}{name}</h2>;
 }
@@ -86,12 +86,22 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
       }
     });
   }
-  const delta=match("Delta Exchange India TESTNET","Crypto");
-  const choice=match("Choice Broking","India");
+  const liveDelta=s.profiles?.find(p=>adapter(p)?.delta);
+  const delta=match("Delta Exchange India TESTNET"+(liveDelta?" Live Read only india-production":""),"Crypto");
+  const [liveScope,setLiveScope]=useState<{scope:string;live:boolean}>();
+  const live=!!liveDelta&&(liveScope?.scope===connectionScope?liveScope.live:
+    !guided&&s.active.profile?.environment===liveDelta.environment);
+  const showCommand=command.variables?.profile.environment!=="india-production"||live&&delta;
+  const environments=liveDelta&&<div className="broker-tools" role="group" aria-label="Delta India environments">
+    <button type="button" aria-pressed={!live} onClick={()=>setLiveScope({scope:connectionScope,live:false})}>Testnet</button>
+    <button type="button" aria-pressed={live} onClick={()=>setLiveScope({scope:connectionScope,live:true})}>Live · Read only</button>
+  </div>;
   const paper=match("Synthetic PAPER","Simulation");
   const cards=s.profiles?.filter(p=>match([p.label,p.environment,p.provider,...p.markets].join(" "),p.markets.includes("crypto")?"Crypto":"India"));
   const groups=new Map<string,Profile[]>();
+  if(delta&&live&&liveDelta)groups.set(liveDelta.provider,[liveDelta]);
   for(const card of cards??[]){
+    if(card.provider==="delta-india")continue;
     const group=groups.get(card.provider)??[];
     group.push(card);groups.set(card.provider,group);
   }
@@ -104,7 +114,7 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
       {control}
     </div>
     <p>Follow a setup guide to connect for this session. Broker links open in a new tab. Never send secrets by email or chat. LIVE is disabled.</p>
-    {guided&&<section className="ws-panel broker-guided-setup" aria-label="Guided setup">
+    {guided&&!(guidedSetup==="delta-testnet"&&live)&&<section className="ws-panel broker-guided-setup" aria-label="Guided setup">
       <h2>{guidedSetup==="paper"?"Guided setup · PAPER":"Guided setup · Delta TESTNET"}</h2>
       {guidedSetup==="paper"?<p>Choose an eligible virtual wallet below, or explore other integrations. No exchange account or API key is required for PAPER.</p>:
         <p>{s.testnet?"Follow the Delta India TESTNET setup guide below. Open the credential form only if you want to connect a demo account.":"Delta TESTNET requires account, bot and audit permissions. You can review your access in Profile & Workspace or choose another setup."}</p>}
@@ -116,17 +126,17 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
       team.data&&<TeamPanel key={scope} team={team.data} refresh={refresh}/>}
     {!s.discover?<p>Broker discovery requires catalogue access.</p>:s.directory.isPending?<p>Loading authorized profiles…</p>:
       s.directory.isError?<p role="alert">{readError(s.directory.error)}</p>:null}
-    {command.isError&&<p role="alert">{command.variables.profile.label} · {readError(command.error)}</p>}
-    {command.isSuccess&&!command.data&&<p role="status">{command.variables.profile.label} · {command.variables.action==="disconnect"?"Session disconnected":"Authorization completed"}</p>}
+    {showCommand&&command.isError&&<p role="alert">{command.variables.profile.label} · {readError(command.error)}</p>}
+    {showCommand&&command.isSuccess&&!command.data&&<p role="status">{command.variables.profile.label} · {command.variables.action==="disconnect"?"Session disconnected":"Authorization completed"}</p>}
     <div className={list?"broker-cards broker-list":"broker-cards"}>
-      {delta&&s.testnet&&<Integrations key={connectionScope} activeTestnet={s.active.mode==="testnet"}
+      {delta&&!live&&s.testnet&&<Integrations environments={environments} key={connectionScope} activeTestnet={s.active.mode==="testnet"}
         selectDelta={s.options.some(o=>o.id===deltaChoice.id)?()=>s.select(deltaChoice.id):undefined}/>}
-      {delta&&!s.testnet&&<article className="ws-panel">
+      {delta&&!live&&!s.testnet&&<article className="ws-panel">
         <Brand provider="delta" name="Delta Exchange India · TESTNET"/>
+        {environments}
         <p>Delta India TESTNET requires account, bot and audit access.</p>
         <BrokerSetup id="india-testnet" label="Delta India TESTNET" blocked/>
       </article>}
-      {paper&&<PaperCard key={"paper:"+connectionScope} selection={s}/>}
       {Array.from(groups,([provider,items])=>{
         const p=items.find(i=>i.environment===selected[provider])??items.find(i=>s.active.profile?.environment===i.environment)??items[0];
         const route=adapter(p),available=!!route&&canRead&&p.connection!=="unavailable"&&p.enabled.length>0;
@@ -136,11 +146,11 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
         const setup=route?.environment??(sandbox?"upstox-sandbox":undefined);
         return <article key={provider} className="ws-panel">
           <Brand provider={provider} name={provider==="binance"?"Binance":items[0].label}/>
-          <div className="broker-tools" role="group" aria-label={provider+" environments"}>
+          {route?.delta?environments:<div className="broker-tools" role="group" aria-label={provider+" environments"}>
             {items.map(item=>items.length>1?<button key={item.environment} type="button" aria-pressed={item===p}
               onClick={()=>choose({...selected,[provider]:item.environment})}>{environmentName(item)}</button>:
               <span key={item.environment}>{environmentName(item)}</span>)}
-          </div>
+          </div>}
           <div className="broker-tags"><span>{p.environment}</span><span>Read only</span>
             <strong>{!route?"Qualification pending":!available?team.data?.saved.some(i=>i.environment===p.environment)?"Check credentials or expiry":team.data?.protectedStorage&&team.data.role!=="viewer"?"Not configured":"Unavailable":linked?"Connected":expired?"Expired":"Disconnected"}</strong></div>
           <p>{p.markets.join(" · ")} {p.restriction}</p>
@@ -157,9 +167,8 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
           {setup&&<BrokerSetup key={p.environment} id={setup} label={p.label}/>}
         </article>;
       })}
-      {choice&&<article className="ws-panel"><Brand provider="choice" name="Choice Broking"/><p>Unavailable · Identity and data contracts pending qualification.</p>
-        <BrokerSetup id="choice" label="Choice Broking"/></article>}
-      {!choice&&!delta&&!paper&&!cards?.length&&s.directory.isSuccess&&<p>No matching profiles.</p>}
+      {paper&&<PaperCard key={"paper:"+connectionScope} selection={s}/>}
+      {!delta&&!paper&&!groups.size&&s.directory.isSuccess&&<p>No matching profiles.</p>}
     </div>
   </section>;
 }

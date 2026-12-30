@@ -169,12 +169,12 @@ export class Workspace {
         return result?oauthDestination(profile,result,origin):undefined;
     }
     async brokerRead(profile:Profile,query:Read,signal:AbortSignal){
-        const {route,crypto,validate}=this.brokerAdapter(profile);
+        const {route,validate,observation}=this.brokerAdapter(profile);
         if(!connected(profile))throw new WorkspaceAuthError(403);
         if(!supports(profile,query.resource)||!validate(query))throw new DemoRequestError(422);
         const result=await this.checked(this.futuresClient.GET(`/broker-connections/${route}/read`,{
             ...this.options(),signal:AbortSignal.any([signal,this.controller.signal]),params:{query}}),
-            (v):v is Observation=>crypto?picksValidate.CryptoObservation(v):picksValidate.BrokerObservation(v),true,true);
+            (v):v is Observation=>observation(v),true,true);
         if(signal.aborted||!connected(profile)||!matchesRead(profile,query,result))throw Error("Broker scope changed");
         return result;
     }
