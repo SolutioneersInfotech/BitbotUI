@@ -1,0 +1,58 @@
+name: Contract foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  offline-checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: SolutioneersInfotech/predator
+          ref: 85333cf949df969906ad3379ab4cb5ba07016354
+          path: contract-source
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit
+      - run: npm exec -- tsc --noEmit
+      - run: npm run build
+      - run: VITE_B04_SESSION_API=1 npm run build -- --outDir "$RUNNER_TEMP/session-dist"
+      - run: VITE_B04_SESSION_API=1 VITE_B11_DEMO=1 npm run build -- --outDir "$RUNNER_TEMP/demo-dist"
+      - run: npm run build:standard -- --outDir "$RUNNER_TEMP/standard-dist"
+      - run: node --test tests/*.test.mjs
+      - name: Explicit sign-out browser regression
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ta-browser-venv"
+          "$RUNNER_TEMP/ta-browser-venv/bin/pip" install playwright==1.62.0
+          TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/explicit-logout.py
+          TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/grounded-news.py
+      - run: npm ci --ignore-scripts --no-audit
+        working-directory: contract-source
+      - run: |
+          test "$(git rev-parse HEAD)" = "$(node -p 'require("../contract-lock.json").commit')"
+          node scripts/check-generation.mjs ../client/src/api/canonical.generated.ts
+        working-directory: contract-source
+      - run: |
+          node scripts/generate-session-validators.mjs contract-source
+          git diff --exit-code -- client/src/session/validated.generated.js client/src/session/validated.generated.d.ts
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: SolutioneersInfotech/predator
+          ref: 088fa9c02d4dee3844f7fa2b501ae4e7e779f349
+          path: futures-contract-source
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit
+        working-directory: futures-contract-source
+      - run: |
+          test "$(git rev-parse HEAD)" = "$(node -p 'require("../futures-contract-lock.json").commit')"
+          node scripts/check-futures-generation.mjs ../client/src/api/futures.generated.ts
+        working-directory: futures-contract-source
+      - run: |
+          node scripts/generate-futures-validators.mjs futures-contract-source
+          git diff --exit-code -- client/src/api/futures-validated.generated.js client/src/api/futures-validated.generated.d.ts
+      - run: python3 scripts/scan-secrets.py dist "$RUNNER_TEMP/session-dist" "$RUNNER_TEMP/demo-dist" "$RUNNER_TEMP/standard-dist"

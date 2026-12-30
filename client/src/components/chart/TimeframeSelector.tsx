@@ -1,5 +1,3 @@
-import { cn } from "@/lib/utils";
-
 type TimeframeOption = {
   label: string;
   value: string;
@@ -22,7 +20,7 @@ export function TimeframeSelector({
   setTimeframe: (tf: string) => void;
 }) {
   return (
-    <div className="flex items-center space-x-2">
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Timeframes">
       {TIMEFRAMES.map((tf) => (
         <button
           key={tf.value}
@@ -34,12 +32,9 @@ export function TimeframeSelector({
                   tf.value === "4h" ? "Swing trading" :
                     "Long-term trend"
           }
-          className={cn(
-            "px-3 py-1 rounded-md text-xs font-medium transition-all border",
-            timeframe === tf.value
-              ? "bg-trading-success text-white border-trading-success"
-              : "bg-trading-dark text-gray-400 border-gray-700 hover:bg-gray-800"
-          )}
+          type="button"
+          aria-pressed={timeframe === tf.value}
+          className="terminal-chart-control terminal-button px-2 text-xs"
         >
           {tf.label}
         </button>

@@ -20,7 +20,7 @@ export type SummaryPill = { label: string; tone?: SummaryPillTone };
 
 export interface MarketAnalysisSummaryData {
   biasLabel: string;
-  confidencePct: number;
+  confidencePct: number | null;
   bullishFactors: string[];
   riskFactors: string[];
   statePills?: SummaryPill[];
@@ -110,7 +110,7 @@ export function MarketAnalysisSummaryCard({
   data,
   showFallbackBadge = false,
 }: MarketAnalysisSummaryCardProps) {
-  const confidence = clampConfidence(data.confidencePct);
+  const confidence = data.confidencePct == null ? null : clampConfidence(data.confidencePct);
   const statePills = data.statePills?.filter((pill) => Boolean(pill?.label)) ?? [];
 
   return (
@@ -137,7 +137,7 @@ export function MarketAnalysisSummaryCard({
         </div>
         <div className="flex flex-wrap items-center gap-[clamp(0.4rem,0.35rem+0.4vw,0.75rem)]">
           <Pill label={data.biasLabel} tone={getBiasTone(data.biasLabel)} />
-          <Pill label={`${confidence}%`} tone="neutral" />
+          <Pill label={confidence == null ? "Confidence unavailable" : `${confidence}%`} tone="neutral" />
         </div>
       </div>
 

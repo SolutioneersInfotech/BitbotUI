@@ -1,0 +1,64 @@
+"""Keyboard, layout and configuration checks with isolated strategy fixtures."""
+import json
+import subprocess
+from playwright.sync_api import sync_playwright, expect
+
+bundle = json.loads(subprocess.check_output(["node", "--input-type=module"], text=True, input=r"""
+import {build} from "esbuild";
+const result=await build({bundle:true,write:false,outfile:"catalogue.js",jsx:"automatic",
+ define:{"import.meta.env":JSON.stringify({VITE_B15_STANDARD:"1",VITE_B04_SESSION_API:"1"}),"process.env.NODE_ENV":'"production"'},
+ stdin:{resolveDir:process.cwd(),loader:"jsx",contents:`
+ import {createRoot} from "react-dom/client";
+ import "./client/src/components/terminal/tokens.css";
+ import "./client/src/components/terminal/standard.css";
+ import "./client/src/components/terminal/desk.css";
+ import "./client/src/session/workspaces.css";
+ import "./client/src/session/bots.css";
+ import {Strategies} from "./client/src/session/insights";
+ const root=createRoot(document.querySelector("main"));
+ const items=["Trend Rider","Channel Breaker"].map((label,i)=>({
+   label,id:"TA-00"+(i+1)+".futures@1",frames:["1m","5m","15m","1h","4h","1d"],instruments:["ETHUSD","BTCUSD"]
+ }));
+ window.draw=ready=>root.render(<Strategies items={items} mode={window.mode} ready={ready}/>);
+ window.draw(true);
+ `}});
+console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.split(".").pop(),f.text]))));
+"""))
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+    for width, mode in [(1440, "testnet"), (390, "paper")]:
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        page.on("pageerror", lambda error: print(error))
+        page.route("**/*", lambda r: r.fulfill(body='<div class="terminal-shell atlas" style="display:block"><main class="ws-route"></main></div>', content_type="text/html"))
+        page.goto("https://terminal.invalid/strategies")
+        page.add_style_tag(content=bundle["css"])
+        page.evaluate("mode => window.mode=mode", mode)
+        page.evaluate(bundle["js"])
+        cards = page.get_by_role("article")
+        expect(cards).to_have_count(2)
+        assert "TA-00" not in page.locator("main").inner_text()
+        expect(cards.last.get_by_role("link")).to_have_attribute("href", "/Automation-page?strategy=TA-002.futures%401")
+        expect(page.get_by_role("button", name="Grid")).to_have_attribute("aria-pressed", "true")
+        if width > 900:
+            assert cards.first.bounding_box()["y"] == cards.last.bounding_box()["y"]
+        summary = cards.first.locator("summary")
+        expect(summary).to_have_text("Eligible instruments (2)")
+        expect(cards.first.get_by_text("ETHUSD", exact=False)).to_be_hidden()
+        summary.press("Enter")
+        page.get_by_role("button", name="List").click()
+        expect(cards.first.get_by_text("ETHUSD", exact=False)).to_be_visible()
+        expect(cards.last.get_by_text("ETHUSD", exact=False)).to_be_hidden()
+        assert cards.last.bounding_box()["y"] > cards.first.bounding_box()["y"]
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("localStorage.getItem('tradeastra.strategies.view')") == "list"
+        assert page.evaluate("localStorage.getItem('tradeastra.automation.view')") is None
+        summary.press("Space")
+        expect(cards.first.get_by_text("ETHUSD", exact=False)).to_be_hidden()
+        page.get_by_role("button", name="Grid").click()
+        page.evaluate("draw(false)")
+        expect(cards.get_by_role("link")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        print(f"{mode} {width}px passed")
+        page.close()
+    browser.close()

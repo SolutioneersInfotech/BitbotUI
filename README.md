@@ -1,4 +1,4 @@
-📌 Technical Analysis Chart – To-Do List
+Technical Analysis Chart – To-Do List
 ✅ Core Charting (Completed / In Progress)
 
  Candlestick price chart (Lightweight Charts)

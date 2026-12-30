@@ -1,0 +1,30 @@
+.broker-hub, .broker-cards {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;margin-block:14px;font-variant-numeric:tabular-nums}
+.broker-cards {grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));margin:0}
+.broker-hub .ws-panel {min-width:0;overflow-wrap:anywhere}
+.broker-tools,.broker-tags {display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.broker-tools h1,.broker-tools h2 {margin-right:auto}
+.broker-hub :is(button,select,input),.desk-modes select {min-width:0;max-width:100%;border-radius:6px;padding:6px 9px;border:1px solid var(--astra-line);background:var(--astra-nav);color:var(--astra-ink);font-size:13px}
+.broker-hub button:is([aria-pressed=true],:hover:not(:disabled)){color:var(--astra-accent);background:var(--astra-active)}
+.broker-hub button:disabled {opacity:.6}
+.broker-hub :is(p,small){color:var(--astra-muted);font-size:13px}
+.broker-tags span {background:var(--astra-raised);border-radius:5px;font-size:12px;padding:4px 7px}
+.broker-tags strong {color:var(--astra-accent);font-size:12px}
+.broker-summary{min-height:3rem}
+.broker-grid {overflow:auto;max-height:24rem}
+.broker-grid table {width:100%;text-align:left;font-size:13px;white-space:nowrap}
+.broker-grid :is(td,th) {padding:8px;border-bottom:1px solid var(--astra-line)}
+.broker-grid th {position:sticky;top:0;background:var(--astra-raised)}
+.broker-hub .ta-screen .ta-scroll table {min-width:390px}
+.broker-hub .ta-screen .ta-scroll button {font-size:12px;padding:2px}
+.broker-hub .ta-screen th:nth-child(2),.broker-hub .ta-screen td:nth-child(2){width:36%}
+.broker-hub .ta-screen th:first-child,.broker-hub .ta-screen td:first-child{width:36px}
+.broker-hub .ta-inner {overflow-wrap:anywhere}
+
+.broker-cards>.ws-panel {display:flex;flex-direction:column}
+.broker-setup {margin-top:auto;padding-top:12px;border-top:1px solid var(--astra-line);font-size:13px}
+.broker-resources {display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.broker-resources a {display:inline-flex;align-items:center;gap:5px;min-height:32px;color:var(--astra-accent);font-weight:600}
+.broker-resources a:hover {text-decoration:underline;text-underline-offset:3px}
+.broker-setup summary {cursor:pointer;color:var(--astra-ink);width:fit-content}
+.broker-setup ol {list-style:decimal;padding-left:20px;color:var(--astra-muted);line-height:1.55}
+.broker-setup li+li,.broker-setup p+ol {margin-top:6px}

@@ -1,6 +1,9 @@
 export type EnvName = 'development' | 'lab' | 'production';
 
-const mode = (import.meta.env.VITE_APP_ENV as EnvName) || (import.meta.env.MODE as EnvName) || 'development';
+const requestedMode = import.meta.env.VITE_APP_ENV || import.meta.env.MODE || 'development';
+// Legacy is a local opt-in Vite profile, not an independent API environment.
+// Keep explicit lab/production overrides working.
+const mode: EnvName = requestedMode === 'legacy' ? 'development' : requestedMode as EnvName;
 
 const defaults: Record<EnvName, { API_BASE_URL: string; AUTH_BASE_URL: string }> = {
   development: { API_BASE_URL: 'http://localhost:3000/api', AUTH_BASE_URL: 'http://localhost:3000/auth' },

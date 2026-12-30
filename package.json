@@ -4,13 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev-standard.mjs",
     "dev:lab": "vite --mode lab",
     "dev:prod": "vite --mode production",
     "build": "vite build",
     "build:lab": "vite build --mode lab",
     "build:prod": "vite build --mode production",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:standard": "node scripts/dev-standard.mjs",
+    "build:standard": "vite build --mode standard",
+    "dev:legacy": "vite --mode legacy --host 127.0.0.1",
+    "tls:setup": "node scripts/local-tls.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -42,6 +46,7 @@
     "@radix-ui/react-toggle-group": "^1.1.3",
     "@radix-ui/react-tooltip": "^1.2.0",
     "@tanstack/react-query": "^5.60.5",
+    "axios": "^1.4.0",
     "chart.js": "^4.5.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -54,6 +59,7 @@
     "lucide-react": "^0.453.0",
     "nanoid": "^5.1.5",
     "next-themes": "^0.4.6",
+    "openapi-fetch": "0.14.0",
     "react": "^18.3.1",
     "react-day-picker": "^8.10.1",
     "react-dom": "^18.3.1",
@@ -68,8 +74,7 @@
     "vaul": "^1.1.2",
     "wouter": "^3.3.5",
     "zod": "^3.24.2",
-    "zod-validation-error": "^3.4.0",
-    "axios": "^1.4.0"
+    "zod-validation-error": "^3.4.0"
   },
   "devDependencies": {
     "@replit/vite-plugin-runtime-error-modal": "^0.0.3",

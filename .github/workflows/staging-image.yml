@@ -1,0 +1,18 @@
+name: Private reviewer web image
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          docker build -t review-web .
+          docker run -d --name review --network none review-web
+          for i in $(seq 1 20); do docker exec review wget -qO /dev/null http://127.0.0.1:8080/ && break; sleep 1; done
+          docker exec review wget -qO /dev/null http://127.0.0.1:8080/
+          test "$(docker exec review id -u)" != 0
