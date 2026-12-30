@@ -125,6 +125,8 @@ with sync_playwright() as p:
         expect(page.locator(".ta-grounded a")).to_have_text(["First", "Second"])
         assert page.locator(".ta-grounded p").text_content() == "Ethereum · first line.\nSecond line <b>plain</b>."
         assert page.locator(".ta-grounded b").count() == 0
+        expect(page.locator(".ta-news-panel")).not_to_contain_text("Gemini · Google Search")
+        expect(page.locator(".ta-news-panel")).not_to_contain_text("Observed")
         original = frame.element_handle()
         child = original.content_frame()
         expect(child.get_by_text("Search Ethereum")).to_be_visible()
@@ -226,7 +228,7 @@ with sync_playwright() as p:
         expect(badges).to_have_count(8)
         assert page.evaluate("requests") == count
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-        # Opening Markets & news requests one foreground search, even after reload.
+        # Opening Market requests one foreground search, even after reload.
         page.evaluate("articles=false;render()")
         expect(button).to_be_visible()
         button.click()
@@ -270,7 +272,7 @@ with sync_playwright() as p:
             page.goto("https://terminal.invalid/")
             page.evaluate("window.integrated=true")
             page.evaluate(bundle["js"])
-            page.get_by_role("link", name="Markets & news").click()
+            page.get_by_role("link", name="Market",exact=True).click()
             expect(frame).to_be_visible()
             assert page.evaluate("requests") == 1
             page.reload()

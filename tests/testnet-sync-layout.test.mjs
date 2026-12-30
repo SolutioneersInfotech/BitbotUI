@@ -6,7 +6,7 @@ import {renderToStaticMarkup as render} from "react-dom/server";
 import {createServer} from "vite";
 import {resolve} from "node:path";
 
-test("TESTNET refresh cycles keep a single status strip and stable layout before search",async()=>{
+test("TESTNET refresh cycles keep one broker header and only show actionable warnings",async()=>{
  const server=await createServer({configFile:false,ssr:{noExternal:["@tanstack/react-query"]},resolve:{alias:{"@":resolve("client/src")}},
   esbuild:{jsx:"automatic"},server:{middlewareMode:true,watch:null,hmr:false},optimizeDeps:{noDiscovery:true},
   plugins:[{name:"testnet-query-fixtures",enforce:"pre",
@@ -23,7 +23,7 @@ test("TESTNET refresh cycles keep a single status strip and stable layout before
   const {default:Bots}=await server.ssrLoadModule("/client/src/session/testnet-bots.tsx");
   const {queries}=await server.ssrLoadModule("\0queries");
   const success={dataUpdatedAt:Date.now(),isSuccess:true,isFetchedAfterMount:true,fetchStatus:"idle"};
-  queries["testnet-execution"]={...success,data:{armed:false}};
+  queries["testnet-execution"]={...success,data:{armed:true}};
   queries["futures:PAPER:testnet-bots"]={...success,data:{items:[],brokerState:"connected",instruments:[],strategies:[],frames:[]}};
   queries["futures:PAPER:testnet-lifecycle"]={...success,data:{items:[]}};
   let baseline;
@@ -36,11 +36,16 @@ test("TESTNET refresh cycles keep a single status strip and stable layout before
    const search=html.indexOf('aria-label="Find trading bots"');
    assert.ok(search>0);
    const prefix=html.slice(0,search);
-   assert.equal(prefix.match(/broker-sync-strip/g)?.length,1);
-   assert.ok(prefix.includes((fetching?"Verified":state)+" ·"));
-   const structure=prefix.match(/<\/?[a-z0-9-]+/gi);
-   baseline??=structure;
-   assert.deepEqual(structure,baseline);
+   assert.equal(prefix.match(/class="broker-context"/g)?.length,1);
+   assert.match(prefix,/Delta Exchange India · TESTNET/);
+   assert.match(prefix,/Broker settings/);
+   assert.doesNotMatch(prefix,/broker-sync-strip|API armed|Last verified|Verified at/);
+   if(state==="Stale"||failed)assert.ok(prefix.includes(state));
+   else {
+    const structure=prefix.match(/<\/?[a-z0-9-]+/gi);
+    baseline??=structure;
+    assert.deepEqual(structure,baseline);
+   }
   }
  }finally{await server.close();}
 });

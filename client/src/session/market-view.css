@@ -504,13 +504,11 @@
   padding-inline: 10px;
   font-size: 13px;
 }
-.ta-news-origin, .ta-news-origin span, .ta-news-notice, .ta-overview :is(h3,a) {
+.ta-news-notice, .ta-overview :is(h3,a) {
   display: flex;
   align-items: center;
   gap: 7px;
 }
-.ta-news-origin { justify-content: space-between; flex-wrap: wrap; }
-.ta-news-origin span { font-size: 13px; font-weight: 600; color: var(--astra-accent); }
 .ws-panel.ta-news-panel, .ta-grounded { display: flex; flex-direction: column; }
 .ta-grounded { flex: 1; min-width: 0; gap: 12px; overflow-wrap: anywhere; }
 .ta-grounded svg { flex: none; }

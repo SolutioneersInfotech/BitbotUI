@@ -4,9 +4,9 @@
 .workspace-route>.terminal-page:has(>.flight-recorder){height:100%;min-height:0;display:flex;flex-direction:column}
 .flight-recorder{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;gap:12px}
 .flight-ledger{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
-.flight-ledger-header,.flight-ledger-actions,.flight-ledger-verification{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.flight-ledger-header{justify-content:space-between}
-.flight-ledger-header h2{margin:0}
+.flight-ledger-verification{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.flight-ledger h2{margin:0}
+.flight-ledger-verification:empty{display:none}
 .flight-ledger .futures-table-scroll{flex:1;min-height:12rem;max-height:none;overflow:auto}
 .flight-ledger-footer{border-top:1px solid var(--astra-line);padding-top:6px;display:grid;gap:4px;min-width:0}
 .flight-ledger-verification{justify-content:space-between;color:var(--astra-muted);font-size:12px}
@@ -26,5 +26,4 @@
 @media(max-width:620px){
  .flight-ledger .ws-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-.flight-ledger-actions .terminal-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .flight-ledger .ws-fields>label{white-space:nowrap;overflow-wrap:normal}
