@@ -3,6 +3,7 @@ import {useLocation} from "wouter";
 import {ArrowRight,ArrowUp,ShieldCheck,Sparkles,RotateCcw} from "lucide-react";
 import {Sheet,SheetTrigger,SheetContent,SheetTitle,SheetDescription} from "@/components/ui/sheet";
 import {WorkspaceAuthError,type Workspace} from "./workspace";
+import {evidenceRemaining,type AstraEvidenceClock} from "./astra-evidence-clock";
 import type {Choice} from "./workspace-selection";
 import type {components} from "../api/futures.generated";
 import "./ask-astra.css";
@@ -10,7 +11,12 @@ import "./ask-astra.css";
 type Props={choice:Choice;workspace:Workspace};
 type Question=components["schemas"]["AstraQuestion"];
 type Answer=components["schemas"]["AstraAnswer"];
-type Turn={question:string;answer:Answer};
+type Turn={question:string;answer:Answer;clock?:AstraEvidenceClock};
+function withoutExpiredEvidence(t:Turn):Turn{
+    if(t.clock&&evidenceRemaining(t.clock)<=0)return {question:t.question,answer:{...t.answer,
+        validUntil:undefined,rows:[],summary:"The research window expired. Ask again for current candles."}};
+    return t;
+}
 const links={
     automation:["/Automation-page","Open Automation Studio"],risk:["/risk","Review risk"],
     portfolio:["/portfolio","View portfolio"],integrations:["/integrations","Open Integrations"]
@@ -61,16 +67,15 @@ function Conversation({choice,workspace,close}:Props&{close:()=>void}){
     const selected=mode==="testnet"&&["/markets","/analysis"].includes(path)?new URLSearchParams(location.search).get("symbol"):null;
     const symbol=selected&&/^[A-Z0-9_.-]{1,64}$/.test(selected)?selected:undefined;
     const suggestions=prompts(path,mode,symbol);
-    // Remove the evidence from component state as soon as the earliest window expires.
+    // No polling: expire locally, including when a suspended tab resumes.
     useEffect(()=>{
-        const cut=Math.min(...turns.map(t=>t.answer.validUntil??Infinity));
-        if(!Number.isFinite(cut))return;
-        const expire=()=>setTurns(list=>list.map(t=>t.answer.validUntil&&t.answer.validUntil<=Date.now()?
-            {question:t.question,answer:{...t.answer,validUntil:undefined,rows:[],summary:"The research window expired. Ask again for current candles."}}:t));
-        const timer=setTimeout(expire,Math.max(0,cut-Date.now()+1));
-        const visible=()=>{if(Date.now()>=cut)expire();};
-        document.addEventListener("visibilitychange",visible);
-        return ()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",visible);};
+        const waits=turns.flatMap(t=>t.clock?[evidenceRemaining(t.clock)]:[]);
+        if(!waits.length)return;
+        const expire=()=>setTurns(list=>list.map(withoutExpiredEvidence));
+        const timer=setTimeout(expire,Math.max(0,Math.min(...waits)+1));
+        document.addEventListener("visibilitychange",expire);
+        window.addEventListener("focus",expire);
+        return ()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",expire);window.removeEventListener("focus",expire);};
     },[turns]);
     useEffect(()=>()=>flight.current?.abort(),[]);
     useEffect(()=>{if(log.current)log.current.scrollTop=log.current.scrollHeight;},[turns,error,pending]);
@@ -90,10 +95,10 @@ function Conversation({choice,workspace,close}:Props&{close:()=>void}){
             const previous=turns.at(-1)?.answer;
             const follow=/^(and |what about |how about |same for |again\b|why\b|show (?:me )?more|\d+[mhd]\b)/i.test(question);
             const subject=follow&&previous?.subject?previous.subject:/\b(portfolio|all bots|my bots|which bots|my open positions)\b/i.test(question)?undefined:symbol;
-            const answer=await workspace.askAstra({question,mode,useAI,symbol:subject,previous:previous?.topic,
+            const {answer,clock}=await workspace.askAstra({question,mode,useAI,symbol:subject,previous:previous?.topic,
                 ...(mode==="testnet"?{research:true,frames:follow?previous?.frames:undefined}:{}),
                 ...(mode==="paper"?{provider:choice.provider,accountId:choice.accountId}:{})},controller.signal);
-            if(!controller.signal.aborted)setTurns(values=>[...values.slice(-9),{question,answer}]);
+            if(!controller.signal.aborted)setTurns(values=>[...values.slice(-9),withoutExpiredEvidence({question,answer,clock})]);
         }catch(e){
             if(controller.signal.aborted)return;
             const status=e instanceof WorkspaceAuthError?e.status:0;
@@ -117,7 +122,7 @@ function Conversation({choice,workspace,close}:Props&{close:()=>void}){
                     "I can explain your bot activity, positions and performance using saved workspace evidence."}</p>
                 {suggestions.map(q=><button key={q} onClick={()=>void ask(q)}>{q}<ArrowRight size={15}/></button>)}
             </section>}
-            {turns.map(({question,answer:a},i)=><article key={i+"-"+question}>
+            {turns.map(withoutExpiredEvidence).map(({question,answer:a},i)=><article key={i+"-"+question}>
                 <p className="ask-question">{question}</p>
                 <Observation answer={a}/>
                 {a.topic==="technical"&&a.subject&&<strong>{a.subject} · Technical research</strong>}
