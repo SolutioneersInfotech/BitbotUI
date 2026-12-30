@@ -1,5 +1,6 @@
 import {readList,saveList,type LayoutScope} from "./bot-view";
-import {Children,useState,type ReactNode} from "react";
+import {BotIdentity} from "./bot-identity";
+import {Children,useState,type ComponentProps,type ReactNode} from "react";
 import * as Popover from "@radix-ui/react-popover";
 import {LayoutGrid,Rows3,Search,Plus,X} from "lucide-react";
 import {Dialog,DialogTitle,DialogContent,DialogDescription,DialogFooter} from "@/components/ui/dialog";
@@ -66,10 +67,10 @@ export function Counters({rows,issues,complete=true,quarantined}:{rows:Row[];qua
 export function Step({n,title,children}:{n:number;title:string;children:ReactNode}){
     return <fieldset className="desk-step"><legend><span>{n}</span>{title}</legend>{children}</fieldset>;
 }
-export function Confirm({name,description,disabled,run}:{name:string;description:string;disabled:boolean;run:()=>void}){
+export function Confirm({name,icon,description,disabled,run}:{name:string;icon?:ReactNode;description:string;disabled:boolean;run:()=>void}){
     const [open,set]=useState(false);
     return <Dialog open={open} onOpenChange={set}>
-        <Button disabled={disabled} onClick={()=>set(true)}>{name}</Button>
+        <Button disabled={disabled} onClick={()=>set(true)}>{icon}{name}</Button>
         <DialogContent><DialogTitle>{name}?</DialogTitle><DialogDescription>{description}</DialogDescription>
             <DialogFooter><Button onClick={()=>set(false)}>Cancel</Button>
                 <Button primary disabled={disabled} onClick={()=>{set(false);run();}}>Confirm {name.toLowerCase()}</Button></DialogFooter>
@@ -109,12 +110,11 @@ export function Problem({message}:{message:string}){
     return <details className="ws-problem"><summary>Check bot status and review the failure before retrying</summary>{message}</details>;
 }
 
-export function BotSummary({instrument,strategy,frame,status,inventory,fills,realized,unrealized,note}:{
-    instrument:string;strategy:string;frame:string;status:ReactNode;inventory:string|number;
-    fills:number;realized:string;unrealized:string;note:string;
+export function BotSummary({inventory,fills,realized,unrealized,note,...identity}:ComponentProps<typeof BotIdentity> & {
+    inventory:string|number;fills:number;realized:string;unrealized:string;note:string;
 }){
     return <>
-        <header><div><h3>{instrument}</h3><small>{strategy} · {frame}</small></div>{status}</header>
+        <BotIdentity {...identity}/>
         <dl className="bot-stats">
             <div><dt>Inventory · lots</dt><dd>{inventory}</dd></div>
             <div><dt>Fills</dt><dd>{fills}</dd></div>
