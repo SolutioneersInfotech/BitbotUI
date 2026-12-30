@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useRef,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Bell} from "lucide-react";
 import {Link} from "wouter";
@@ -38,6 +38,7 @@ export function NotificationCentre({workspace}:{workspace:Workspace}){
     const {bots,picks}=workspaceAccess(permissions);
     const writable=permissions.includes("notifications.manageOwn");
     const [open,setOpen]=useState(false);
+    const inboxHandoff=useRef(false);
     const [cursor,page]=useState<string>();
     const [pending,setPending]=useState<string>();
     const [failed,setFailed]=useState(false);
@@ -71,10 +72,11 @@ export function NotificationCentre({workspace}:{workspace:Workspace}){
                 <Bell size={18} aria-hidden/>{unread&&<span aria-hidden/>}
             </button>
         </DialogTrigger>
-        <DialogContent className="ws-drawer notice-centre">
+        <DialogContent className="ws-drawer notice-centre" onKeyDown={event=>{if(event.key==="Escape"&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();change(false);}}}
+            onCloseAutoFocus={event=>{if(inboxHandoff.current){event.preventDefault();inboxHandoff.current=false;}}}>
             <DialogTitle>Notifications</DialogTitle>
             <DialogDescription>In-app updates · Synthetic Expert Picks and PAPER activity</DialogDescription>
-            <Link href="/expert-picks" onClick={()=>change(false)}>Expert Picks inbox &amp; preferences</Link>
+            <Link href="/expert-picks?view=simulation&section=inbox" onClick={()=>{inboxHandoff.current=true;change(false);}}>Expert Picks inbox &amp; preferences</Link>
             {!writable&&<p>Read-only access. Notification management permission is required to mark items read.</p>}
             {failed&&<p role="alert">Could not confirm the read receipt. Refresh the inbox and try again.</p>}
             {query.isPending?<p role="status">Loading notifications…</p>:!board?
