@@ -108,6 +108,8 @@ export class Workspace {
         if(!result.response.ok)throw new WorkspaceAuthError(result.response.status);
         const data=result.data;
         if(!picksValidate.AstraAnswer(data)||body.mode!==data.mode||
+            (data.topic==="technical"&&(!body.research||body.mode!=="testnet"||data.source!=="testnet"||
+                (data.rows.length&&(!data.subject||!data.frames||!data.validUntil||data.validUntil<=Date.now()||data.validUntil>Date.now()+901000))))||
             (data.source!=="guide"&&data.source!==body.mode))throw Error("Assistant response unavailable");
         return data;
     }
