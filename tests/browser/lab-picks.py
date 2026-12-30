@@ -52,4 +52,5 @@ print("PASS retired LAB/discovery aliases resolve to real in-house Picks, no syn
 # Existing hosted entry keeps all independent intelligence/Strategies regressions.
 subprocess.run([sys.executable,str(Path(__file__).with_name("intelligence-ux.py"))],check=True)
 subprocess.run([sys.executable,str(Path(__file__).with_name("tradeastra-intelligence.py"))],check=True)
+subprocess.run([sys.executable,str(Path(__file__).with_name("tradeastra-history.py"))],check=True)
 subprocess.run([sys.executable,str(Path(__file__).with_name("strategy-backtests.py"))],check=True)

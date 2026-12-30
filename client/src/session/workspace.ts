@@ -2,6 +2,7 @@ import {validChange,validTeam,validPersonalProfile,type Change} from "./access-m
 import {adapter,connected,matchesRead,oauthDestination,supports,type Profile,type Read,type Observation} from "./broker-read.ts";
 import {coherentDiscovery,type DiscoveryFilters} from "./discovery-picks-model.ts";
 import {evidenceClock,type AstraEvidenceClock} from "./astra-evidence-clock.ts";
+import {coherentHistory,historyServerTime,historyFresh,type HistoryRequest} from "./tradeastra-history-model.ts";
 import {coherentIntelligence,intelligenceReadTime} from "./tradeastra-picks-model.ts";
 import type {MarketFilters} from "./market-picks-state.ts";
 import {quotes,candles} from "./market.ts";
@@ -20,6 +21,7 @@ export type Mode = "PAPER" | "BACKTEST";
 type State = {phase:"pending"|"anonymous"|"ready"|"forbidden"|"unavailable"; session?: Models["Session"]; scope?: Scope; accountDenied?:boolean};
 type Check<T> = (value:unknown)=>value is T;
 export class WorkspaceAuthError extends Error {readonly status:number; constructor(status:number){super("Session or grant unavailable");this.status=status;}}
+export class HistoryReadError extends Error {readonly status:number;readonly busy:boolean;constructor(status:number,busy:boolean){super("History read unavailable");this.status=status;this.busy=busy;}}
 type SafeErrorCode="broker_profile_unavailable";
 function safeErrorCode(status:number,error:unknown):SafeErrorCode|undefined{
     return status===403&&error&&typeof error==="object"&&Reflect.get(error,"code")==="broker_profile_unavailable"?
@@ -253,6 +255,27 @@ export class Workspace {
         const board=await this.checked(request,picksValidate.TradeAstraPickBoard,true,true);
         if(signal?.aborted||!coherentIntelligence(board))throw Error("Invalid TradeAstra market evidence");
         return {board,serverAt:intelligenceReadTime(board,responseDate)};
+    }
+    async tradeAstraHistory(query:HistoryRequest,signal:AbortSignal){
+        if(!standardEnabled||this.state.phase!=="ready"||!this.state.session)throw new WorkspaceAuthError(403);
+        const generation=this.generation,monotonicAt=performance.now();
+        const result=await this.futuresClient.GET("/expert-picks/intelligence/history",{...this.options(),
+            signal:AbortSignal.any([signal,this.controller.signal]),params:{header:this.headers(),query}});
+        if(signal.aborted||generation!==this.generation)throw Error("Scope changed");
+        if(result.response.status===401){this.dispose();throw new WorkspaceAuthError(401);}
+        if(result.response.status===403)throw new WorkspaceAuthError(403);
+        if(!result.response.ok){
+            const busy=result.response.status===503&&result.response.headers.get("Retry-After")==="1"&&
+                result.error&&typeof result.error==="object"&&Reflect.get(result.error,"code")==="intelligence_history_busy";
+            throw new HistoryReadError(result.response.status,!!busy);
+        }
+        const board=result.data;
+        if(!picksValidate.TradeAstraIntelligenceHistory(board)||!coherentHistory(board,query))throw Error("Invalid history evidence");
+        const serverAt=historyServerTime(board,result.response.headers.get("Date"));
+        if(serverAt===null)throw Error("History read clock unavailable");
+        const read={board,serverAt,monotonicAt};
+        if(!historyFresh(read))throw Error("History read expired");
+        return read;
     }
     async marketPicks(filters:MarketFilters){
         const permissions=this.state.session?.permissions;

@@ -58,6 +58,10 @@ with sync_playwright() as pw:
                 assert q=={} and req.headers.get("x-csrf-token")=="x"*43 and "authorization" not in req.headers
                 if state["mode"] in ("403","404","503","401"):return r.fulfill(status=int(state["mode"]),json={})
                 return r.fulfill(json=board("ready" if state["mode"]=="no_clock" else state["mode"]),headers={"Date":"invalid" if state["mode"]=="no_clock" else dt.datetime.now(dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")})
+            if key=="/expert-picks/intelligence/history":
+                assert q=={"period":["7d"],"page":["0"]} and req.headers.get("x-csrf-token")=="x"*43
+                now=dt.datetime.now(dt.timezone.utc);ms=int(now.timestamp()*1000);day=86400000
+                return r.fulfill(json=dict(source="tradeastra",status="unavailable",reason="licensed_source_required",period="7d",page=0,asOf=ms,windowStart=(ms//day-6)*day,windowEnd=ms+1,nextPage=None,scopeToken=None,sourceCount=0,series=[]),headers={"Date":now.strftime("%a, %d %b %Y %H:%M:%S GMT")})
             if key in ("/expert-picks/lab","/expert-picks/discovery"):raise AssertionError("Retired synthetic source called: "+key)
             if key=="/expert-picks/market-data":
                 assert "picks.read" in state["grants"] and q.get("view")==["history"],q
@@ -120,9 +124,9 @@ with sync_playwright() as pw:
         history=page.get_by_role("button",name="History",exact=True);history.hover()
         expect(page.get_by_role("tooltip")).to_have_text("Show historical outcomes")
         before=len(calls);history.focus();page.keyboard.press("Enter")
-        expect(page.get_by_text("Historical consensus outcomes are not published by this source yet.",exact=False)).to_be_visible()
-        expect(page.locator(".intelligence-pick")).to_have_count(0);expect(refresh).to_be_disabled()
-        assert len(calls)==before,"History must not request an unsupported data route"
+        expect(page.get_by_text("No licensed market-data source is configured for shared historical observations.",exact=False)).to_be_visible()
+        expect(page.locator(".intelligence-pick")).to_have_count(0);expect(refresh).to_be_enabled()
+        assert calls[before:]==[("/expert-picks/intelligence/history",{"period":["7d"],"page":["0"]})],calls[before:]
         current=page.get_by_role("button",name="Current picks");expect(current).to_be_focused()
         expect(current.locator("xpath=following-sibling::button[1]")).to_have_attribute("aria-label","Refresh TradeAstra Picks")
         page.keyboard.press("Enter");expect(page.locator(".intelligence-pick")).to_have_count(2)

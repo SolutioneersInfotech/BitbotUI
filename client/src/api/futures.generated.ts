@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "7ef133650dbaf930eee3c22ed1924c67f3c4620f1c40075382fefbb2ed279d29" as const;
+export const futuresContractDigest = "bf060aa44a0222fb1399e0a43f8707dcdc5c79ea84103b0cfa8b3ec3c91e87c8" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1411,6 +1411,26 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getTestnetResumePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expert-picks/intelligence/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read shared licensed bounded prospective directional-outcome history
+         * @description 7/30/90 UTC calendar-day windows, max 30 days per page, page 0 starts new snapshot; later pages require asOf and scopeToken from page 0 within five minutes. Optional exact source selector requires all five fields together. Active grant rights checked at read time. Aggregates only; no historical prices, returns, TP/SL hit counts, archived votes or execution evidence.
+         */
+        get: operations["getTradeAstraIntelligenceHistory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3763,6 +3783,48 @@ export interface components {
             action: ("start" | "resume") | null;
             blockers: ("broker_refresh_required" | "position_unverified" | "working_orders" | "unknown_intent" | "pending_stop" | "peer_active" | "peer_inventory_unverified" | "retirement_or_quarantine" | "daily_risk_halted" | "risk_evidence_unavailable" | "position_mismatch" | "protective_threshold" | "not_stopped" | "deployment_hold" | "account_changed" | "execution_disarmed" | "identity_unverified")[];
             proof: string | null;
+        };
+        TradeAstraIntelligenceHistoryCounts: {
+            success: number;
+            failure: number;
+            missing: number;
+        };
+        TradeAstraIntelligenceHistoryDay: {
+            /** Format: date */
+            dateUtc: string;
+            partial: boolean;
+            buy: components["schemas"]["TradeAstraIntelligenceHistoryCounts"];
+            sell: components["schemas"]["TradeAstraIntelligenceHistoryCounts"];
+        };
+        TradeAstraIntelligenceHistorySeries: {
+            provider: string;
+            environment: string;
+            instrumentKey: string;
+            productRevision: string;
+            /** @enum {string} */
+            timeframe: "5m" | "15m" | "30m" | "1h" | "1d";
+            /** @enum {string} */
+            model: "tradeastra-consensus.1";
+            /** @enum {integer} */
+            horizonBars: 5;
+            days: components["schemas"]["TradeAstraIntelligenceHistoryDay"][];
+        };
+        TradeAstraIntelligenceHistory: {
+            /** @enum {string} */
+            source: "tradeastra";
+            /** @enum {string} */
+            status: "ready" | "unavailable";
+            reason: ("licensed_source_required" | "scanner_disabled" | "history_scope_changed" | "history_capacity_exceeded" | "capacity_configuration_invalid") | null;
+            /** @enum {string} */
+            period: "7d" | "30d" | "90d";
+            page: number;
+            asOf: number;
+            windowStart: number;
+            windowEnd: number;
+            nextPage: number | null;
+            scopeToken: string | null;
+            sourceCount: number;
+            series: components["schemas"]["TradeAstraIntelligenceHistorySeries"][];
         };
     };
     responses: never;
@@ -6810,6 +6872,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                 };
+            };
+        };
+    };
+    getTradeAstraIntelligenceHistory: {
+        parameters: {
+            query: {
+                period: "7d" | "30d" | "90d";
+                page?: number;
+                asOf?: number;
+                scopeToken?: string;
+                provider?: string;
+                environment?: string;
+                instrumentKey?: string;
+                productRevision?: string;
+                timeframe?: "5m" | "15m" | "30m" | "1h" | "1d";
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded licensed directional-outcome history or explicit unavailable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeAstraIntelligenceHistory"];
+                };
+            };
+            /** @description Temporarily unavailable or bounded history admission busy. Busy responses include Retry-After and code intelligence_history_busy; retry only after delay. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid, denied or unavailable request */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
