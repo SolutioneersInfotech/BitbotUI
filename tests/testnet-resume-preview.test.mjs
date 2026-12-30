@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {createFuturesClient} from "../client/src/api/futures.generated.ts";
 import * as validate from "../client/src/api/futures-validated.generated.js";
 import {futuresApi} from "../client/src/session/futures-api.ts";
-import {pristineStart,resumeCandidate,selectionStillMatches,previewMatches,resumeProofUsable} from "../client/src/session/resume-model.ts";
+import {pristineStart,resumeCandidate,selectionStillMatches,previewMatches,resumeProofUsable,resumeClock} from "../client/src/session/resume-model.ts";
 const id=randomUUID(),now=Date.now(),observedAt=new Date(now-1000).toISOString();
 const bot={id,revision:"4",instrumentId:"85",symbol:"ETHUSD",state:"stopped",lastSignal:null,lastError:null,orders:[],fills:[],activity:[]};
 const row={id,revision:"4",instrumentId:"85",symbol:"ETHUSD",generation:"1",lifecycle:"stopped",confirmedLots:"2",reason:"account_not_flat",quarantined:false,archivedAt:null,disposition:null,snapshotFresh:true,verifiedAt:observedAt};
@@ -26,14 +26,23 @@ test("reviewed proof requires exact scope, fresh snapshot, signed matching lots 
  assert.ok(!resumeProofUsable(preview,selected,now,new Date(now).toISOString(),"2"));assert.ok(!resumeProofUsable(preview,selected,now,observedAt,"1"));
 });
 test("read-only preview uses scoped GET with CSRF; rejects mismatched ID and typed errors",async()=>{
- const csrf=randomUUID();let response=preview,status=200;
+ const csrf=randomUUID();let response=preview,status=200,date=new Date(now).toUTCString();
  const client=createFuturesClient(async req=>{
    assert.equal(req.method,"GET");assert.equal(new URL(req.url).pathname,"/api/v1/testnet/bots/resume-preview");
    assert.equal(new URL(req.url).searchParams.get("id"),id);assert.equal(req.headers.get("X-CSRF-Token"),csrf);
-   assert.equal(req.headers.get("Idempotency-Key"),null);return Response.json(response,{status});
+   assert.equal(req.headers.get("Idempotency-Key"),null);return Response.json(response,{status,headers:date?{Date:date}:{}});
  });
  const api=futuresApi({client,headers:()=>({"X-CSRF-Token":csrf}),options:{baseUrl:"https://workspace.invalid/api/v1",signal:new AbortController().signal},checked:async(send,valid)=>{const result=await send();assert.ok(result.response.ok&&valid(result.data));return result.data;}});
- assert.deepEqual(await api.testnetResumePreview(id),preview);
+ const valid=await api.testnetResumePreview(id);assert.deepEqual(valid.preview,preview);assert.ok(valid.clock);
+ date=null;assert.equal((await api.testnetResumePreview(id)).clock,null);date=new Date(now).toUTCString();
  response={...preview,id:randomUUID()};await assert.rejects(api.testnetResumePreview(id),/differs/);
  status=409;response={code:"testnet_resume_preview_changed",message:"raw fixture"};await assert.rejects(api.testnetResumePreview(id),/reviewed position/);
+});
+
+test("resume TTL uses exact server clock upper bound and counts request transit",()=>{
+ const date=new Date(now).toUTCString();
+ assert.ok(resumeClock(preview,date,100,200,now));
+ for(const invalid of [null,"invalid",new Date(now-60000).toUTCString(),new Date(now+60000).toUTCString()])assert.equal(resumeClock(preview,invalid,100,200,now),null);
+ assert.equal(resumeClock(preview,date,100,15101,now-5000),null);
+ assert.equal(resumeClock(preview,date,100,99,now),null);
 });

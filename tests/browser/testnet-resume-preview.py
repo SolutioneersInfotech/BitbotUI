@@ -1,6 +1,7 @@
 """Compiled isolated TESTNET resume review, no real network or exchange action."""
 import datetime as dt, os, uuid
 from pathlib import Path
+from email.utils import format_datetime
 from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 expect.set_options(timeout=30000)
@@ -60,7 +61,7 @@ with sync_playwright() as pw:
             if key=='/testnet/bots/lifecycle':return r.fulfill(json=dict(mode='TESTNET',items=rows()))
             if key=='/testnet/bots/resume-preview':
                 bid=parse_qs(u.query)['id'][0];assert bid in (ids[1],ids[2]);assert r.request.headers.get('x-csrf-token')=='x'*43 and not r.request.headers.get('idempotency-key')
-                state['reads']+=1;result=getpreview(ids.index(bid));state['last_proof']=result['proof'];return r.fulfill(json=result)
+                state['reads']+=1;result=getpreview(ids.index(bid));state['last_proof']=result['proof'];return r.fulfill(json=result,headers={} if state['preview']=='no_clock' else {'Date':format_datetime(dt.datetime.fromisoformat(state['cut'].replace('Z','+00:00'))+dt.timedelta(seconds=1),usegmt=True)})
             return r.fulfill(status=503,json={})
         page.route('**/*',route)
         page.goto('https://terminal.invalid/Automation-page?mode=testnet')
@@ -88,6 +89,8 @@ with sync_playwright() as pw:
         expect(dialog.get_by_text('Bot or account changed.',exact=False)).to_be_visible();expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_disabled()
         state['preview']='expired';dialog.get_by_role('button',name='Preview again').click()
         expect(dialog.get_by_text('Evidence has changed, expired',exact=False)).to_be_visible();expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_disabled()
+        state['preview']='no_clock';dialog.get_by_role('button',name='Preview again').click()
+        expect(dialog.get_by_text('verified server clock is unavailable',exact=False)).to_be_visible();expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_disabled()
         state['preview']='valid';dialog.get_by_role('button',name='Preview again').click()
         expect(dialog.get_by_text('Existing open position reconciled to this bot')).to_be_visible()
         dialog.get_by_role('checkbox').check();expect(dialog.get_by_role('button',name='Confirm Resume')).to_be_enabled()

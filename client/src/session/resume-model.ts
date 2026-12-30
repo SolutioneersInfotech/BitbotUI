@@ -1,5 +1,6 @@
 import type {components} from "../api/futures.generated.ts";
 import {fresh,type Life} from "./retirement-state.ts";
+import {evidenceClock,evidenceRemaining,type AstraEvidenceClock} from "./astra-evidence-clock.ts";
 type Bot=components["schemas"]["TestnetBotReport"];
 export type ResumePreview=components["schemas"]["TestnetResumePreview"];
 export type ResumeSelection=Pick<ResumePreview,"id"|"revision"|"instrumentId"|"symbol"|"state">&{generation:string};
@@ -23,6 +24,12 @@ export function resumeCandidate(bot:Bot,row:Life|undefined,authorized:boolean,no
 export function selectionStillMatches(selection:ResumeSelection,bot:Bot|undefined,row:Life|undefined,authorized:boolean){return authorized&&!!bot&&!riskBlocked(bot)&&same(selection,bot,row);}
 export function previewMatches(p:ResumePreview,s:ResumeSelection){return p.mode==="TESTNET"&&p.id===s.id&&p.revision===s.revision&&p.generation===s.generation&&p.instrumentId===s.instrumentId&&p.symbol===s.symbol&&p.state===s.state;}
 export function proofDeadline(p:ResumePreview){const observed=Date.parse(p.observedAt??"");return Number.isFinite(observed)?observed+15_000:0;}
+/** No-store HTTP Date rounded down to seconds. Count all request latency
+ * against the already-short observation TTL, and require a valid server clock. */
+export function resumeClock(p:ResumePreview,date:string|null,start:number,monotonic=performance.now(),wall=Date.now()):AstraEvidenceClock|null{
+    const until=proofDeadline(p),clock=evidenceClock(date,until,start,monotonic,wall);
+    return clock&&until<=clock.serverAt+15000&&evidenceRemaining(clock,monotonic,wall)>0?clock:null;
+}
 export function resumeProofUsable(p:ResumePreview|undefined,s:ResumeSelection,now=Date.now(),latestObservation?:string|null,latestRecordedLots?:string|null){
  if(!p||!previewMatches(p,s)||!p.snapshotFresh||!p.previouslyRun||p.action!=="resume"||p.blockers.length||!p.proof||!/^[a-f0-9]{64}$/.test(p.proof)||p.workingOrders!==0||!isLots(p.positionLots)||!isLots(p.recordedLots)||p.positionLots!==p.recordedLots)return false;
  if(latestRecordedLots!==undefined&&latestRecordedLots!==p.recordedLots)return false;

@@ -4,7 +4,8 @@ import {useSessionFoundation} from "./provider";
 import {Button,useFuturesAction,type Models} from "./futures/shared";
 import {LifecycleError} from "./retirement-state";
 import {testnetCommandIntent} from "./testnet-state";
-import {previewMatches,proofDeadline,resumeBlockerText,resumeProofUsable,type ResumePreview,type ResumeSelection} from "./resume-model";
+import {previewMatches,resumeBlockerText,resumeProofUsable,type ResumePreview,type ResumeSelection} from "./resume-model";
+import {evidenceRemaining,type AstraEvidenceClock} from "./astra-evidence-clock";
 import "./resume-dialog.css";
 const amount=(value:string|null)=>value===null?"Unavailable":value+" lots";
 const outcome:Record<ResumePreview["eligibility"],string>={
@@ -27,27 +28,27 @@ export function ResumeDialog({selection,current,latestObservation,latestRecorded
     const latestCut=useRef<number>(-Infinity);
     const seenCut=Date.parse(latestObservation??"");
     if(Number.isFinite(seenCut))latestCut.current=Math.max(latestCut.current,seenCut);
-    const fence=useRef<{preview:ResumePreview;monotonicDeadline:number;invalid:boolean}>();
+    const fence=useRef<{preview:ResumePreview;clock:AstraEvidenceClock|null;wallMax:number;invalid:boolean}>();
     function validReview(candidate:ResumePreview|undefined,now:number){
         if(!candidate)return false;
         const guard=fence.current;
         if(!guard||guard.preview!==candidate||guard.invalid)return false;
         const greatestObservation=Number.isFinite(latestCut.current)?new Date(latestCut.current).toISOString():undefined;
-        if(!live.current.current||performance.now()>=guard.monotonicDeadline||
+        if(!live.current.current||!guard.clock||now<guard.wallMax||evidenceRemaining(guard.clock,performance.now(),now)<=0||
             !resumeProofUsable(candidate,selection,now,greatestObservation,live.current.latestRecordedLots)){
             // A once-invalid review can never be restored by rewinding the
             // client clock or regressing a cached broker cut. Only a new GET.
             guard.invalid=true;
             return false;
         }
-        return true;
+        guard.wallMax=now;return true;
     }
     const [preview,setPreview]=useState<ResumePreview>(),[loading,setLoading]=useState(false),[approved,setApproved]=useState(false);
     const [problem,setProblem]=useState("");
     const [time,tick]=useState(Date.now);
     const stillScoped=()=>mounted.current&&scope.current===JSON.stringify(workspace.viewKey("resume-review"));
-    const usable=validReview(preview,time);
-    const remaining=preview?Math.max(0,Math.ceil((proofDeadline(preview)-time)/1000)):0;
+    const usable=validReview(preview,Date.now());
+    const remaining=preview&&fence.current?.clock?Math.max(0,Math.ceil(evidenceRemaining(fence.current.clock,performance.now(),time)/1000)):0;
     const busy=!!action.busy;
     async function read(){
         if(flight.current||confirmLock.current||!stillScoped()||!live.current.current)return;
@@ -55,11 +56,11 @@ export function ResumeDialog({selection,current,latestObservation,latestRecorded
         setPreview(undefined);setApproved(false);setProblem("");setLoading(true);tick(Date.now());
         try{
             const api=await workspace.futures(controller.signal);
-            const result=await api.testnetResumePreview(selection.id);
+            const {preview:result,clock}=await api.testnetResumePreview(selection.id);
             controller.signal.throwIfAborted();
             if(!stillScoped()||!live.current.current)return;
             if(!previewMatches(result,selection))throw new LifecycleError("Bot or account changed. Close this review, refresh, and select the current bot again.");
-            fence.current={preview:result,monotonicDeadline:performance.now()+Math.max(0,proofDeadline(result)-Date.now()),invalid:false};
+            fence.current={preview:result,clock,wallMax:Date.now(),invalid:false};
             setPreview(result);tick(Date.now());
         }catch(error){
             if(stillScoped()&&!controller.signal.aborted)setProblem(error instanceof LifecycleError?error.message:"Resume review unavailable. Refresh the current TESTNET evidence and try again.");
@@ -120,7 +121,7 @@ export function ResumeDialog({selection,current,latestObservation,latestRecorded
                     <div><dt>Verified snapshot · UTC</dt><dd>{preview.observedAt?preview.observedAt.replace("T"," ").replace("Z"," UTC"):"Unavailable"}</dd></div></dl>
                 <small>Recorded lots do not establish attribution by themselves. The server must verify matching inventory, intent history and protections.</small>
                 {!!preview.blockers.length&&<ul aria-label="Resume blockers">{preview.blockers.map(code=><li key={code}>{resumeBlockerText[code]}</li>)}</ul>}
-                {preview.action==="resume"&&!usable&&<p role="status">Evidence has changed, expired or no longer qualifies. Request another review before confirming.</p>}
+                {preview.action==="resume"&&!usable&&<p role="status">Evidence has changed, expired or no longer qualifies. Request another review before confirming. {!fence.current?.clock&&"The verified server clock is unavailable or expired."}</p>}
                 {usable&&<><p aria-live="off">Review expires in {remaining} {remaining===1?"second":"seconds"}.</p>
                     <p>Resume does not close an existing position. If authorized, automation resumes according to its configured limits; continuous or native stop-order protection is not established.</p>
                     <label className="resume-review-confirm"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/> I reviewed the position, orders and risk evidence for this bot.</label></>}
