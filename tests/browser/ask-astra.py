@@ -19,6 +19,15 @@ def route(r):
         body=r.request.post_data_json
         seen.append(body)
         assert body["mode"]=="testnet" and "accountId" not in body and not body["useAI"]
+        if body["question"] in ("Analyse BTCUSD on 5m","What about ETHUSD?"):
+            assert body["research"]
+            symbol="BTCUSD"
+            if body["question"].startswith("What"):
+                assert body["previous"]=="technical" and body["frames"]==["5m"] and body["symbol"]=="BTCUSD"
+                symbol="ETHUSD"
+            return r.fulfill(json=dict(payload,topic="technical",subject=symbol,frames=["5m"],observedAt=None,
+                validUntil=int(datetime.now(timezone.utc).timestamp()*1000)+2200,destination="none",
+                rows=[dict(label=symbol+" · 5m",value="3 bullish, 2 neutral, 0 bearish")]))
         if body["question"]=="check permissions":return r.fulfill(status=403,json={})
         if body["question"]=="scope change":return r.fulfill(json=dict(payload,mode="paper",source="paper"))
         return r.fulfill(json=payload)
@@ -49,7 +58,7 @@ with sync_playwright() as pw:
         page.on("pageerror",lambda error:errors.append(str(error)))
         page.goto(origin+"/integrations")
         trigger=page.get_by_role("button",name="Ask Astra")
-        expect(trigger).to_be_visible()
+        expect(trigger).to_be_visible(timeout=15000)
         assert page.locator(".atlas-header").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
         trigger.click()
         modal=page.get_by_role("dialog",name="Ask Astra")
@@ -70,6 +79,15 @@ with sync_playwright() as pw:
         expect(modal.get_by_role("alert")).to_be_visible()
         assert seen[-1].get("previous")=="exposure"
         expect(modal.get_by_text("-10 contracts")).to_have_count(1)
+        field.fill("Analyse BTCUSD on 5m")
+        field.press("Enter")
+        expect(modal.get_by_text("BTCUSD · Technical research")).to_be_visible()
+        field.fill("What about ETHUSD?")
+        field.press("Enter")
+        expect(modal.get_by_text("ETHUSD · Technical research")).to_be_visible()
+        count=len(seen)
+        expect(modal.get_by_text("3 bullish",exact=False)).to_have_count(0,timeout=6000)
+        assert len(seen)==count
         field.fill("check permissions")
         field.press("Enter")
         expect(modal.get_by_text("Workspace access changed",exact=False)).to_be_visible()

@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "ecb93d600ade7ec4ef5b1f32f2ea2563a8a16a8c2211d96c7393f57a6b5f3c5b" as const;
+export const futuresContractDigest = "59f651a21a81471f5ae2ccd207b99d4010639d47c2a32fbd892fa4a4337d77c7" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -3616,7 +3616,7 @@ export interface components {
             data: components["schemas"]["DematAccount"];
         };
         /** @enum {string} */
-        AstraTopic: "help" | "connect" | "portfolio" | "margin" | "exposure" | "bots" | "running" | "attention" | "reconcile" | "archive" | "orders" | "activity" | "blocked";
+        AstraTopic: "help" | "connect" | "portfolio" | "margin" | "exposure" | "bots" | "running" | "attention" | "reconcile" | "archive" | "orders" | "activity" | "blocked" | "technical";
         /** @enum {string} */
         AstraScope: "paper" | "testnet" | "guide";
         AstraQuestion: {
@@ -3628,6 +3628,9 @@ export interface components {
             previous?: components["schemas"]["AstraTopic"];
             symbol?: string;
             useAI?: boolean;
+            /** @description Allow explicit technical questions using licensed candle evidence only. */
+            research?: boolean;
+            frames?: ("1m" | "5m" | "15m" | "30m" | "1h" | "1d")[];
         };
         AstraAnswer: {
             topic: components["schemas"]["AstraTopic"];
@@ -3645,6 +3648,10 @@ export interface components {
                 label: string;
                 value: string;
             }[];
+            subject?: string;
+            frames?: ("1m" | "5m" | "15m" | "30m" | "1h" | "1d")[];
+            /** @description Technical display cutoff in epoch milliseconds. */
+            validUntil?: number;
         };
         TradeAstraPickBoard: {
             /** @enum {string} */

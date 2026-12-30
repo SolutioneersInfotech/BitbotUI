@@ -32,3 +32,14 @@ test("Astra uses the session API and keeps the question out of the URL",async()=
     assert.deepEqual(result.data,answer);
     assert.equal(calls,1);
 });
+
+test("technical questions and results validate bounded timeframes and expiry",()=>{
+    const scoped={...question,research:true,frames:["5m","1h","1d"],previous:"technical"};
+    assert.equal(AstraQuestion(scoped),true);
+    for(const frames of [["1m","1h","1d","5m"],["5m","5m"],["4h"],[]])
+        assert.equal(AstraQuestion({...scoped,frames}),false);
+    const result={...answer,topic:"technical",subject:"ETHUSD",frames:["1h"],validUntil:Date.now()+30000};
+    assert.ok(AstraAnswer(result));
+    assert.equal(AstraAnswer({...result,subject:"ETHUSD&symbol=BTCUSD"}),false);
+    assert.equal(AstraAnswer({...result,validUntil:-1}),false);
+});

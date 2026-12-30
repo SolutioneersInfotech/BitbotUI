@@ -17,10 +17,11 @@ const links={
 } as const;
 const portfolio="How is my portfolio performing?",bots="Which bots are running?",attention="Which bots need attention?",
     risk="Show my open positions",connect="How do I connect a broker?",margin="How much margin is blocked?";
-function prompts(path:string,mode:Question["mode"]){
+function prompts(path:string,mode:Question["mode"],symbol?:string){
     if(mode==="guide")return [connect];
-    const more=mode==="testnet"?[margin,"Why is Archive disabled?","Why did my order fail?"]:[];
-    const first=path==="/risk"?risk:path==="/integrations"?connect:path==="/Automation-page"?attention:portfolio;
+    const study="Analyse "+(symbol??"BTCUSD")+" on 5m, 1h and 1d";
+    const more=mode==="testnet"?[study,margin,"Why is Archive disabled?","Why did my order fail?"]:[];
+    const first=mode==="testnet"&&symbol?study:path==="/risk"?risk:path==="/integrations"?connect:path==="/Automation-page"?attention:portfolio;
     return Array.from(new Set([first,portfolio,bots,risk,attention,...more,connect]));
 }
 export function AskAstra(props:Props){
@@ -59,7 +60,18 @@ function Conversation({choice,workspace,close}:Props&{close:()=>void}){
         choice.mode==="paper"&&choice.provider&&choice.accountId?"paper":"guide";
     const selected=mode==="testnet"&&["/markets","/analysis"].includes(path)?new URLSearchParams(location.search).get("symbol"):null;
     const symbol=selected&&/^[A-Z0-9_.-]{1,64}$/.test(selected)?selected:undefined;
-    const suggestions=prompts(path,mode);
+    const suggestions=prompts(path,mode,symbol);
+    // Remove the evidence from component state as soon as the earliest window expires.
+    useEffect(()=>{
+        const cut=Math.min(...turns.map(t=>t.answer.validUntil??Infinity));
+        if(!Number.isFinite(cut))return;
+        const expire=()=>setTurns(list=>list.map(t=>t.answer.validUntil&&t.answer.validUntil<=Date.now()?
+            {question:t.question,answer:{...t.answer,validUntil:undefined,rows:[],summary:"The research window expired. Ask again for current candles."}}:t));
+        const timer=setTimeout(expire,Math.max(0,cut-Date.now()+1));
+        const visible=()=>{if(Date.now()>=cut)expire();};
+        document.addEventListener("visibilitychange",visible);
+        return ()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",visible);};
+    },[turns]);
     useEffect(()=>()=>flight.current?.abort(),[]);
     useEffect(()=>{if(log.current)log.current.scrollTop=log.current.scrollHeight;},[turns,error,pending]);
     function clear(){
@@ -75,14 +87,18 @@ function Conversation({choice,workspace,close}:Props&{close:()=>void}){
         const controller=flight.current=new AbortController();
         setPending(question);setDraft("");setError("");
         try{
-            const answer=await workspace.askAstra({question,mode,useAI,symbol,previous:turns.at(-1)?.answer.topic,
+            const previous=turns.at(-1)?.answer;
+            const follow=/^(and |what about |how about |same for |again\b|why\b|show (?:me )?more|\d+[mhd]\b)/i.test(question);
+            const subject=follow&&previous?.subject?previous.subject:/\b(portfolio|all bots|my bots|which bots|my open positions)\b/i.test(question)?undefined:symbol;
+            const answer=await workspace.askAstra({question,mode,useAI,symbol:subject,previous:previous?.topic,
+                ...(mode==="testnet"?{research:true,frames:follow?previous?.frames:undefined}:{}),
                 ...(mode==="paper"?{provider:choice.provider,accountId:choice.accountId}:{})},controller.signal);
             if(!controller.signal.aborted)setTurns(values=>[...values.slice(-9),{question,answer}]);
         }catch(e){
             if(controller.signal.aborted)return;
             const status=e instanceof WorkspaceAuthError?e.status:0;
             if(status===401||status===403)setTurns([]);
-            setError(status===403?"Workspace access changed. Check your permissions in Settings.":
+            setError(status===403?"Workspace access changed or this research is restricted. Check your permissions and licensed timeframes.":
                 status===429?"Astra is busy or the request limit was reached. Wait a minute and try again.":
                 status===422?"Check the question and selected account.":"Astra couldn’t verify an answer. Try again or open the workspace directly.");
         }finally{
@@ -104,8 +120,10 @@ function Conversation({choice,workspace,close}:Props&{close:()=>void}){
             {turns.map(({question,answer:a},i)=><article key={i+"-"+question}>
                 <p className="ask-question">{question}</p>
                 <Observation answer={a}/>
+                {a.topic==="technical"&&a.subject&&<strong>{a.subject} · Technical research</strong>}
                 <p>{a.summary}</p>
                 {!!a.rows.length&&<dl>{a.rows.map((r,k)=><div key={k}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}</dl>}
+                {a.topic==="technical"&&a.subject&&<button className="ask-link" onClick={()=>{close();navigate("/markets?symbol="+encodeURIComponent(a.subject!));}}>Review in Markets<ArrowRight size={14}/></button>}
                 {a.destination!=="none"&&<button className="ask-link" onClick={()=>{close();if(a.destination!=="none")navigate(links[a.destination][0]);}}>
                     {links[a.destination][1]}<ArrowRight size={14}/></button>}
             </article>)}
