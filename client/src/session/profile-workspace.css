@@ -24,3 +24,8 @@
 .profile-accounts strong {font-size:13px}
 .profile-workspace #team-title {margin:0 0 10px;font-size:17px}
 @media(max-width:500px){.profile-switch {grid-template-columns:minmax(0,1fr)}}
+
+.profile-name-editor,.profile-name-editor form {display:grid;gap:8px;width:100%;min-width:0}
+.profile-name-editor input {width:100%;min-width:0;padding:8px;border:1px solid var(--astra-line);border-radius:6px;background:var(--astra-raised);color:inherit}
+.profile-name-editor p {font-size:12px;color:var(--astra-muted)}
+.profile-name-editor>button {justify-self:start}

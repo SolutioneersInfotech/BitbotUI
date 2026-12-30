@@ -4,6 +4,8 @@ import {useQuery} from "@tanstack/react-query";
 import {Link} from "wouter";
 import {useSessionFoundation} from "./provider";
 import {TeamPanel,useTeam} from "./workspace-team";
+import {validWorkspaceName} from "./access-model";
+import {DemoRequestError} from "./workspace";
 import {recoveryLink} from "./standard-routes";
 import type {Mode} from "./workspace";
 import type {WorkspaceSelection} from "./use-workspace-selection";
@@ -71,10 +73,11 @@ export default function ProfileWorkspace({selection}:{selection:WorkspaceSelecti
       <article className="ws-panel profile-card" aria-labelledby="workspace-title">
         <div className="profile-card-title"><Building2 aria-hidden size={20}/><h2 id="workspace-title">Current workspace</h2></div>
         <dl className="profile-facts">
-          <div><dt>Workspace</dt><dd>{current?.displayName??"Current workspace"}</dd></div>
+          <div><dt>Workspace</dt><dd>{current?.displayName===`Workspace ${session.tenantId}`?"Unnamed workspace":current?.displayName??"Current workspace"}</dd></div>
           <div><dt>Workspace ID</dt><dd className="profile-id">{session.tenantId}</dd></div>
           <div><dt>Active view</dt><dd>{selection.pending?"Discovering authorized brokers…":selection.active.label}</dd></div>
         </dl>
+        {team.isSuccess&&team.data.role==="owner"&&team.data.canRenameWorkspace===true&&current&&<WorkspaceNameEditor key={scope} tenantId={session.tenantId} name={current.displayName} refresh={async()=>{await Promise.all([tenants.refetch(),team.refetch()]);}}/>}
         {tenants.isPending?<p role="status">Loading your authorized workspaces…</p>:
           tenants.isError?<div role="alert"><p>Workspace directory unavailable.</p><button type="button" onClick={()=>void tenants.refetch()}>Retry workspace directory</button></div>:
           <form className="profile-switch" onSubmit={e=>{e.preventDefault();void switchWorkspace();}}>
@@ -83,7 +86,7 @@ export default function ProfileWorkspace({selection}:{selection:WorkspaceSelecti
                 onChange={e=>{setTarget(e.target.value);setNotice("");}}>
                 <option value="">Choose a workspace</option>
                 {tenants.data.items.map(t=><option value={t.tenantId} key={t.tenantId} disabled={t.tenantId===session.tenantId||t.state!=="active"}>
-                  {t.displayName}{t.tenantId===session.tenantId?" · current":t.state==="active"?"":" · "+t.state}</option>)}
+                  {t.displayName===`Workspace ${t.tenantId}`?`Unnamed workspace · ${t.tenantId.slice(0,8)}`:t.displayName}{t.tenantId===session.tenantId?" · current":t.state==="active"?"":" · "+t.state}</option>)}
               </select>
             </label>
             <button type="submit" disabled={!next||next.tenantId===session.tenantId||switching}>{switching?"Switching…":"Switch workspace"}</button>
@@ -125,4 +128,34 @@ export default function ProfileWorkspace({selection}:{selection:WorkspaceSelecti
         <TeamPanel key={scope} team={team.data} refresh={refresh} expanded/>}
     </section>
   </section>;
+}
+
+function WorkspaceNameEditor({tenantId,name,refresh}:{tenantId:string;name:string;refresh:()=>Promise<unknown>}){
+  const {workspace}=useSessionFoundation();
+  const [editing,setEditing]=useState(false),[draft,setDraft]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
+  const scope=JSON.stringify(workspace.viewKey("workspace-name"));
+  const unnamed=name===`Workspace ${tenantId}`;
+  async function save(){
+    if(busy||!validWorkspaceName(draft)||draft===name)return;
+    setBusy(true);setNotice("");
+    try{
+      await workspace.changeAccess({action:"rename",name:draft});
+      if(scope!==JSON.stringify(workspace.viewKey("workspace-name")))return;
+      setEditing(false);setNotice("Workspace name saved.");
+      await refresh();
+    }catch(error){
+      if(scope!==JSON.stringify(workspace.viewKey("workspace-name")))return;
+      setNotice(error instanceof DemoRequestError&&error.status===403?"Only the current workspace owner may rename it.":"Workspace name could not be saved. Check the name and try again.");
+    }finally{setBusy(false);}
+  }
+  return <div className="profile-name-editor">
+    {!editing?<button type="button" disabled={busy} onClick={()=>{setDraft(unnamed?"":name);setNotice("");setEditing(true);}}>{unnamed?"Name this workspace":"Rename workspace"}</button>:
+      <form onSubmit={e=>{e.preventDefault();void save();}}>
+        <label>Workspace name<input type="text" value={draft} onChange={e=>setDraft(e.target.value)} autoFocus disabled={busy} placeholder="e.g. Research desk" aria-describedby="workspace-name-help"/></label>
+        <p id="workspace-name-help">Visible to members of this workspace. Use 1–80 characters and avoid personal or sensitive information.</p>
+        <div className="broker-tools"><button type="submit" disabled={busy||!validWorkspaceName(draft)||draft===name}>{busy?"Saving…":"Save workspace name"}</button>
+        <button type="button" disabled={busy} onClick={()=>{setEditing(false);setNotice("");}}>Cancel</button></div>
+      </form>}
+    {notice&&<p role="status">{notice}</p>}
+  </div>;
 }

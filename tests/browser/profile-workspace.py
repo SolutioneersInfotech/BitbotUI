@@ -10,7 +10,7 @@ origin="https://terminal.invalid"
 home,guest,first,second,home_account,guest_account,invite_id=[str(uuid.uuid4()) for _ in range(7)]
 expires=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(timespec="milliseconds").replace("+00:00","Z")
 token="x"*43
-state={"tenant":home,"member":first,"revision":"1","csrf":"a"*43,"invite":False,"fail_team":False}
+state={"tenant":home,"member":first,"revision":"1","csrf":"a"*43,"invite":False,"fail_team":False,"home_name":"Workspace "+home,"fail_rename":False}
 posts=[]
 def handle(route):
     request=route.request
@@ -25,7 +25,13 @@ def handle(route):
         posts.append(key)
         assert request.headers.get("x-csrf-token")==state["csrf"],key
         if key=="/workspace-access":
-            assert state["tenant"]==home and request.post_data_json=={"action":"invite","role":"viewer"}
+            assert state["tenant"]==home
+            if request.post_data_json["action"]=="rename":
+                assert request.post_data_json=={"action":"rename","name":"Research desk"}
+                if state["fail_rename"]:return route.fulfill(status=403,json={})
+                state["home_name"]="Research desk"
+                return route.fulfill(json={})
+            assert request.post_data_json=={"action":"invite","role":"viewer"}
             state["invite"]=True
             return route.fulfill(json={"token":token})
         if key=="/session/tenant":
@@ -36,13 +42,13 @@ def handle(route):
     if key=="/session":return route.fulfill(json=session())
     if key=="/tenants":
         return route.fulfill(json={"items":[
-            {"tenantId":home,"displayName":"Home desk","state":"active"},
+            {"tenantId":home,"displayName":state["home_name"],"state":"active"},
             {"tenantId":guest,"displayName":"Guest desk","state":"active"}]})
     if key=="/workspace-access":
         if state["fail_team"]:return route.fulfill(status=503,json={})
         return route.fulfill(json={"role":"owner" if state["tenant"]==home else "viewer",
             "members":[],"invitations":[{"id":invite_id,"role":"viewer","expires":expires}] if state["invite"] and state["tenant"]==home else [],
-            "saved":[],"protectedStorage":True,"invited":False})
+            "saved":[],"protectedStorage":True,"invited":False,"canRenameWorkspace":state["tenant"]==home})
     if key in ("/modes/PAPER/accounts","/modes/BACKTEST/accounts"):
         mode=key.split("/")[2]
         return route.fulfill(json={"items":[{"scope":{"tenantId":state["tenant"],"accountId":home_account if state["tenant"]==home else guest_account,"mode":mode},
@@ -74,6 +80,28 @@ with sync_playwright() as pw:
     expect(page.get_by_text("Market catalogue")).to_be_visible()
     expect(page.get_by_text("Home wallet",exact=True)).to_be_visible()
     assert state["csrf"] not in page.locator("body").inner_text()
+    expect(page.get_by_text("Unnamed workspace",exact=True)).to_be_visible()
+    page.get_by_role("button",name="Name this workspace").click()
+    name=page.get_by_role("textbox",name="Workspace name")
+    save=page.get_by_role("button",name="Save workspace name")
+    expect(save).to_be_disabled()
+    name.fill("x"*81)
+    expect(save).to_be_disabled()
+    name.fill("Research desk")
+    state["fail_rename"]=True
+    save.click()
+    expect(page.get_by_text("Only the current workspace owner may rename it.")).to_be_visible()
+    expect(name).to_have_value("Research desk")
+    state["fail_rename"]=False
+    save.click()
+    expect(page.get_by_text("Workspace name saved.")).to_be_visible()
+    expect(page.get_by_text("Research desk",exact=True).first).to_be_visible()
+    expect(page.get_by_role("button",name="Rename workspace")).to_be_visible()
+    page.reload()
+    expect(page.get_by_text("Research desk",exact=True).first).to_be_visible()
+    page.get_by_role("button",name="Rename workspace").click()
+    expect(name).to_have_value("Research desk")
+    page.get_by_role("button",name="Cancel",exact=True).click()
     expect(page.get_by_role("button",name="Create invite link")).to_be_visible()
     page.get_by_role("button",name="Create invite link").click()
     expect(page.get_by_role("textbox",name="Private invitation link")).to_have_value(origin+"/integrations#join="+token)
@@ -91,7 +119,9 @@ with sync_playwright() as pw:
     expect(page.get_by_role("button",name="Create invite link")).to_have_count(0)
     expect(page.get_by_role("textbox",name="Private invitation link")).to_have_count(0)
     expect(page.get_by_text(first,exact=True)).to_have_count(0)
-    assert posts==["/workspace-access","/session/tenant"],posts
+    expect(page.get_by_role("button",name="Rename workspace")).to_have_count(0)
+    expect(page.get_by_role("button",name="Name this workspace")).to_have_count(0)
+    assert posts==["/workspace-access","/workspace-access","/workspace-access","/session/tenant"],posts
     assert token not in page.evaluate("JSON.stringify({...localStorage,...sessionStorage})")
     assert state["csrf"] not in page.locator("body").inner_text()
     # A membership API outage does not suppress the profile. Mobile navigation
