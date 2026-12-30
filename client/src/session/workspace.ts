@@ -1,5 +1,6 @@
 import {validChange,validTeam,validPersonalProfile,type Change} from "./access-model.ts";
 import {adapter,connected,matchesRead,oauthDestination,supports,type Profile,type Read,type Observation} from "./broker-read.ts";
+import {coherentDiscovery,type DiscoveryFilters} from "./discovery-picks-model.ts";
 import type {MarketFilters} from "./market-picks-state.ts";
 import {quotes,candles} from "./market.ts";
 import * as picksValidate from "../api/futures-validated.generated.js";
@@ -225,6 +226,14 @@ export class Workspace {
         if(!permissions?.includes("picks.read"))throw Error("Market picks unavailable");
         return this.checked(this.futuresClient.GET("/expert-picks/market-data",{...this.options(),
             params:{header:this.headers(),query:filters}}),picksValidate.MarketPickBoard,true,true);
+    }
+    async discoverExpertPicks(filters:DiscoveryFilters={},signal?:AbortSignal){
+        if(!standardEnabled||this.state.phase!=="ready"||!this.state.session)throw new WorkspaceAuthError(403);
+        const board=await this.checked(this.futuresClient.GET("/expert-picks/discovery",{...this.options(),
+            signal:signal?AbortSignal.any([signal,this.controller.signal]):this.controller.signal,
+            params:{header:this.headers(),query:filters}}),picksValidate.DiscoveryPickBoard,true,true);
+        if(signal?.aborted||!coherentDiscovery(board,filters))throw Error("Invalid discovery snapshot");
+        return board;
     }
     labPicks(filters:NonNullable<operations["labReplayPicks"]["parameters"]["query"]>={}){
         if(!standardEnabled||!this.state.session?.permissions.includes("picks.read"))throw new WorkspaceAuthError(403);

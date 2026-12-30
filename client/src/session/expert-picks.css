@@ -74,3 +74,10 @@
 }
 
 .pick-state-copy {display:block;margin-bottom:.4rem}
+/* Shared immutable discovery: keep the two clocks distinct and readable. */
+.discovery-picks .scan-health{padding:.85rem 1rem;display:grid;gap:.65rem;min-width:0;overflow-wrap:anywhere}
+.discovery-picks .scan-health>strong{font-size:1rem}
+.discovery-picks .scan-health>p{font-size:.8rem;line-height:1.45;color:var(--astra-muted)}
+.discovery-picks .scan-health .pick-levels{margin:0}
+.discovery-picks .pick-card details p{overflow-wrap:anywhere}
+@media(max-width:520px){.discovery-picks .scan-health .pick-levels{grid-template-columns:1fr}}

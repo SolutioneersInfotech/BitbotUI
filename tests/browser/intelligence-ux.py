@@ -67,6 +67,8 @@ with sync_playwright() as pw:
             if key.startswith("/modes/") and key.endswith("/accounts"):
                 mode=key.split("/")[2];return r.fulfill(json=dict(items=[dict(scope=dict(tenantId=tenant,accountId=account,mode=mode),providerId="fixture",
                    label="Synthetic wallet",baseCurrency="USD",positionMode="netted",state="ready",version="1",permissions=["account.read"])]))
+            if key=="/expert-picks/discovery":
+                return r.fulfill(status=404,json={})
             if key=="/expert-picks":
                 if state["holdNextRead"]:
                     state["holdNextRead"]=False;heldPreview.append(r);return
@@ -215,11 +217,11 @@ with sync_playwright() as pw:
         expect(cards.first.get_by_role("button",name="Set Alert")).to_be_disabled()
         expect(cards.first.get_by_role("button",name="PAPER preview")).to_be_disabled()
         state["allowed"]=False;start_calls=len(calls);page.goto(origin+"/expert-picks")
-        expect(page.get_by_text("Shared discovery snapshot unavailable",exact=True)).to_be_visible()
+        expect(page.get_by_text("Shared discovery snapshot unavailable on this deployment.")).to_be_visible()
         expect(page.get_by_role("link",name="Workspace simulation")).to_have_count(0)
         page.get_by_role("link",name="Delta TESTNET").click()
         expect(page.get_by_text("Market-driven picks require Expert Picks read permission",exact=False)).to_be_visible()
-        assert not any(k.startswith("/expert-picks") for k in calls[start_calls:])
+        assert not any(k.startswith("/expert-picks") and k!="/expert-picks/discovery" for k in calls[start_calls:])
         page.goto(origin+"/alpha-lab");expect(page.locator(".ws-restricted")).to_contain_text("research read and run grants")
         assert not errors,errors
         assert [m["action"] for m in mutations]==["preview","preview","preview","preview","subscribe","subscribe"]
