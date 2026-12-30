@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Coins, Gem, Truck, Flame, Plus, History } from "lucide-react";
-import type { Commodity, TradingStrategy } from "@shared/schema";
+import type { TradingStrategy } from "@shared/schema";
+import { useCommodities } from "@/sources/commodity-source";
 import { useCommodity } from "@/context/Commoditycontext";
 import TradeForm from "./New-Trade "; // 👈 ADD THIS IMPORT
 
@@ -43,23 +44,7 @@ export function TradingSidebar() {
     data: commodities,
     isLoading,
     error,
-  } = useQuery<Commodity[]>({
-    queryKey: ["commodities"],
-    queryFn: async () => {
-      const token = localStorage.getItem("token");
-      const res = await fetch(
-        "https://predator-production.up.railway.app/api/commodities",
-        {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-      if (!res.ok) throw new Error("Failed to fetch commodities");
-      return res.json();
-    },
-  });
+  } = useCommodities();
 
   const handleTradeSubmit = async (data: any) => {
     console.log("Submitted trade:", data);

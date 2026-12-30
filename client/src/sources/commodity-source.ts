@@ -6,9 +6,12 @@ export function useCommodities() {
   return useQuery<Commodity[]>({
     queryKey: ["commodities"],
     queryFn: async () => {
-      const res = await fetch("/api/commodities");
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${baseURL}/commodities`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
       if (!res.ok) {
-        throw new Error("Failed to fetch commodities");
+        throw new Error(`Failed to fetch commodities (HTTP ${res.status})`);
       }
       return res.json();
     },
