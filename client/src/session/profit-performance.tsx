@@ -1,6 +1,6 @@
 import {formatDecimal} from "@/components/terminal/financial";
 import {Button,Table} from "./futures/shared";
-import {botPerformanceAt,openPositionCount,performanceReason,type Account,type Bot,type PerformanceValue} from "./profit-performance-model";
+import {botPerformanceAt,flatAccountPnl,performanceReason,type Account,type Bot,type PerformanceValue} from "./profit-performance-model";
 import type {Life} from "./retirement-state";
 import type {useTestnetPerformance} from "./testnet-performance-query";
 
@@ -15,7 +15,7 @@ export function PerformanceAmount({value,currency,missing="Current evidence is u
 export function CommandUnrealized({account,open,performance}:{account:Account|null;open:number|null;performance:ReturnType<typeof useTestnetPerformance>}){
     if(!account||open===null)return "Unavailable";
     const {currency,unrealized}=account.pnl;
-    if(open===0)return unrealized===null||/^-?0+(?:\.0+)?$/.test(unrealized)?"0.00 · No open positions":"Unavailable";
+    if(open===0)return flatAccountPnl(account,open)?"0.00 · No open positions":"Unavailable";
     if(currency&&unrealized!==null)return formatDecimal(unrealized," "+currency);
     return <div className="command-unrealized"><ScopedUnrealized performance={performance}/></div>;
 }
@@ -38,7 +38,8 @@ function ScopedUnrealized({performance}:{performance:ReturnType<typeof useTestne
 
 export function TestnetProfitPerformance({account,bots,rows,performance}:{account:Account|null;bots:Bot[];rows:Life[];performance:ReturnType<typeof useTestnetPerformance>}){
     const {evidence,allowed,ready,status,query,refresh}=performance;
-    const flat=evidence?.account.state==="flat"&&openPositionCount(account)===0;
+    const flat=evidence?.account.state==="flat"&&flatAccountPnl(account);
+    const accountEvidence=evidence?.account.state==="flat"&&!flat?undefined:evidence?.account;
     return <>
         <section className="ws-panel profit-performance" aria-label="Account performance">
             <div className="futures-section-title"><h2>Account performance</h2>
@@ -49,13 +50,13 @@ export function TestnetProfitPerformance({account,bots,rows,performance}:{accoun
                 <small>Complete historical account settlement and funding evidence is not available. Open-position realized below is not a lifetime total.</small>
             </div>
             <h3>Open positions · by settlement currency</h3>
-            {flat&&evidence.account.byCurrency.length>0&&<p>No open positions in the verified broker snapshot.</p>}
-            {evidence?.account.state==="unverified_currency"&&<p>Settlement currency or position evidence is incomplete; no partial account total is shown.</p>}
-            {evidence?.account.byCurrency.length?
+            {flat&&!!accountEvidence?.byCurrency.length&&<p>No open positions in the verified broker snapshot.</p>}
+            {accountEvidence?.state==="unverified_currency"&&<p>Settlement currency or position evidence is incomplete; no partial account total is shown.</p>}
+            {accountEvidence?.byCurrency.length?
                 <Table label="Open-position performance by currency" labels={["Currency","Open-position realized P&L","Open-position unrealized P&L"]}>
-                    {evidence.account.byCurrency.map(row=><tr key={row.currency}><td>{row.currency}</td>
+                    {accountEvidence.byCurrency.map(row=><tr key={row.currency}><td>{row.currency}</td>
                         <td><PerformanceAmount value={row.realizedOpen} currency={row.currency}/></td><td><PerformanceAmount value={row.unrealized} currency={row.currency}/></td></tr>)}
-                </Table>:flat?<p>Unrealized P&amp;L · 0.00 · No open positions</p>:null}
+                </Table>:flat?<p>Unrealized P&amp;L · 0.00 · No open positions</p>:<p>Open-position realized and unrealized P&amp;L: Unavailable.</p>}
             <p>Venue-reported open P&amp;L or verified linear position marks. No currency conversion or period-return estimate.</p>
         </section>
         <BotAttribution bots={bots} rows={rows} performance={performance}/>
