@@ -183,7 +183,7 @@ export class Workspace {
         // A missing news/analysis grant denies this resource only. Session and scope fences still apply.
         const data=await this.checked(this.futuresClient.GET("/market/intelligence",{...this.options(),
             signal:AbortSignal.any([signal,this.controller.signal]),params:{
-                query:{...query,availability:display?"v2":"v1"},
+                query:{...query,availability:display?"v2":query.availability??"v1"},
                 ...(display?{header:{"X-News-Display":display}}:{})
             }}),picksValidate.MarketIntelligence,true,true);
         // Reject an unexpected display payload before a background query can cache it.

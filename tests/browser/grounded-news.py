@@ -6,11 +6,17 @@ from playwright.sync_api import sync_playwright, expect
 
 bundle = json.loads(subprocess.check_output(["node", "--input-type=module"], text=True, input=r"""
 import {build} from "esbuild";
-const result=await build({bundle:true,write:false,outfile:"news.js",jsx:"automatic",
+import {resolve} from "node:path";
+const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src")},outfile:"news.js",jsx:"automatic",
  define:{"process.env.NODE_ENV":'"production"'},
  plugins:[{name:"fixture",setup(b){
   b.onResolve({filter:/^\.\/provider$/},()=>({path:"provider",namespace:"fixture"}));
-  b.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:"export const useSessionFoundation=()=>({workspace:window.workspace})"}));
+  b.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:"export const useSessionFoundation=()=>({workspace:window.workspace,stream:{delivery:{prioritize(){}}}})"}));
+  b.onResolve({filter:/^\.\/ticker$/},()=>({path:"ticker",namespace:"quotes"}));
+  b.onLoad({filter:/.*/,namespace:"quotes"},()=>({contents:`
+    export const useQuoteTime=()=>Date.now();
+    export const useQuotes=()=>({isSuccess:true,data:{quotes:["ETHUSD","BTCUSD"].map(symbol=>({symbol,price:"120",at:Date.now(),volume:null,change:null}))}});
+  `}));
  }}],
  stdin:{resolveDir:process.cwd(),loader:"jsx",contents:`
  import {createRoot} from "react-dom/client";
@@ -19,21 +25,30 @@ const result=await build({bundle:true,write:false,outfile:"news.js",jsx:"automat
  import "./client/src/components/terminal/standard.css";
  import "./client/src/session/workspaces.css";
  import "./client/src/session/market-view.css";
+ import {TerminalShell} from "./client/src/components/terminal/shell";
+ import MarketView from "./client/src/session/market-view";
+ import {marketNewsScope} from "./client/src/session/market-news-navigation";
+ import {useLocation} from "wouter";
  import {MarketIntelligence} from "./client/src/session/market-intelligence";
  const root=createRoot(document.querySelector("main"));
  const client=new QueryClient();
  window.requests=0;
+ window.reads=0;
+ window.leave=()=>root.render(null);
  window.refresh=()=>client.invalidateQueries();
  window.cached=()=>JSON.stringify(client.getQueryCache().getAll().map(q=>q.state.data));
  const answer="Ethereum · first line.\\nSecond line <b>plain</b>.";
  window.workspace={
+  snapshot:()=>({session:{userId:"member",tenantId:"t1",sessionRevision:2,expiresAt:"fixture",permissions:["account.read"]}}),
+  marketBars:async()=>({bars:[]}),
   viewKey:k=>[k,window.scope],
   async getMarketIntelligence(q,signal,display){
    const explicit=!!display;
+   if(!explicit){if(q.availability!=="v2")throw Error("need availability details");window.reads++;}
    if(explicit){if(display!=="google-search-v2")throw Error("wrong display header");window.requests++;}
    const result={revision:"1",asOf:Date.now(),technicalState:"fresh",
     technical:{classification:"Neutral",observedAt:Date.now(),neutral:5,bullish:0,bearish:0},
-    news:{state:"unavailable",items:[]},availability:{news:"no_evidence",ai:window.denied?"permission_denied":null}};
+    news:{state:"unavailable",items:[]},availability:{news:"grounding_display_required",ai:window.denied?"permission_denied":null}};
    if(window.articles)return {...result,news:{source:"NewsAPI",state:"available",observedAt:Date.now(),overallSentiment:"neutral",
       items:Array.from({length:8},(_,i)=>({title:"Article "+i,source:"Publisher",publishedAt:new Date().toISOString(),
         url:i?"https://publisher.invalid/"+i:"javascript:alert(1)",summary:"Full details "+i,impact:["high","medium","low",null][i%4]}))}};
@@ -58,9 +73,17 @@ const result=await build({bundle:true,write:false,outfile:"news.js",jsx:"automat
  };
  window.render=(symbol="ETHUSD",scope="t1",accountId="a")=>{
   window.scope=scope;
-  root.render(<QueryClientProvider client={client}><MarketIntelligence choice={{mode:"testnet",provider:"delta-india",id:"delta",accountId}} symbol={symbol} frame="5m"/></QueryClientProvider>);
+  root.render(<QueryClientProvider client={client}><MarketIntelligence newsScope={JSON.stringify([scope,accountId])} choice={{mode:"testnet",provider:"delta-india",id:"delta",accountId}} symbol={symbol} frame="5m"/></QueryClientProvider>);
  };
- window.render();
+ function Navigation(){
+  const [path]=useLocation();
+  const choice={mode:"testnet",provider:"delta-india",id:"delta",accountId:"a"};
+  return <TerminalShell profile="standard" account={{name:"Test"}} marketNewsScope={marketNewsScope(window.workspace.snapshot(),choice)}>
+    {path==="/markets"&&<MarketView screen choice={choice}/>}
+  </TerminalShell>;
+ }
+ if(window.integrated)root.render(<QueryClientProvider client={client}><Navigation/></QueryClientProvider>);
+ else window.render();
  `}});
 console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.split(".").pop(),f.text]))));
 """))
@@ -97,7 +120,7 @@ with sync_playwright() as p:
         for _ in range(3):
             page.evaluate("refresh()")
         assert original.evaluate("el=>el.isConnected") and page.evaluate("requests") == 1
-        assert "grounding" not in page.evaluate("cached()")
+        assert '"grounding":' not in page.evaluate("cached()")
         assert not any("beacon" in url for url in loads)
         page.evaluate("denied=true;refresh()")
         expect(frame).to_have_count(0)
@@ -155,6 +178,66 @@ with sync_playwright() as p:
             expect(badges).to_have_count(n)
         assert page.evaluate("requests") == count
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        # Opening Markets & news requests one foreground search, even after reload.
+        page.evaluate("articles=false;render()")
+        expect(button).to_be_visible()
+        button.click()
+        expect(frame).to_be_visible()
+        page.reload()
+        page.evaluate(bundle["js"])
+        expect(frame).to_be_visible()
+        assert page.evaluate("requests") == 1 and '"grounding":' not in page.evaluate("cached()")
+        for _ in range(3):
+            page.evaluate("refresh()")
+        assert page.evaluate("requests") == 1
+        page.evaluate("leave()")
+        expect(frame).to_have_count(0)
+        # A quote error/remount does not replay the same navigation.
+        page.evaluate("render()")
+        expect(button).to_be_visible()
+        assert page.evaluate("requests") == 1
+        page.reload()
+        page.evaluate(bundle["js"])
+        expect(frame).to_be_visible()
+        assert page.evaluate("requests") == 1
+        page.evaluate("history.pushState({marketNews:history.state.marketNews},'', '/markets?symbol=BTCUSD');denied=true;render('BTCUSD')")
+        expect(frame).to_have_count(0)
+        expect(page.get_by_text("Technical sentiment",exact=True)).to_be_visible()
+        page.evaluate("denied=false;refresh()")
+        expect(button).to_be_visible()
+        assert page.evaluate("requests") == 1
+        page.evaluate("articles=true;render('ETHUSD','licensed')")
+        expect(feed.locator("article").first).to_contain_text("Article 0")
+        reads = page.evaluate("reads")
+        page.evaluate("leave()")
+        expect(feed).to_have_count(0)
+        page.evaluate("render('ETHUSD','licensed')")
+        expect(feed.locator("article").first).to_contain_text("Article 0")
+        assert page.evaluate("reads") == reads and page.evaluate("requests") == 1
+        page.evaluate("articles=false;denied=true;render('ETHUSD','other')")
+        expect(feed).to_have_count(0)
+        expect(button).to_have_count(0)
+        assert page.evaluate("reads") == reads + 1
+        if width == 1440:
+            page.goto("https://terminal.invalid/")
+            page.evaluate("window.integrated=true")
+            page.evaluate(bundle["js"])
+            page.get_by_role("link", name="Markets & news").click()
+            expect(frame).to_be_visible()
+            assert page.evaluate("requests") == 1
+            page.reload()
+            page.evaluate("window.integrated=true")
+            page.evaluate(bundle["js"])
+            expect(frame).to_be_visible()
+            assert page.evaluate("requests") == 1
+            for index, symbol in enumerate(("BTCUSD","ETHUSD"), 2):
+                page.get_by_role("button",name=symbol,exact=True).click()
+                page.wait_for_function("n=>requests===n",arg=index)
+                expect(frame).to_be_visible()
+            page.get_by_label("Sentiment timeframe").select_option("1h")
+            expect(button).to_be_visible()
+            page.evaluate("refresh()")
+            assert page.evaluate("requests") == 3
         page.close()
         print(width, "passed")
     browser.close()
