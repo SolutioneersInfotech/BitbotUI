@@ -1,4 +1,6 @@
 import type {components} from "./futures.generated";
+export function AstraQuestion(value: unknown): value is components["schemas"]["AstraQuestion"];
+export function AstraAnswer(value: unknown): value is components["schemas"]["AstraAnswer"];
 export function BrokerDirectory(value: unknown): value is components["schemas"]["BrokerDirectory"];
 export function BrokerObservation(value: unknown): value is components["schemas"]["BrokerObservation"];
 export function CryptoObservation(value: unknown): value is components["schemas"]["CryptoObservation"];
