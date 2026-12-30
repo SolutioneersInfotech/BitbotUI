@@ -9,7 +9,9 @@ import {brokerInstruments,instrumentSelection,validBotSelection,contractState} f
 import {needsBoardRead,paperDisplay} from "./delivery";
 import {useSessionFoundation} from "./provider";
 import {useEffect,useState,useSyncExternalStore} from "react";
-import {Pause,Play,RefreshCw,Square} from "lucide-react";
+import {Dialog,DialogContent,DialogTitle,DialogDescription,DialogTrigger} from "@/components/ui/dialog";
+import {workspaceAccess} from "./runtime-profile";
+import {Pause,Play,RefreshCw,Square,Wallet,Plug,ChevronRight,Workflow} from "lucide-react";
 import {formatDecimal,formatPaperPnl} from "@/components/terminal/financial";
 import {DataState} from "@/components/terminal/states";
 import {Button,FuturesData,Header,Metrics,Table,percent,sideLabel,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
@@ -224,6 +226,38 @@ function Dashboard({board,fixed,refresh,stale,eligibilityStale,title="Paper bots
     </>;
 }
 
+function PortfolioSetup(){
+    const {workspace}=useSessionFoundation();
+    const permissions=workspace.snapshot().session?.permissions??[];
+    const eligible=workspaceAccess(permissions).bots&&permissions.includes("account.read");
+    return <Dialog defaultOpen>
+        <div className="ws-panel">
+            <p>Your portfolio will show the isolated virtual wallets of your configured simulated bots.</p>
+            <DialogTrigger className="terminal-button">Set up portfolio</DialogTrigger>
+        </div>
+        <DialogContent className="astra-guide">
+            <DialogTitle>Set up your portfolio</DialogTitle>
+            <DialogDescription>{eligible
+                ?"No simulated bots are configured in this PAPER account yet. Configure your first stopped bot or choose another setup option."
+                :"Ask your workspace administrator for setup access or review your permissions."}</DialogDescription>
+            {eligible?<div className="portfolio-setup-options">
+                <Link href="/Automation-page?create=1">
+                    <Workflow aria-hidden/><span><strong>Create simulated bot</strong>
+                    <small>Open the setup form for your selected virtual account. Nothing is created until you confirm. Starting is separate.</small></span><ChevronRight aria-hidden/>
+                </Link>
+                <Link href="/integrations?setup=paper">
+                    <Wallet aria-hidden/><span><strong>Configure Paper Mode</strong>
+                    <small>Choose an authorized virtual account. No exchange broker account needed.</small></span><ChevronRight aria-hidden/>
+                </Link>
+                <Link href="/integrations?setup=delta-testnet">
+                    <Plug aria-hidden/><span><strong>Set up a broker</strong>
+                    <small>Connect a Delta Exchange India TESTNET demo account.</small></span><ChevronRight aria-hidden/>
+                </Link>
+            </div>:<Link className="underline" href="/settings">Review workspace access</Link>}
+        </DialogContent>
+    </Dialog>;
+}
+
 function PaperWorkspace({board,route,title}:{board:Board;route:Destination;title:string}){
     const [search,find]=useState(""),[market,choose]=useState("");
     const items=board.items;
@@ -238,7 +272,7 @@ function PaperWorkspace({board,route,title}:{board:Board;route:Destination;title
         <Header title={title} description="Synthetic PAPER · Isolated virtual wallets">
             <Link className="terminal-button" href="/Automation-page">Automation Studio</Link>
         </Header>
-        {!items.length&&route!=="/markets"&&route!=="/strategies"&&<DataState state="empty">No PAPER wallets configured.</DataState>}
+        {!items.length&&route!=="/markets"&&route!=="/strategies"&&(route==="/portfolio"?<PortfolioSetup/>:<DataState state="empty">No PAPER wallets configured.</DataState>)}
         {route==="/"&&<><Metrics items={[{label:"Wallets",value:String(items.length)},{label:"Running",value:String(items.filter(b=>b.state==="running").length)},{label:"Reconciliation required",value:String(items.filter(b=>b.contract.expiryState==="reconciliation_required").length)}]}/>
             {wallets}<Ledger items={ledger} recent/></>}
         {route==="/portfolio"&&wallets}

@@ -178,6 +178,64 @@ with sync_playwright() as pw:
     expect(guide.get_by_role("textbox",name="Display name (optional)")).to_have_value("")
     expect(guide.get_by_text(fixture_name,exact=False)).to_have_count(0)
     guide.get_by_role("button",name="Skip tour").click()
+    # The preceding name fixture switched to a different identity. Select
+    # its second authorized virtual account intentionally; never rely on a
+    # previous identity's preference or change it through the setup modal.
+    page.goto(origin+"/integrations?setup=paper")
+    expect(page.get_by_role("heading",name="Guided setup · PAPER")).to_be_visible()
+    selector=page.get_by_role("combobox",name="PAPER account",exact=True)
+    expect(selector).to_be_visible()
+    selector.select_option(label="PAPER · Synthetic · Second wallet")
+    if "Second wallet" not in page.locator(".atlas-mode").inner_text():
+        page.get_by_role("button",name="Use workspace",exact=True).click()
+    expect(page.locator(".atlas-mode")).to_contain_text("Second wallet")
+    assert posts==[],posts
+    page.emulate_media(reduced_motion="reduce")
+    for width,action,setup in [(1440,"Configure Paper Mode","paper"),(390,"Set up a broker","delta-testnet")]:
+        page.set_viewport_size({"width":width,"height":844})
+        page.goto(origin+"/portfolio?mode=paper")
+        dialog=page.get_by_role("dialog",name="Set up your portfolio")
+        expect(dialog).to_be_visible()
+        expect(dialog).to_contain_text("No simulated bots are configured in this PAPER account yet.")
+        expect(dialog).not_to_contain_text("don’t have a Paper wallet")
+        expect(page.locator(".atlas-mode")).to_contain_text("Second wallet")
+        page.keyboard.press("Escape")
+        trigger=page.get_by_role("button",name="Set up portfolio",exact=True)
+        expect(trigger).to_be_focused()
+        trigger.click()
+        expect(dialog).to_be_visible()
+        box=dialog.bounding_box()
+        assert box["width"]<width and abs(box["x"]+box["width"]/2-width/2)<2
+        assert abs(box["y"]+box["height"]/2-422)<2
+        dialog.get_by_role("link",name=action).click()
+        expect(page).to_have_url(origin+"/integrations?setup="+setup)
+        expect(page.get_by_role("region",name="Guided setup")).to_be_visible()
+        expect(page.locator(".atlas-mode")).to_contain_text("Second wallet")
+        assert posts==[],posts
+    for width in (1440,390):
+        page.set_viewport_size({"width":width,"height":844})
+        page.goto(origin+"/portfolio?mode=paper")
+        dialog=page.get_by_role("dialog",name="Set up your portfolio")
+        expect(dialog).to_be_visible()
+        dialog.get_by_role("link",name="Create simulated bot").click()
+        expect(page).to_have_url(origin+"/Automation-page?create=1")
+        wizard=page.locator(".bot-setup-popover")
+        expect(wizard).to_be_visible()
+        expect(wizard).to_contain_text("Step 1 of 6")
+        expect(wizard).to_contain_text("Second wallet")
+        expect(page.locator(".atlas-mode")).to_contain_text("Second wallet")
+        # Traverse the existing draft only; never submit or start a bot.
+        for _ in range(3):wizard.get_by_role("button",name="Continue",exact=True).click()
+        # Existing PAPER validator requires at least four whole digits even
+        # when the synthetic fixture advertises a lower floor.
+        wizard.get_by_label("Virtual capital · USD",exact=True).fill("1000")
+        for _ in range(2):wizard.get_by_role("button",name="Continue",exact=True).click()
+        expect(wizard.get_by_role("button",name="Create stopped bot",exact=True)).to_be_enabled()
+        expect(wizard).to_contain_text("Second wallet")
+        assert posts==[],posts
+        wizard.get_by_role("button",name="Close bot setup").click()
+        expect(wizard).to_have_count(0)
+        assert posts==[],posts
     assert not errors,errors
     context.close()
 
@@ -203,6 +261,10 @@ with sync_playwright() as pw:
     expect(page.get_by_role("button",name="Connect TESTNET",exact=True)).to_have_count(0)
     expect(page.get_by_text("Delta India TESTNET requires account, bot and audit access.",exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),"Guided setup overflows narrow viewport"
+    page.goto(origin+"/portfolio?mode=paper")
+    expect(page.get_by_role("heading",name="Portfolio Intelligence",exact=True)).to_be_visible()
+    expect(page.get_by_role("dialog",name="Set up your portfolio")).to_have_count(0)
+    expect(page.get_by_role("link",name="Create simulated bot")).to_have_count(0)
     assert posts==[],posts
     assert profile_posts==[fixture_name,fixture_name],profile_posts
     limited.close()
