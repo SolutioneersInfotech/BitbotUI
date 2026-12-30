@@ -163,7 +163,7 @@ function DeltaTestnetIntegration({active}:{active:boolean}) {
         <FuturesData query={query}>{status=><>
             <section className="futures-panel space-y-3" aria-label="Delta Exchange India TESTNET enrollment">
                 <div className="futures-section-title">
-                    <h2>Delta Exchange India · TESTNET</h2>
+                    <h2 className="broker-brand"><img src="/brokers/delta.png" alt="" width={32} height={32}/>Delta Exchange India · TESTNET</h2>
                     <span>Authorization · {status.enrolled?"Enrolled":"Not enrolled"}</span>
                 </div>
                 <Metrics items={[

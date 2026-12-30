@@ -101,3 +101,9 @@ test("explicit login retry clears guard but preserves a safe saved deep link", (
     assert.equal(canAutoRedirect(tab, 1001), true);
     assert.equal(consumeReturnTo(tab), "/analysis?symbol=BTCUSD#chart");
 });
+
+test("workspace invite fragments are never persisted with OAuth return paths",()=>{
+ const storage=memoryStorage();
+ saveReturnTo("/integrations#join="+"x".repeat(43),storage);
+ assert.equal(consumeReturnTo(storage),"/integrations");
+});

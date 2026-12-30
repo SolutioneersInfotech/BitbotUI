@@ -28,3 +28,14 @@
 .broker-setup summary {cursor:pointer;color:var(--astra-ink);width:fit-content}
 .broker-setup ol {list-style:decimal;padding-left:20px;color:var(--astra-muted);line-height:1.55}
 .broker-setup li+li,.broker-setup p+ol {margin-top:6px}
+
+.broker-brand {display:flex;align-items:center;gap:10px}
+.broker-brand img {width:32px;height:32px;object-fit:contain;border-radius:8px;background:white;padding:3px;flex:none}
+.team-access summary,.personal-credentials summary {cursor:pointer;color:var(--astra-accent);font-weight:600}
+.team-access details>*+*,.invite-result>*+* {margin-top:10px}
+.team-access a {color:var(--astra-accent);text-decoration:underline}
+.invite-result input {width:min(100%,42rem)}
+.personal-credentials form {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-size:13px}
+.personal-credentials input:not([type=checkbox]) {display:block;width:100%;margin-top:4px}
+.personal-credentials code {user-select:all;overflow-wrap:anywhere;color:var(--astra-accent)}
+.personal-credentials button[type=submit] {background:var(--astra-active);color:var(--astra-accent)}
