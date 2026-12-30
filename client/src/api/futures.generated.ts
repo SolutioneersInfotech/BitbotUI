@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "59f651a21a81471f5ae2ccd207b99d4010639d47c2a32fbd892fa4a4337d77c7" as const;
+export const futuresContractDigest = "7ef133650dbaf930eee3c22ed1924c67f3c4620f1c40075382fefbb2ed279d29" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1403,6 +1403,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/testnet/bots/resume-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTestnetResumePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2422,10 +2438,17 @@ export interface components {
             leverage?: string;
         } | {
             /** @enum {string} */
-            action: "start" | "pause" | "resume" | "stop";
+            action: "start" | "pause" | "stop";
             /** Format: uuid */
             id: string;
             revision: string;
+        } | {
+            /** @enum {string} */
+            action: "resume";
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            reconciliationProof?: string;
         } | {
             /** @enum {string} */
             action: "emergency_stop";
@@ -3717,6 +3740,29 @@ export interface components {
             confidencePct: number | null;
             intervalPct: number[] | null;
             reason: ("insufficient_prospective_samples" | "insufficient_observation_coverage") | null;
+        };
+        TestnetResumePreview: {
+            /** @enum {string} */
+            mode: "TESTNET";
+            /** Format: uuid */
+            id: string;
+            revision: string;
+            generation: string | null;
+            instrumentId: string;
+            symbol: string;
+            /** @enum {string} */
+            state: "stopped" | "running" | "paused" | "emergency_stopped";
+            previouslyRun: boolean;
+            observedAt: string | null;
+            snapshotFresh: boolean;
+            positionLots: string | null;
+            recordedLots: string | null;
+            workingOrders: number | null;
+            /** @enum {string} */
+            eligibility: "new_flat" | "flat" | "attributed_open" | "reconciliation_required" | "unavailable" | "ineligible";
+            action: ("start" | "resume") | null;
+            blockers: ("broker_refresh_required" | "position_unverified" | "working_orders" | "unknown_intent" | "pending_stop" | "peer_active" | "peer_inventory_unverified" | "retirement_or_quarantine" | "daily_risk_halted" | "risk_evidence_unavailable" | "position_mismatch" | "protective_threshold" | "not_stopped" | "deployment_hold" | "account_changed" | "execution_disarmed" | "identity_unverified")[];
+            proof: string | null;
         };
     };
     responses: never;
@@ -6731,6 +6777,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getTestnetResumePreview: {
+        parameters: {
+            query: {
+                id: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized TESTNET response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetResumePreview"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
         };
     };

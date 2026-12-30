@@ -1,5 +1,6 @@
 """Run from repository root. Mount the real dashboard with deterministic query transitions."""
 import json
+import os
 import subprocess
 from playwright.sync_api import sync_playwright
 
@@ -32,7 +33,7 @@ const result=await build({bundle:true,write:false,outfile:"dashboard.js",jsx:"au
   const verifiedAt=new Date(start+1000*index).toISOString();
   const query=data=>({data,dataUpdatedAt:Date.now(),isStale:route==="markets"&&fetching,isSuccess:true,isFetchedAfterMount:true,isFetching:fetching,fetchStatus:fetching?"fetching":"idle"});
   const instruments=[{id:"84",symbol:"BTCUSD"}];
-  const item={id:"bot-001",revision:String(index),instrumentId:"84",symbol:"BTCUSD"};
+  const item={id:"bot-001",revision:"1",instrumentId:"84",symbol:"BTCUSD"};
   const news={state:"available",source:"NewsAPI",observedAt:start,items:[{url:"https://example.invalid/news",title:"Fixture article",source:"Fixture",publishedAt:verifiedAt}]};
   window.queries={
    "delta-public":query({quotes:[{symbol:"BTCUSD",price:"123",at:start,volume:null,change:null}]}),
@@ -43,7 +44,7 @@ const result=await build({bundle:true,write:false,outfile:"dashboard.js",jsx:"au
    "futures:PAPER:testnet-lifecycle":query({items:[{...item,verifiedAt,snapshotFresh:true,generation:"1",lifecycle:"stopped",
     confirmedLots:"0",reason:"flat",actions:["archive"]}]}),
    "futures:PAPER:testnet-bots":query({brokerState:"connected",instruments,strategies:[],frames:[],
-    items:[{...item,state:"stopped",strategyId:"Trend Rider",frame:"1h",pnl:{realized:"0",unrealized:"0"},orders:[],fills:[],activity:[]}]})
+    items:[{...item,state:"stopped",lastSignal:null,lastError:null,strategyId:"Trend Rider",frame:"1h",pnl:{realized:"0",unrealized:"0"},orders:[],fills:[],activity:[]}]})
   };
   flushSync(()=>root.render(route==="markets"?<MarketView screen choice={{mode:"testnet",provider:"delta-india"}}/>:route==="integrations"?<Integrations/>:<Bots/>));
  };
@@ -52,7 +53,7 @@ console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.
 """))
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path="/usr/bin/chromium")
+    browser = p.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"))
     for width in (390, 1440):
         page = browser.new_page(viewport={"width": width, "height": 900})
         page.set_default_timeout(2000)

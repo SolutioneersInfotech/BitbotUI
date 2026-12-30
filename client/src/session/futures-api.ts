@@ -35,6 +35,7 @@ export function futuresApi(ctx:Context) {
         }catch(error){throw failure??error;}
     }
     return {
+        testnetResumePreview:(id:string)=>lifecycle(()=>client.GET("/testnet/bots/resume-preview",{...options,params:{query:{id},header:ctx.headers()}}),validate.TestnetResumePreview,id),
         testnetLifecycle:(filter:Filter)=>lifecycle(()=>client.GET("/testnet/bots/lifecycle",{...options,params:{query:{filter}}}),validate.TestnetLifecycle),
         testnetArchive:(body:Models["TestnetArchiveRequest"],key:string)=>lifecycle(
             ()=>client.POST("/testnet/bots/archive",{...options,params:{header:headers(key)},body}),validate.TestnetRetirementReceipt,body.id,"archive"),
