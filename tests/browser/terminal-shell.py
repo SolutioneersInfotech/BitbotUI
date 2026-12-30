@@ -130,7 +130,7 @@ def workspaces(p,errors):
         ('/markets','Markets','TESTNET instruments'),
         ('/integrations','Broker integrations','Refresh snapshot'),
         ('/analysis','Technical Analysis','Add to watchlist'),
-        ('/expert-picks','Expert Picks','In-app inbox'),
+        ('/expert-picks?view=simulation','Expert Picks','In-app inbox'),
         ('/alpha-lab','Alpha Lab','Submit backtest')]
     def goto(path):
         p.goto(origin+path+'?mode=testnet')

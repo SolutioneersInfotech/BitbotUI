@@ -12,6 +12,7 @@ export function CryptoRead(value: unknown): value is components["schemas"]["Cryp
 export function MarketIntelligence(value: unknown): value is components["schemas"]["MarketIntelligence"];
 export function BrokerBotBoard(value: unknown): value is components["schemas"]["BrokerBotBoard"];
 export function ExpertPickBoard(value: unknown): value is components["schemas"]["ExpertPickBoard"];
+export function LabReplayBoard(value: unknown): value is components["schemas"]["LabReplayBoard"];
 export function MarketPickBoard(value: unknown): value is components["schemas"]["MarketPickBoard"];
 export function MarketPickSettings(value: unknown): value is components["schemas"]["MarketPickSettings"];
 export function WorkspaceProfileSettings(value: unknown): value is components["schemas"]["WorkspaceProfileSettings"];

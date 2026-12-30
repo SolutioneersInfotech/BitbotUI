@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "3a840306913332a4eee3968112fa273dc160884845fbf539cfa96d95c2f4a05b" as const;
+export const futuresContractDigest = "5c560a3f21e7029614d46057ea8faa0b4c53a0c1941ea1f70f86489dd5cb8bef" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1146,6 +1146,23 @@ export interface paths {
         get: operations["workspaceProfileSettings"];
         put?: never;
         post: operations["manageWorkspaceProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expert-picks/lab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the current finite hypothetical LAB replay or its history; never real market data */
+        get: operations["labReplayPicks"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3116,6 +3133,29 @@ export interface components {
             assigned: boolean;
             changed: boolean;
             dryRun: boolean;
+        };
+        LabReplayBoard: {
+            featureEnabled: boolean;
+            /** @constant */
+            source: "synthetic-fixture.1";
+            /** @constant */
+            origin: "SIMULATED";
+            /** @constant */
+            environment: "LAB";
+            /** @enum {unknown} */
+            health: "disabled" | "warming" | "running" | "ready" | "degraded" | "complete";
+            cut: number | null;
+            /** Format: date-time */
+            dataAsOf: string | null;
+            /** Format: date-time */
+            lastAttempt: string | null;
+            /** Format: date-time */
+            lastSuccess: string | null;
+            /** Format: date-time */
+            checkedAt: string;
+            count: number;
+            items: components["schemas"]["ExpertPick"][];
+            nextCursor: string | null;
         };
     };
     responses: never;
@@ -5662,6 +5702,38 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WorkspaceProfileResult"];
                 };
+            };
+        };
+    };
+    labReplayPicks: {
+        parameters: {
+            query?: {
+                view?: "current" | "history";
+                cursor?: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped synthetic replay checkpoint */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabReplayBoard"];
+                };
+            };
+            /** @description Unavailable, denied or replay cursor changed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

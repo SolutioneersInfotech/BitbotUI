@@ -61,7 +61,7 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
     context=browser.new_context(viewport={"width":1440,"height":900});context.route("**/*",handle)
     page=context.new_page();errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
-    page.goto(origin+"/expert-picks")
+    page.goto(origin+"/expert-picks?view=simulation")
     tour=page.get_by_role("dialog")
     if tour.count():
         tour.get_by_role("checkbox",name="Don't show again").check();tour.get_by_role("button",name="Skip tour").click()
