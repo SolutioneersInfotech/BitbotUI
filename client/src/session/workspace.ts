@@ -1,3 +1,5 @@
+import {coherentNotificationPage} from "./notification-model.ts";
+import {notificationAccess} from "./runtime-profile.ts";
 import {validChange,validTeam,validPersonalProfile,type Change} from "./access-model.ts";
 import {adapter,connected,matchesRead,oauthDestination,supports,type Profile,type Read,type Observation} from "./broker-read.ts";
 import {coherentDiscovery,type DiscoveryFilters} from "./discovery-picks-model.ts";
@@ -310,6 +312,29 @@ export class Workspace {
         if(!standardEnabled||!session||command.memberId.toLowerCase()===session.userId.toLowerCase())throw new WorkspaceAuthError(403);
         return this.checked(this.futuresClient.POST("/expert-picks/permissions",{...this.options(),params:{header:this.headers()},body:command}),picksValidate.WorkspaceProfileResult,true,true);
     }
+    async notifications(filters:futuresComponents["schemas"]["NotificationFilter"]={},command?:futuresComponents["schemas"]["NotificationCommand"]){
+        const session=this.state.session;
+        if(!session||!notificationAccess(session.permissions)||command&&!session.permissions.includes("notifications.manageOwn"))
+            throw new WorkspaceAuthError(403);
+        if(!picksValidate.NotificationFilter(filters)||command&&(!picksValidate.NotificationCommand(command)||Object.keys(filters).length))
+            throw Error("Invalid inbox request");
+        const generation=this.generation;
+        const result=command?
+            await this.checked(this.futuresClient.POST("/notifications",{...this.options(),params:{header:this.headers()},body:command}),picksValidate.NotificationPage,true,true):
+            await this.checked(this.futuresClient.GET("/notifications",{...this.options(),params:{query:filters}}),picksValidate.NotificationPage,true,true);
+        if(generation!==this.generation)throw Error("Scope changed");
+        if(!coherentNotificationPage(result,command?{}:filters))throw Error("Invalid inbox response");
+        if(command){
+            // The mutation returns the authorized unfiltered page; old pick
+            // history shares its read flags, not the new mute preferences.
+            const prefix=this.viewKey("notifications");
+            this.queries.setQueryData([...prefix,{}],result);
+            await Promise.all([this.queries.invalidateQueries({queryKey:prefix}),
+                this.queries.invalidateQueries({queryKey:this.viewKey("expert-picks")})]);
+            if(generation!==this.generation)throw Error("Scope changed");
+        }
+        return result;
+    }
     async expertPicks(filters:PickFilters={},command?:PickCommand){
         if(!this.state.session?.permissions.includes("picks.read")||command&&!this.state.session.permissions.includes("notifications.manageOwn"))throw Error("Expert Picks unavailable.");
         const generation=this.generation;
@@ -322,7 +347,8 @@ export class Workspace {
         if(generation!==this.generation)throw Error("Scope changed");
         // Acknowledgements affect every filtered inbox page in this scope.
         if(command?.action==="read"){
-            await this.queries.invalidateQueries({queryKey:this.viewKey("expert-picks")});
+            await Promise.all([this.queries.invalidateQueries({queryKey:this.viewKey("expert-picks")}),
+                this.queries.invalidateQueries({queryKey:this.viewKey("notifications")})]);
             if(generation!==this.generation)throw Error("Scope changed");
         }
         return result;

@@ -52,6 +52,10 @@ with sync_playwright() as pw:
                     held.append(r);return
                 state["subscribed"]=body["enabled"]
                 return r.fulfill(json=board())
+            if key=="/notifications":
+                return r.fulfill(json=dict(items=[dict(id="a"*64,source="synthetic",category="picks",severity="info",type="PICK_NEW",occurredAt=stamp,
+                    read=notice["read"],resourceId=notice["pickId"],revision=1,hypothetical=True,environment="PAPER",provider="simulation")],
+                    nextCursor=None,unreadCount=0 if notice["read"] else 1,muted=[]))
             if key=="/session":
                 grants=[p for p in permissions if (p not in ["picks.read","research.run"] or state["allowed"]) and
                                                         (p!="notifications.manageOwn" or state["write"])]
@@ -150,12 +154,12 @@ with sync_playwright() as pw:
 
         # Bell's inbox link must land on the Simulation inbox rather than LAB,
         # even when the current page contains many cards.
-        bell=page.get_by_role("button",name="Notifications, unread on this page")
+        bell=page.get_by_role("button",name="Notifications, 1 unread")
         bell.click()
         nd=page.get_by_role("dialog",name="Notifications");expect(nd).to_be_visible()
         page.keyboard.press("Escape");expect(nd).to_have_count(0);expect(bell).to_be_focused()
         bell.click();expect(nd).to_be_visible()
-        link=nd.get_by_role("link",name="Historical inbox & preferences")
+        link=nd.get_by_role("link",name="Historical pick inbox & alerts")
         expect(link).to_have_attribute("href","/expert-picks?view=archive&section=inbox")
         link.click()
         inbox=page.get_by_role("region",name="In-app notifications")

@@ -33,13 +33,13 @@ async function fixture(t){
  stream.delivery.catalogue(["BTCUSD","ETHUSD","XRPUSD"]);
  stream.delivery.requestPaper(true);
  stream.activate(scope);
- async function auth(){
+ async function auth(watches=2){
   await flush();
   const ws=sockets.at(-1);assert.ok(ws);
   ws.onopen();
   assert.deepEqual(ws.frames,[{type:"authenticate",ticket:tickets.at(-1)}]);
   ws.emit({type:"authenticated",expiresAt});
-  assert.equal(ws.frames.length,3);
+  assert.equal(ws.frames.length,1+watches);
   return ws;
  }
  const ws=await auth();
@@ -209,5 +209,25 @@ test("TESTNET watch rejects cross-account updates",async t=>{
  ws.emit({...frame({...request,topic:"paper.account"}),topic:request.topic,data:"b".repeat(64),scope:{...scope,accountId:id()}});
  assert.equal(view().testnet,undefined);
  assert.equal(ws.readyState,3);
+ workspace.dispose();
+});
+
+
+test("notification digest watches share socket, fence scope/sequence and resubscribe on reconnect",async t=>{
+ const {stream,ws,view,workspace,auth,tickets}=await fixture(t);
+ stream.delivery.requestNotifications(true);
+ const request=ws.frames.at(-1);assert.equal(request.topic,"notifications.changed");
+ const sub=id();
+ const emit=(target,req,sequence,subscriptionId=sub,digest="a")=>target.emit({...frame({...req,topic:"paper.account"},subscriptionId,sequence),topic:req.topic,data:digest.repeat(64)});
+ emit(ws,request,1);assert.equal(view().notifications.digest,"a".repeat(64));assert.equal(view().paper,undefined);
+ emit(ws,request,2,sub,"b");assert.equal(view().notifications.digest,"b".repeat(64));
+ emit(ws,request,4,sub,"c");assert.equal(view().notifications,undefined);assert.equal(ws.readyState,3);
+ t.mock.timers.tick(200);const next=await auth(3);
+ assert.notEqual(tickets[0],tickets[1]);
+ const replacement=next.frames.find(f=>f.topic==="notifications.changed");
+ assert.notEqual(replacement.requestId,request.requestId);
+ emit(next,replacement,1,id(),"b");assert.equal(view().notifications.digest,"b".repeat(64));
+ const wrong={...frame({...replacement,topic:"paper.account"},id()),topic:replacement.topic,data:"a".repeat(64),scope:{...scope,accountId:id()}};
+ next.emit(wrong);assert.equal(view().notifications,undefined);assert.equal(next.readyState,3);
  workspace.dispose();
 });

@@ -7,7 +7,7 @@ type Watch=Extract<Model["ClientFrame"],{type:"watch.v1"}>;
 type Update=Extract<Model["ServerFrame"],{type:"snapshot.v1"|"update.v1"}>;
 type Topic=Watch["topic"];
 type Slot={request:Watch;id?:string;sequence:number;closing:boolean;since:number};
-type State={testnet?:{digest:string;at:number};market?:Model["DisplayTickers"];paper?:{items:Model["BrokerBotReport"][];at:number}};
+type State={notifications?:{digest:string;at:number};testnet?:{digest:string;at:number};market?:Model["DisplayTickers"];paper?:{items:Model["BrokerBotReport"][];at:number}};
 export function prioritySymbols(available:string[],preferred:string[]){
     const allowed=new Set(available);
     return Array.from(new Set([...preferred,...available])).filter(s=>allowed.has(s)&&/^[.A-Z0-9][.A-Z0-9_-]{0,63}$/.test(s)).slice(0,8);
@@ -54,6 +54,7 @@ export class Delivery {
     private priority:string[]=[];
     private paper=false;
     private testnet=false;
+    private notifications=false;
     snapshot=()=>this.state;
     listen=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
     private publish(next:State){this.state=next;this.listeners.forEach(fn=>fn());}
@@ -63,25 +64,26 @@ export class Delivery {
     disconnect(){
         clearTimeout(this.debounce);this.slots.clear();this.send=undefined;this.scope=undefined;this.publish({});
     }
-    reset(){this.available=[];this.priority=[];this.paper=false;this.testnet=false;this.disconnect();}
+    reset(){this.available=[];this.priority=[];this.paper=false;this.testnet=false;this.notifications=false;this.disconnect();}
     catalogue(symbols:string[]){this.available=symbols;this.schedule();}
     prioritize(symbols:string[]){this.priority=symbols;this.schedule();}
     requestTestnet(enabled:boolean){this.testnet=enabled;this.sync();}
     requestPaper(enabled:boolean){this.paper=enabled;this.sync();}
+    requestNotifications(enabled:boolean){this.notifications=enabled;this.sync();}
     private schedule(){
         clearTimeout(this.debounce);
         this.debounce=setTimeout(()=>this.sync(),200);
     }
     private wanted(slot:Slot){
         const w=slot.request;
-        return w.topic==="testnet.changed"?this.testnet:w.topic==="paper.account"?this.paper:
-            w.symbols.join()===prioritySymbols(this.available,this.priority).join();
+        return w.topic==="market.tickers"?w.symbols.join()===prioritySymbols(this.available,this.priority).join():
+            w.topic==="testnet.changed"?this.testnet:w.topic==="notifications.changed"?this.notifications:this.paper;
     }
     private sync(){
         if(!this.send||!this.scope)return;
         for(const slot of Array.from(this.slots.values())){
             if(slot.closing||this.wanted(slot))continue;
-            this.publish({...this.state,[slot.request.topic==="testnet.changed"?"testnet":slot.request.topic==="paper.account"?"paper":"market"]:undefined});
+            this.publish({...this.state,[slot.request.topic==="testnet.changed"?"testnet":slot.request.topic==="notifications.changed"?"notifications":slot.request.topic==="paper.account"?"paper":"market"]:undefined});
             if(!slot.id)continue;
             slot.closing=true;slot.since=Date.now();
             this.send({type:"unsubscribe",subscriptionId:slot.id});
@@ -93,6 +95,8 @@ export class Delivery {
         const scope=this.scope;
         if(this.testnet&&!this.slots.has("testnet.changed"))
             open({type:"watch.v1",scope,topic:"testnet.changed",requestId:crypto.randomUUID()});
+        if(this.notifications&&!this.slots.has("notifications.changed"))
+            open({type:"watch.v1",scope,topic:"notifications.changed",requestId:crypto.randomUUID()});
         if(this.paper&&!this.slots.has("paper.account"))
             open({type:"watch.v1",scope,topic:"paper.account",requestId:crypto.randomUUID()});
         const symbols=prioritySymbols(this.available,this.priority);
@@ -118,13 +122,15 @@ export class Delivery {
         slot.id=frame.subscriptionId;slot.sequence=frame.sequence;
         if(slot.closing)return true;
         if(!this.wanted(slot)){this.sync();return true;}
-        if(frame.topic==="testnet.changed"){
+        if(frame.topic==="notifications.changed"){
+            this.publish({...this.state,notifications:{digest:frame.data,at:Date.now()}});
+        }else if(frame.topic==="testnet.changed"){
             this.publish({...this.state,testnet:{digest:frame.data,at:Date.now()}});
         }else if(frame.topic==="market.tickers"){
             if(slot.request.topic!=="market.tickers"||
               frame.data.quotes.map(q=>q.symbol).join()!==slot.request.symbols.join())return false;
             this.publish({...this.state,market:frame.data});
-        }else{
+        }else if(frame.topic==="paper.account"){
             if(frame.data.some(b=>b.brokerSelection.accountId!==scope.accountId))return false;
             const at=Date.parse(frame.observedAt);
             if(!Number.isFinite(at)||at>Date.now()+5000)return false;
