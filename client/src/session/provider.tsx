@@ -1,3 +1,4 @@
+import {invitation} from "./access-model";
 import {useWorkspaceSelection} from "./use-workspace-selection";
 import {NotificationCentre} from "./notification-centre";
 import {OnboardingGuide} from "./onboarding-guide";
@@ -144,12 +145,23 @@ function StandardSessionGate(){
                 return;
             }
             setLoopBlocked(false);
+            const token=invitation();
+            if(token){void followInvite(token,LOGIN_PATH);return;}
             saveReturnTo(window.location.pathname+window.location.search+window.location.hash);
             recordAutoRedirect();
             window.location.assign(LOGIN_PATH);
         }
     },[state.phase,state.session,signingOut,signOutFailed,authError,setLocation]);
 
+    async function followInvite(token:string,login:string){
+        try{
+            await workspace.stageInvite(token);
+            history.replaceState(null,"","/integrations");
+            saveReturnTo("/integrations");
+            recordAutoRedirect();
+            window.location.assign(login);
+        }catch{setLoopBlocked(true);}
+    }
     async function handleSignOut(){
         // Mark before broadcasting the revoked session, so other open tabs do
         // not use the still-active issuer SSO session to recreate it.
@@ -203,7 +215,11 @@ function StandardSessionGate(){
             return <Launch message="Redirecting to sign in…"/>;
         }
         return <AuthGateFrame kind="anonymous" title="Sign in to TradeAstra" message={authError??(signedOut?"You have signed out of TradeAstra. Sign in when you are ready.":"Automatic sign-in did not complete. Sign in to continue to your workspace.")}>
-            <a className="astra-auth-primary" href={INTERACTIVE_LOGIN_PATH} onClick={()=>allowExplicitSignIn()}>Sign in <ArrowRight size={17} aria-hidden/></a>
+            <a className="astra-auth-primary" href={INTERACTIVE_LOGIN_PATH} onClick={e=>{
+                allowExplicitSignIn();
+                const token=invitation();
+                if(token){e.preventDefault();void followInvite(token,INTERACTIVE_LOGIN_PATH);}
+            }}>Sign in <ArrowRight size={17} aria-hidden/></a>
             {!signedOut&&<button type="button" className="astra-auth-secondary" onClick={()=>{clearRedirectGuard();setLoopBlocked(false);void workspace.refresh();}}><RefreshCw size={15} aria-hidden/> Retry</button>}
             {recovery&&<a className="astra-auth-recovery" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password?</a>}
         </AuthGateFrame>;

@@ -4,14 +4,33 @@ import {adapter,connected,readError,type Profile} from "./broker-read";
 import {useSessionFoundation} from "./provider";
 import type {WorkspaceSelection} from "./use-workspace-selection";
 import {BrokerSetup} from "./broker-setup";
+import {BrokerCredentials} from "./broker-credentials";
+import {TeamPanel,useTeam} from "./workspace-team";
 import Integrations from "./integrations";
 import "./brokers.css";
 
+const logos:Record<string,string>={upstox:"upstox.png",kite:"kite.png",dhan:"dhan.png",angel:"angel.ico",fyers:"fyers.png",bybit:"bybit.ico",binance:"binance.ico",choice:"choice.ico",delta:"delta.png"};
+function Brand({provider,name}:{provider:string;name:string}){
+  return <h2 className="broker-brand">{Object.hasOwn(logos,provider)&&<img alt="" width={32} height={32} src={"/brokers/"+logos[provider]}/>}{name}</h2>;
+}
+function environmentName(p:Profile){
+  if(p.access==="production-read")return "Live · Read only";
+  if(p.environment==="binance-spot-testnet")return "Spot testnet";
+  if(p.environment==="binance-usdm-demo")return "Futures demo";
+  return p.access==="testnet"?"Testnet":"Sandbox";
+}
 export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
   const {workspace}=useSessionFoundation();
   const [filter,setFilter]=useState("All"),[term,setTerm]=useState("");
   const match=(name:string,category:string)=>(filter==="All"||category===filter)&&name.toLowerCase().includes(term.trim().toLowerCase());
   const scope=JSON.stringify(workspace.viewKey("broker-directory"));
+  const team=useTeam();
+  const [selected,choose]=useState<Record<string,string>>({});
+  async function refresh(){
+    if(scope!==JSON.stringify(workspace.viewKey("broker-directory")))return;
+    workspace.queries.removeQueries({queryKey:workspace.viewKey("broker-observation")});
+    await Promise.all([team.refetch(),workspace.queries.invalidateQueries({queryKey:workspace.viewKey("broker-directory")})]);
+  }
   const command=useMutation({
     mutationFn:({profile,action}:{profile:Profile;action:"connect"|"disconnect"})=>workspace.brokerCommand(profile,action),
     retry:false,
@@ -37,6 +56,11 @@ export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
   const choice=match("Choice Broking","India");
   const paper=match("Synthetic PAPER","Simulation");
   const cards=s.profiles?.filter(p=>match([p.label,p.environment,p.provider,...p.markets].join(" "),p.markets.includes("crypto")?"Crypto":"India"));
+  const groups=new Map<string,Profile[]>();
+  for(const card of cards??[]){
+    const group=groups.get(card.provider)??[];
+    group.push(card);groups.set(card.provider,group);
+  }
   const canRead=workspace.snapshot().session?.permissions.includes("account.read");
   return <section className="broker-hub">
     <div className="broker-tools">
@@ -45,6 +69,8 @@ export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
       {["All","India","Crypto","Simulation"].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f}</button>)}
     </div>
     <p>Follow a setup guide to connect for this session. Broker links open in a new tab. Never send secrets by email or chat. LIVE is disabled.</p>
+    {team.isError?<p role="alert">Workspace settings unavailable. <button onClick={()=>void team.refetch()}>Retry</button></p>:
+      team.data&&<TeamPanel key={scope} team={team.data} refresh={refresh}/>}
     {!s.discover?<p>Broker discovery requires catalogue access.</p>:s.directory.isPending?<p>Loading authorized profiles…</p>:
       s.directory.isError?<p role="alert">{readError(s.directory.error)}</p>:null}
     {command.isError&&<p role="alert">{command.variables.profile.label} · {readError(command.error)}</p>}
@@ -53,16 +79,22 @@ export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
       {paper&&<article className="ws-panel"><h2>Synthetic PAPER</h2><p>Local simulation · Virtual balances</p>
         <span>{s.options.filter(o=>o.mode==="paper").length} authorized account choices</span>
         <p>Select PAPER in the workspace selector. No broker account or API key required.</p></article>}
-      {cards?.map(p=>{
+      {Array.from(groups,([provider,items])=>{
+        const p=items.find(i=>i.environment===selected[provider])??items.find(i=>s.active.profile?.environment===i.environment)??items[0];
         const route=adapter(p),available=!!route&&canRead&&p.connection!=="unavailable"&&p.enabled.length>0;
         const linked=connected(p),expired=p.connection==="connected"&&!linked;
         const sandbox=p.provider==="upstox"&&p.environment==="upstox-sandbox"&&
           p.mode==="SANDBOX"&&p.access==="sandbox"&&!p.synthetic&&!p.execution;
         const setup=route?.environment??(sandbox?"upstox-sandbox":undefined);
-        return <article key={p.environment} className="ws-panel">
-          <h2>{p.label}</h2>
+        return <article key={provider} className="ws-panel">
+          <Brand provider={provider} name={provider==="binance"?"Binance":items[0].label}/>
+          <div className="broker-tools" role="group" aria-label={provider+" environments"}>
+            {items.map(item=>items.length>1?<button key={item.environment} type="button" aria-pressed={item===p}
+              onClick={()=>choose({...selected,[provider]:item.environment})}>{environmentName(item)}</button>:
+              <span key={item.environment}>{environmentName(item)}</span>)}
+          </div>
           <div className="broker-tags"><span>{p.environment}</span><span>Read only</span>
-            <strong>{!route?"Qualification pending":!available?"Disabled or unauthorized":linked?"Connected":expired?"Expired":"Disconnected"}</strong></div>
+            <strong>{!route?"Qualification pending":!available?team.data?.saved.some(i=>i.environment===p.environment)?"Check credentials or expiry":team.data?.protectedStorage&&team.data.role!=="viewer"?"Not configured":"Unavailable":linked?"Connected":expired?"Expired":"Disconnected"}</strong></div>
           <p>{p.markets.join(" · ")} {p.restriction}</p>
           {p.enabled.length>0&&<div className="broker-tags">{p.enabled.map(op=><span key={op}>{op}</span>)}</div>}
           {linked&&<small>Verification time unavailable. Portfolio shows the last account observation.</small>}
@@ -73,13 +105,14 @@ export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
             {linked&&<button disabled={s.active.profile===p||command.isPending} onClick={()=>s.select("read:"+p.environment)}>
               {s.active.profile===p?"Selected":"Use workspace"}</button>}
           </div>}
-          {setup&&<BrokerSetup id={setup} label={p.label} blocked={!!route&&!available}/>}
+          {canRead&&route&&team.data&&!team.isError&&<BrokerCredentials key={scope+p.environment} profile={p} team={team.data} refresh={refresh}/>}
+          {setup&&<BrokerSetup key={p.environment} id={setup} label={p.label}/>}
         </article>;
       })}
-      {choice&&<article className="ws-panel"><h2>Choice Broking</h2><p>Unavailable · Identity and data contracts pending qualification.</p>
+      {choice&&<article className="ws-panel"><Brand provider="choice" name="Choice Broking"/><p>Unavailable · Identity and data contracts pending qualification.</p>
         <BrokerSetup id="choice" label="Choice Broking"/></article>}
       {delta&&!s.testnet&&<article className="ws-panel">
-        <h2>Delta Exchange India · TESTNET</h2>
+        <Brand provider="delta" name="Delta Exchange India · TESTNET"/>
         <p>Delta India TESTNET requires account, bot and audit access.</p>
         <BrokerSetup id="india-testnet" label="Delta India TESTNET" blocked/>
       </article>}
