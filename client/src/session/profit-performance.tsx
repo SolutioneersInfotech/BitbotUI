@@ -1,45 +1,34 @@
 import {formatDecimal} from "@/components/terminal/financial";
 import {Button,Table} from "./futures/shared";
-import {botPerformanceAt,compatibleFlatAccount,currentPerformance,flatAccountPnl,performanceReason,validCurrency,type Account,type Bot,type PerformanceValue} from "./profit-performance-model";
+import {botPerformanceAt,qualifiedAccountPerformance,performanceReason,validCurrency,type Account,type Bot,type PerformanceValue} from "./profit-performance-model";
 import type {Life} from "./retirement-state";
 import type {useTestnetPerformance} from "./testnet-performance-query";
 
 export function PerformanceAmount({value,currency,missing="Current evidence is unavailable."}:{value:PerformanceValue|undefined;currency:string|null;missing?:string}){
-    if(value?.reason==="available"&&currency)return <span className="profit-value">{formatDecimal(value.value," "+currency)}</span>;
+    if(value?.reason==="available"&&validCurrency(currency))return <span className="profit-value">{formatDecimal(value.value," "+currency)}</span>;
     const reason=value?.reason==="available"?"Settlement currency is unverified.":value?performanceReason[value.reason]:missing;
     return <span className="profit-value"><span>Unavailable</span><small>{reason}</small></span>;
 }
 
-// A verified display position list alone does not prove flat account P&L.
-// Prefer an explicitly qualified venue zero; otherwise use the same-cut
-// account performance projection, with no denomination inferred.
-export function CommandUnrealized({account,open,performance}:{account:Account|null;open:number|null;performance:ReturnType<typeof useTestnetPerformance>}){
-    if(!account||open===null)return "Unavailable";
-    const {currency,unrealized}=account.pnl;
-    if(open===0){
-        if(flatAccountPnl(account,open))return `${formatDecimal(unrealized," "+currency)} · No open positions`;
-        if(!compatibleFlatAccount(account,open))return "Unavailable";
-        return <div className="command-unrealized"><ScopedUnrealized performance={performance}/></div>;
-    }
-    if(validCurrency(currency)&&unrealized!==null)return formatDecimal(unrealized," "+currency);
-    return <div className="command-unrealized"><ScopedUnrealized performance={performance}/></div>;
+// No legacy scalar is independently qualified. The existing scoped read
+// opts into proof and owns all current account amounts, including flat zero.
+export function CommandUnrealized({account,performance}:{account:Account|null;open:number|null;performance:ReturnType<typeof useTestnetPerformance>}){
+    const projection=qualifiedAccountPerformance(account,performance.evidence);
+    return <div className="command-unrealized"><ScopedUnrealized projection={projection} performance={performance}/></div>;
 }
-
-// Only read the richer projection when the broker summary cannot express a
-// total. Never add different currencies or infer P&L from wallet balances.
-function ScopedUnrealized({performance}:{performance:ReturnType<typeof useTestnetPerformance>}){
-    const {allowed,query,evidence,status}=performance;
-    if(!evidence){
+function ScopedUnrealized({projection,performance}:{projection:ReturnType<typeof qualifiedAccountPerformance>;performance:ReturnType<typeof useTestnetPerformance>}){
+    const {allowed,query,status}=performance;
+    if(!projection){
         if(allowed&&query.isPending&&query.fetchStatus!=="paused")return <small>Verifying…</small>;
         return <small title={status} aria-label={status}>Unavailable</small>;
     }
-    if(evidence.account.state==="unverified_currency")return <small>{performanceReason.unverified_currency}</small>;
-    if(evidence.account.state==="flat"){
-        const row=evidence.account.byCurrency[0];
+    if(projection.state==="unverified_currency")return <small>{performanceReason.unverified_currency}</small>;
+    if(projection.state==="flat"){
+        const row=projection.byCurrency[0];
         return row?<>{formatDecimal(row.unrealized.value," "+row.currency)} · No open positions</>:<small>Verified flat · Settlement denomination unavailable</small>;
     }
-    if(evidence.account.state!=="open_positions"||!evidence.account.byCurrency.length)return "Unavailable";
-    return <>{evidence.account.byCurrency.map(({currency,unrealized})=>
+    if(projection.state!=="open_positions"||!projection.byCurrency.length)return "Unavailable";
+    return <>{projection.byCurrency.map(({currency,unrealized})=>
         <div key={currency}>{unrealized.reason==="available"?formatDecimal(unrealized.value," "+currency):
             <small>{currency} · {performanceReason[unrealized.reason]}</small>}</div>
     )}</>;
@@ -47,13 +36,13 @@ function ScopedUnrealized({performance}:{performance:ReturnType<typeof useTestne
 
 export function TestnetProfitPerformance({account,bots,rows,performance}:{account:Account|null;bots:Bot[];rows:Life[];performance:ReturnType<typeof useTestnetPerformance>}){
     const {evidence,allowed,ready,status,query,refresh}=performance;
-    const flat=evidence?.account.state==="flat"&&!!currentPerformance(account,evidence);
-    const accountEvidence=evidence?.account.state==="flat"&&!flat?undefined:evidence?.account;
+    const accountEvidence=qualifiedAccountPerformance(account,evidence);
+    const flat=accountEvidence?.state==="flat";
     return <>
         <section className="ws-panel profit-performance" aria-label="Account performance">
             <div className="futures-section-title"><h2>Account performance</h2>
                 {allowed&&!!account&&<Button onClick={refresh} disabled={query.isFetching||!ready}>Refresh performance</Button>}</div>
-            {evidence?.observedAt&&<p role="status" className="profit-snapshot">Verified broker snapshot · <time dateTime={evidence.observedAt}>{new Date(evidence.observedAt).toLocaleString()}</time></p>}
+            {accountEvidence&&evidence?.observedAt&&<p role="status" className="profit-snapshot">Verified broker snapshot · <time dateTime={evidence.observedAt}>{new Date(evidence.observedAt).toLocaleString()}</time></p>}
             {status&&<p role={query.isError?"alert":"status"}>{status}</p>}
             <div className="profit-history"><strong>Historical account realized P&amp;L</strong><span>Unavailable</span>
                 <small>Complete historical account settlement and funding evidence is not available. Open-position realized below is not a lifetime total.</small>

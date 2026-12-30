@@ -25,8 +25,8 @@ test("workspace projections distinguish missing balances and merge journal evide
     const {TestnetProfitPerformance}=await server.ssrLoadModule("/client/src/session/profit-performance.tsx");
     const observedAt=new Date().toISOString();
     const flatReport=(positions,unrealized=null,byCurrency=[],currency=unrealized===null?null:"USD")=>renderToStaticMarkup(createElement(TestnetProfitPerformance,{
-        account:{state:"connected",enrolled:true,lastError:null,lastVerifiedAt:observedAt,positions,pnl:{unrealized,currency}},bots:[],rows:[],
-        performance:{query:{},evidence:{observedAt,account:{state:"flat",byCurrency},bots:[]}}
+        account:{provider:"delta-india",environment:"india-testnet",mode:"TESTNET",state:"connected",enrolled:true,lastError:null,lastVerifiedAt:observedAt,positions,pnl:{unrealized,currency}},bots:[],rows:[],
+        performance:{query:{},evidence:{mode:"TESTNET",observedAt,accountPnlEvidence:{revision:"verified-account-pnl.1",observedAt},account:{state:"flat",byCurrency},bots:[]}}
     }));
     assert.match(flatReport([]),/Verified flat · No open positions. Settlement denomination unavailable/);
     assert.match(flatReport([]),/Historical account realized P&amp;L<\/strong><span>Unavailable/);

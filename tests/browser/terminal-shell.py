@@ -75,18 +75,17 @@ def route(r):
                 assert u.query=='positionPnlEvidence=v1'
                 for row in data[key]['positions']:
                     if 'unrealizedPnlEvidence' in row:row['unrealizedPnlEvidence']['observedAt']=data[key]['lastVerifiedAt']
-        if key=='/testnet/performance' and key in data:
-            return r.fulfill(json=dict(data[key],observedAt=data['/testnet/broker']['lastVerifiedAt']))
         if key=='/testnet/performance':
-            broker=data['/testnet/broker']
-            # Same verified cut; open-position unrealized is recorded zero in
-            # this fixture, not historical account realized or a missing value.
-            unknown=dict(value=None,reason='missing_evidence')
-            observed=broker['lastVerifiedAt']
-            return r.fulfill(json=dict(mode='TESTNET',observedAt=observed,
-                account=dict(state='open_positions' if broker['positions'] else 'flat',byCurrency=[
-                    dict(currency='USD',realizedOpen=unknown if broker['positions'] else dict(value='0',reason='available'),unrealized=dict(value='0',reason='available'))]),
-                historicalRealized=dict(value=None,reason='historical_account_evidence_unavailable'),bots=[]))
+            assert u.query=='accountPnlEvidence=v1'
+            broker=data['/testnet/broker'];observed=broker['lastVerifiedAt'];unknown=dict(value=None,reason='missing_evidence')
+            if key in data: result=dict(data[key],observedAt=observed)
+            else:
+                active=any(not re.fullmatch(r'-?0+(?:\.0+)?',x['size']) for x in broker['positions']);currency=broker['pnl']['currency'];amount=broker['pnl']['unrealized']
+                rows=[dict(currency=currency,realizedOpen=unknown if active else dict(value='0',reason='available'),unrealized=dict(value=amount,reason='available') if amount is not None else unknown)] if currency else []
+                result=dict(mode='TESTNET',observedAt=observed,account=dict(state='open_positions' if active else 'flat',byCurrency=rows),
+                    historicalRealized=dict(value=None,reason='historical_account_evidence_unavailable'),bots=[])
+            result['accountPnlEvidence']=dict(revision='verified-account-pnl.1',observedAt=observed)
+            return r.fulfill(json=result)
         if key=='/testnet/bots/lifecycle':
             for item in data[key]['items']:
                 item['verifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
@@ -218,7 +217,7 @@ def workspaces(p,errors):
             expect(metric('Open positions')).to_have_text('0')
             expect(metric('Unrealized P&L')).to_have_text('0 USD · No open positions')
             assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        assert '/testnet/performance' not in calls
+        assert '/testnet/performance' in calls
         testnet['positions']=[dict(position,size='-0.00')]
         testnet['balances'].append(dict(testnet['balances'][0],balance='42'))
         goto('/')
@@ -229,7 +228,7 @@ def workspaces(p,errors):
         testnet.update(positions=[position],pnl=dict(realized=None,unrealized='-0.000012',currency='USD'))
         goto('/')
         expect(metric('Unrealized P&L')).to_have_text('-0.000012 USD')
-        assert '/testnet/performance' not in calls
+        assert '/testnet/performance' in calls
         # A display-flat list with no explicit venue scalar needs same-cut
         # account proof. Multi-currency flat has no single denomination.
         testnet.update(positions=[],pnl=dict(realized=None,unrealized=None,currency=None))

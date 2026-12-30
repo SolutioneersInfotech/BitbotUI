@@ -36,7 +36,7 @@ with sync_playwright() as pw:
             if urlsplit(e["request"]["url"]).path=="/api/v1/testnet/performance" else None)
         page.on("pageerror",lambda e:errors.append(str(e)))
         state=dict(cut=stamp(),hint="Fixture A",revision="4",perf_revision="4",failure=None,flat=False,stale_cut=False,
-                   allowed=True,old_cut=None,missing=False,position_proof_mode=None,flat_mode="single")
+                   allowed=True,old_cut=None,missing=False,position_proof_mode=None,flat_mode="single",pnl_marker="valid")
         # Time-controlled synthetic evidence avoids fixture expiry while testing
         # long UI sequences; CDP still measures real monotonic wire cadence.
         epoch=dt.datetime.now(dt.timezone.utc)
@@ -83,7 +83,7 @@ with sync_playwright() as pw:
                     balances=[dict(asset="USD",balance="1000",available="950",blockedMargin="50")],
                     positions=positions,orders=[],fills=[],instruments=instruments,pnl=dict(realized=None,
                     unrealized="0.11" if mode else "0.01" if state["flat"] and state["flat_mode"]=="contradictory" else "0" if state["flat"] and state["flat_mode"] in ("single","explicit") else None,
-                    currency=None if state["flat"] and state["flat_mode"] in ("multi","unknown") else "USD"))
+                    currency="USD" if mode or state["flat"] and state["flat_mode"] in ("single","explicit","contradictory") or state["missing"] else None))
             if key=="/testnet/bots":
                 return dict(mode="TESTNET",brokerState="connected",strategies=[strategy],frames=["5m"],instruments=instruments,
                     items=[{**b,"revision":state["revision"] if i==0 else "4"} for i,b in enumerate(bots)])
@@ -94,18 +94,23 @@ with sync_playwright() as pw:
                     snapshotFresh=True,verifiedAt=state["cut"]) for i,b in enumerate(bots)])
             if key=="/testnet/performance":
                 cut=state["old_cut"] or state["cut"]
-                if state["stale_cut"]:cut="2000-01-01T00:00:00Z"
+                if state["stale_cut"]:cut="2000-01-01T00:00:00.000Z"
                 values=[dict(currency="USD",realizedOpen=known("0"),unrealized=known("-0.000000000000000001")),
                         dict(currency="INR",realizedOpen=known(huge),unrealized=missing("missing_mark"))]
                 if state["flat"]:values=[] if state["flat_mode"] in ("multi","unknown") else [dict(currency="USD",realizedOpen=known("0"),unrealized=known("0"))]
                 if state["missing"]:values=[dict(currency="USD",realizedOpen=missing("missing_evidence"),unrealized=missing("missing_mark"))]
-                return dict(mode="TESTNET",observedAt=cut,account=dict(state="unverified_currency" if state["flat"] and state["flat_mode"]=="unknown" else "flat" if state["flat"] else "open_positions",byCurrency=values),
+                result=dict(mode="TESTNET",observedAt=cut,account=dict(state="unverified_currency" if state["flat"] and state["flat_mode"]=="unknown" else "flat" if state["flat"] else "open_positions",byCurrency=values),
                     historicalRealized=history,bots=[
                         dict(id=bot_ids[0],revision=state["perf_revision"],currency="USD",realized=known("-0.05"),
                              unrealized=known("0.2"),fees=known("0.05")),
                         dict(id=bot_ids[1],revision="4",currency="USD",realized=known("0"),unrealized=known("0"),fees=known("0")),
                         dict(id=bot_ids[2],revision="4",currency=None,realized=missing("incomplete_journal"),
                              unrealized=missing("incomplete_journal"),fees=missing("missing_evidence"))])
+                if state["pnl_marker"] not in ("legacy","bot_only"):
+                    result["accountPnlEvidence"]=dict(revision="verified-account-pnl.1",observedAt="2000-01-01T00:00:00.000Z" if state["pnl_marker"]=="wrong_account_cut" else cut)
+                if state["pnl_marker"] not in ("legacy","account_only"):
+                    for item in result["bots"][:2]:item["pnlEvidence"]=dict(revision="verified-bot-pnl.1",observedAt="2000-01-01T00:00:00.000Z" if state["pnl_marker"]=="wrong_bot_cut" else cut)
+                return result
             return None
         def route(r):
             u=urlsplit(r.request.url)
@@ -119,7 +124,7 @@ with sync_playwright() as pw:
                 if not state["allowed"]:return r.fulfill(status=403,json={})
             if key=="/testnet/performance":
                 perf_times.append(time.monotonic())
-                assert not u.query,"Performance endpoint must be scoped by session, not caller identity"
+                assert u.query=="accountPnlEvidence=v1","Exactly one versioned scoped read, no caller identity"
                 if state["failure"]:return r.fulfill(status=state["failure"],json={})
             result=fixture(key)
             return r.fulfill(json=result) if result is not None else r.fulfill(status=503,json={})
@@ -173,12 +178,20 @@ with sync_playwright() as pw:
         # Legacy API / transient failure: retain route and inventory, hide all
         # prior performance amounts rather than falling back to legacy totals.
         state["failure"]=404;manual_read()
-        expect(panel).to_contain_text("does not support scoped performance")
+        expect(panel).to_contain_text("does not support qualified performance evidence")
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         expect(journal.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
         expect(journal.get_by_text("2",exact=True)).to_be_visible()
         state["failure"]=503;manual_read();expect(panel).to_contain_text("Performance could not be read")
-        state["failure"]=None;manual_read();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
+        state["failure"]=422;manual_read();expect(panel).to_contain_text("does not support qualified performance evidence")
+        state["failure"]=None;state["pnl_marker"]="legacy";manual_read()
+        expect(panel).to_contain_text("Current qualified performance evidence is unavailable")
+        expect(table).to_have_count(0);expect(journal.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+        state["pnl_marker"]="bot_only";manual_read();expect(table).to_have_count(0);expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        state["pnl_marker"]="account_only";manual_read();expect(table.get_by_text(formatted,exact=True)).to_be_visible();expect(journal.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+        state["pnl_marker"]="wrong_account_cut";manual_read();expect(table).to_have_count(0);expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        state["pnl_marker"]="wrong_bot_cut";manual_read();expect(table.get_by_text(formatted,exact=True)).to_be_visible();expect(journal.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+        state["pnl_marker"]="valid";manual_read();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
 
         # A mismatched observation never qualifies a fresh-looking HTTP response.
         state["stale_cut"]=True;manual_read();expect(panel).to_contain_text("Current performance evidence is unavailable or has changed")
@@ -211,7 +224,8 @@ with sync_playwright() as pw:
         expect(panel).to_contain_text("Settlement currency or position evidence is incomplete",timeout=12000)
         expect(panel).not_to_contain_text("Verified flat")
         state.update(flat_mode="contradictory",cut=current_cut())
-        expect(panel).to_contain_text("Current performance evidence is unavailable or has changed",timeout=12000)
+        expect(panel).to_contain_text("Account evidence is unavailable; independently qualified bot journal values are separate.",timeout=12000)
+        expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         expect(panel).not_to_contain_text("Verified flat")
         # Command Center must verify flatness via the same scoped read, rather
         # than infer zero from the display-only empty inventory.
@@ -222,8 +236,12 @@ with sync_playwright() as pw:
         expect(metric()).to_contain_text("Settlement currency or contract terms are unverified",timeout=15000)
         state.update(flat_mode="multi",failure=404,cut=current_cut());page.goto(origin+"/?mode=testnet")
         expect(metric()).to_have_text("Unavailable",timeout=15000)
-        state.update(flat_mode="explicit",failure=None,cut=current_cut());before=len(perf_times);page.goto(origin+"/?mode=testnet")
-        expect(metric()).to_have_text("0 USD · No open positions",timeout=15000);assert len(perf_times)==before
+        state.update(flat_mode="explicit",failure=None,pnl_marker="legacy",cut=current_cut());before=len(perf_times);page.goto(origin+"/?mode=testnet")
+        wait_performance(before);expect(metric()).to_have_text("Unavailable",timeout=15000)
+        state.update(flat_mode="multi",pnl_marker="legacy",cut=current_cut());before=len(perf_times);page.goto(origin+"/?mode=testnet")
+        wait_performance(before);expect(metric()).to_have_text("Unavailable",timeout=15000)
+        state.update(flat_mode="explicit",pnl_marker="valid",cut=current_cut());before=len(perf_times);page.goto(origin+"/?mode=testnet")
+        expect(metric()).to_have_text("0 USD · No open positions",timeout=15000);assert len(perf_times)>before
         state.update(flat=False,missing=True,cut=current_cut());page.goto(origin+"/profit?mode=testnet")
         expect(table.get_by_text("A verified current position mark is missing.",exact=True)).to_be_visible(timeout=12000)
         expect(table.get_by_text("0 USD",exact=True)).to_have_count(0)
