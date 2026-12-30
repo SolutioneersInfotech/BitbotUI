@@ -39,10 +39,12 @@ with sync_playwright() as pw:
                    allowed=True,old_cut=None,missing=False)
         # Time-controlled synthetic evidence avoids fixture expiry while testing
         # long UI sequences; CDP still measures real monotonic wire cadence.
+        epoch=dt.datetime.now(dt.timezone.utc)
+        page.clock.set_fixed_time(epoch)
+        cuts=[0]
         def current_cut():
-            cut=stamp()
-            page.clock.set_fixed_time(dt.datetime.fromisoformat(cut.replace("Z","+00:00"))+dt.timedelta(milliseconds=100))
-            return cut
+            cuts[0]+=1
+            return (epoch-dt.timedelta(milliseconds=1000-cuts[0])).isoformat(timespec="milliseconds").replace("+00:00","Z")
         state["cut"]=current_cut()
         bots=[dict(id=bid,revision="4",symbol=s,instrumentId=str(84+i),state="stopped",strategyId=strategy["id"],frame="5m",
                  positionSize="1",maxPositionSize="4",maxDailyLoss="100",stopLossPct="1",takeProfitPct="2",leverage="1",
@@ -127,6 +129,12 @@ with sync_playwright() as pw:
         expect(page.get_by_role("region",name="Bot attribution")).to_contain_text("funding and holding costs are excluded")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         button=panel.get_by_role("button",name="Refresh performance")
+        def manual_read():
+            count=len(perf_times)
+            button.click()
+            wait_performance(count)
+            expect(button).to_be_enabled()
+            assert len(perf_times)==count+1,"A deliberate refresh should issue exactly one read"
         button.focus();expect(button).to_be_focused()
         before=calls.count("/testnet/performance")
         page.keyboard.press("Enter")
@@ -140,18 +148,18 @@ with sync_playwright() as pw:
 
         # Legacy API / transient failure: retain route and inventory, hide all
         # prior performance amounts rather than falling back to legacy totals.
-        state["failure"]=404;button.click()
+        state["failure"]=404;manual_read()
         expect(panel).to_contain_text("does not support scoped performance")
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         expect(journal.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
         expect(journal.get_by_text("2",exact=True)).to_be_visible()
-        state["failure"]=503;button.click();expect(panel).to_contain_text("Performance could not be read")
-        state["failure"]=None;button.click();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
+        state["failure"]=503;manual_read();expect(panel).to_contain_text("Performance could not be read")
+        state["failure"]=None;manual_read();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
 
         # A mismatched observation never qualifies a fresh-looking HTTP response.
-        state["stale_cut"]=True;button.click();expect(panel).to_contain_text("Current performance evidence is unavailable or has changed")
+        state["stale_cut"]=True;manual_read();expect(panel).to_contain_text("Current performance evidence is unavailable or has changed")
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
-        state["stale_cut"]=False;button.click();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
+        state["stale_cut"]=False;manual_read();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
         # Rotated account snapshot, old result is rejected while the new read
         # is in flight. No browser mutation or broker request is sent.
         previous=len(perf_times)
@@ -161,12 +169,12 @@ with sync_playwright() as pw:
         wait_performance(previous)
         assert len(wire_times)>=previous+1
         assert wire_times[previous]-wire_times[previous-1]>=4.9,(wire_times,perf_times)
-        state["old_cut"]=None;button.click();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
+        state["old_cut"]=None;manual_read();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
 
         # Board revision advances independently from the performance reply.
         state["revision"]="5";expect(journal.get_by_text("-0.05 USD",exact=True)).to_have_count(0,timeout=12000)
         expect(journal.get_by_text("0 USD",exact=True)).to_have_count(3)
-        state["perf_revision"]="5";button.click();expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        state["perf_revision"]="5";manual_read();expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
 
         state["flat"]=True;state["cut"]=current_cut()
         expect(panel).to_contain_text("No open positions in the verified broker snapshot.",timeout=12000)

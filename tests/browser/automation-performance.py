@@ -40,10 +40,12 @@ with sync_playwright() as pw:
                    allowed=True,old_cut=None,missing=False)
         # Keep fixture broker evidence tied to a controlled wall clock;
         # real monotonic browser time still measures request cadence.
+        epoch=dt.datetime.now(dt.timezone.utc)
+        page.clock.set_fixed_time(epoch)
+        cuts=[0]
         def current_cut():
-            cut=stamp()
-            page.clock.set_fixed_time(dt.datetime.fromisoformat(cut.replace("Z","+00:00"))+dt.timedelta(milliseconds=100))
-            return cut
+            cuts[0]+=1
+            return (epoch-dt.timedelta(milliseconds=1000-cuts[0])).isoformat(timespec="milliseconds").replace("+00:00","Z")
         state["cut"]=current_cut()
         bots=[dict(id=bid,revision="4",symbol=s,instrumentId=str(84+i),state="stopped",strategyId=strategy["id"],frame="5m",
                  positionSize="1",maxPositionSize="4",maxDailyLoss="100",stopLossPct="1",takeProfitPct="2",leverage="1",
@@ -133,29 +135,35 @@ with sync_playwright() as pw:
         expect(dialog.get_by_text("0.2 USD",exact=True)).to_be_visible()
         page.keyboard.press("Escape");expect(details).to_be_focused()
         button=page.get_by_role("button",name="Refresh performance")
+        def manual_read():
+            count=len(perf_times)
+            button.click()
+            wait_performance(count)
+            expect(button).to_be_enabled()
+            assert len(perf_times)==count+1,"A deliberate refresh should issue exactly one read"
         button.focus();expect(button).to_be_focused()
         before=calls.count("/testnet/performance")
         page.keyboard.press("Enter");wait_performance(before);expect(button).to_be_enabled()
         stable=len(perf_times);page.wait_for_timeout(3200)
         assert len(perf_times)==stable,"No journal polling for an unchanged broker cut"
         for failure in (404,503):
-            state["failure"]=failure;button.click()
+            state["failure"]=failure;manual_read()
             print("Automation read-failure case",width,failure,flush=True)
             expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
             expect(btc.get_by_text("Unavailable",exact=True)).to_have_count(2)
             expect(eth.get_by_text("0 USD",exact=True)).to_have_count(0)
-        state["failure"]=None;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
-        state["stale_cut"]=True;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
-        state["stale_cut"]=False;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        state["failure"]=None;manual_read();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        state["stale_cut"]=True;manual_read();expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+        state["stale_cut"]=False;manual_read();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         previous=len(perf_times);state.update(old_cut=state["cut"],cut=current_cut(),hint="Fixture B")
         expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0,timeout=12000)
         wait_performance(previous)
         assert len(wire_times)>=previous+1
         assert wire_times[previous]-wire_times[previous-1]>=4.9,(wire_times,perf_times)
-        state["old_cut"]=None;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        state["old_cut"]=None;manual_read();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         state["revision"]="5";expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0,timeout=12000)
         expect(eth.get_by_text("0 USD",exact=True)).to_have_count(2)
-        state["perf_revision"]="5";button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        state["perf_revision"]="5";manual_read();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         # Same owner, same cut: Active -> Archived -> Active must not bypass
         # automatic cadence; archived-only views never start journal reads.
         visibility=page.get_by_role("group",name="TESTNET bot visibility")
