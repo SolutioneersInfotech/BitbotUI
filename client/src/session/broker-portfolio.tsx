@@ -27,7 +27,8 @@ export function Inventory({data,profile}:{data:Models["BrokerInventory"]|Models[
   if(!("currency" in data)&&!("symbol" in data))return <>
     {has("balances")&&<Table title="Delta India balances" columns={["Asset","Balance","Available","Blocked margin"]}
       rows={data.balances.map(b=>[b.asset,amount(b.balance),amount(b.available),amount(b.blockedMargin)])}/>}
-    {has("positions")&&<Table title="Delta India open positions" columns={["Instrument","Signed contracts","Entry price"]}
+    <p>Read-only broker observation. Missing records cannot confirm closure or a flat position.</p>
+    {has("positions")&&<Table title="Delta India reported positions" columns={["Instrument","Signed contracts","Entry price"]}
       rows={data.positions.map(p=>[p.symbol,amount(p.size),amount(p.entryPrice)])}/>}
   </>;
   if("currency" in data)return <>

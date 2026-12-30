@@ -5,11 +5,11 @@ import {WalletCards} from "lucide-react";
 import {useLayoutSwitch} from "./desk";
 import {delta as deltaChoice} from "./workspace-selection";
 import {useMutation} from "@tanstack/react-query";
-import {adapter,connected,readError,type Profile} from "./broker-read";
+import {adapter,connected,dormantSavedCredentials,readError,type Profile} from "./broker-read";
 import {useSessionFoundation} from "./provider";
 import type {WorkspaceSelection} from "./use-workspace-selection";
 import {BrokerSetup,SetupGuide} from "./broker-setup";
-import {BrokerCredentials} from "./broker-credentials";
+import {BrokerCredentials,DormantCredentialRemoval} from "./broker-credentials";
 import {TeamPanel,useTeam} from "./workspace-team";
 import Integrations from "./integrations";
 import "./brokers.css";
@@ -106,6 +106,8 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
     group.push(card);groups.set(card.provider,group);
   }
   const canRead=workspace.snapshot().session?.permissions.includes("account.read");
+  const dormant=canRead&&workspace.snapshot().session?.permissions.includes("catalog.read")&&s.discover&&s.directory.isSuccess&&
+    !s.directory.isError&&s.profiles&&team.isSuccess&&!team.isError&&team.data?dormantSavedCredentials(s.profiles,team.data.saved):[];
   return <section className="broker-hub">
     <div className="broker-tools">
       <h1>Broker connections</h1>
@@ -113,7 +115,7 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
       {["All","India","Crypto","Simulation"].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f}</button>)}
       {control}
     </div>
-    <p>Follow a setup guide to connect for this session. Broker links open in a new tab. Never send secrets by email or chat. LIVE is disabled.</p>
+    <p>Follow a setup guide to connect for this session. Broker links open in a new tab. Never send secrets by email or chat. LIVE trading is disabled; authorized production profiles are read only.</p>
     {guided&&!(guidedSetup==="delta-testnet"&&live)&&<section className="ws-panel broker-guided-setup" aria-label="Guided setup">
       <h2>{guidedSetup==="paper"?"Guided setup · PAPER":"Guided setup · Delta TESTNET"}</h2>
       {guidedSetup==="paper"?<p>Choose an eligible virtual wallet below, or explore other integrations. No exchange account or API key is required for PAPER.</p>:
@@ -128,6 +130,10 @@ export function BrokerDirectory({selection:s,guidedSetup}:{selection:WorkspaceSe
       s.directory.isError?<p role="alert">{readError(s.directory.error)}</p>:null}
     {showCommand&&command.isError&&<p role="alert">{command.variables.profile.label} · {readError(command.error)}</p>}
     {showCommand&&command.isSuccess&&!command.data&&<p role="status">{command.variables.profile.label} · {command.variables.action==="disconnect"?"Session disconnected":"Authorization completed"}</p>}
+    {!!dormant.length&&<section className="ws-panel" aria-label="Unavailable saved broker connections">
+      <h2>Unavailable saved broker connections</h2>
+      {dormant.map(entry=><DormantCredentialRemoval key={JSON.stringify([scope,entry.environment,entry.revision])} scope={scope} entry={entry} refresh={refresh}/>)}
+    </section>}
     <div className={list?"broker-cards broker-list":"broker-cards"}>
       {delta&&!live&&s.testnet&&<Integrations environments={environments} key={connectionScope} activeTestnet={s.active.mode==="testnet"}
         selectDelta={s.options.some(o=>o.id===deltaChoice.id)?()=>s.select(deltaChoice.id):undefined}/>}

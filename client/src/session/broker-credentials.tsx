@@ -1,7 +1,7 @@
-import {useEffect,useState,type FormEvent} from "react";
+import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useSessionFoundation} from "./provider";
 import {accessError} from "./workspace-team";
-import {adapter,type Profile} from "./broker-read";
+import {adapter,unavailableProfile,type Profile} from "./broker-read";
 import type {Team} from "./access-model";
 import {BrokerOverlay} from "./broker-overlay";
 
@@ -13,11 +13,11 @@ type Field=keyof typeof names;
 export function BrokerCredentials({profile,team,refresh}:{profile:Profile;team:Team;refresh:()=>Promise<unknown>}){
  const {workspace}=useSessionFoundation();
  const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
- const [open,setOpen]=useState(false);
+ const [open,setOpen]=useState(false),[disabledProfile,setDisabledProfile]=useState(false);
  function changeOpen(next:boolean){setMessage("");setOpen(next);}
  const route=adapter(profile);
  const saved=team.saved.find(entry=>entry.environment===route?.environment);
- const permitted=!!route&&team.role!=="viewer"&&team.protectedStorage&&(!!saved||profile.connection==="unavailable"||!profile.enabled.length);
+ const permitted=!disabledProfile&&!!route&&team.role!=="viewer"&&team.protectedStorage&&(!!saved||profile.connection==="unavailable"||!profile.enabled.length);
  // A privilege/storage/connection change immediately unmounts the form and
  // clears the open flag; a later authorization change must not reopen it.
  useEffect(()=>{if(!permitted)setOpen(false);},[permitted]);
@@ -25,6 +25,7 @@ export function BrokerCredentials({profile,team,refresh}:{profile:Profile;team:T
  const environment=route.environment;
  if(team.role==="viewer")return <p>Viewer access · An analyst role is required to link your own account.</p>;
  if(!team.protectedStorage)return <p>Protected storage is unavailable. No keys can be submitted.</p>;
+ if(disabledProfile)return <p role="alert">{message}</p>;
  if(!permitted)return null;
  const breeze=environment==="breeze-read",groww=environment==="groww-read";
  const fields:Field[]=breeze?["clientId","secret","token"]:route.oauth?["clientId","secret"]:route.crypto?["token","feedToken"]:
@@ -48,7 +49,7 @@ export function BrokerCredentials({profile,team,refresh}:{profile:Profile;team:T
     await workspace.changeAccess({action:"save",environment,previous:saved?.revision??null,accountId:value("accountId"),
       expires,credentials,consent:data.has("consent")});
     setOpen(false);await refresh();setMessage("Saved securely. Choose Connect to verify the account.");
-  }catch(e){setMessage(accessError(e));}
+  }catch(e){setMessage(accessError(e));if(unavailableProfile(e)){setOpen(false);setDisabledProfile(true);void refresh();}}
   finally{setBusy(false);}
  }
  async function forget(){
@@ -79,5 +80,32 @@ export function BrokerCredentials({profile,team,refresh}:{profile:Profile;team:T
    </form>}
   </BrokerOverlay>
   {!open&&message&&<p role="status">{message}</p>}
+ </div>;
+}
+
+// Dormant profiles cannot accept credentials. Only the owner's previously saved
+// revision can be removed; never infer activation from saved metadata.
+export function DormantCredentialRemoval({scope,entry,refresh}:{scope:string;entry:{environment:string;revision:string;label:string};refresh:()=>Promise<unknown>}){
+ const {workspace}=useSessionFoundation();
+ const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
+ const pending=useRef(false);
+ const current=()=>scope===JSON.stringify(workspace.viewKey("broker-directory"))&&
+   ["account.read","catalog.read"].every(permission=>workspace.snapshot().session?.permissions.includes(permission as "account.read"|"catalog.read"));
+ async function forget(){
+   if(pending.current||!current()||!window.confirm("Remove saved credentials for "+entry.label+"? Revoke the key at the broker separately.")||!current())return;
+   pending.current=true;setBusy(true);setNotice("");
+   try{
+     await workspace.changeAccess({action:"forget",environment:entry.environment,previous:entry.revision});
+     if(!current())return;
+     setNotice("Credentials removed. Revoke the key at the broker separately.");
+     await refresh();
+   }catch(e){if(current())setNotice(accessError(e));}
+   finally{pending.current=false;if(current())setBusy(false);}
+ }
+ return <div className="personal-credentials">
+   <h3>{entry.label}</h3>
+   <p>This connection profile is currently unavailable. Remove its saved local credentials and revoke the key separately at the broker.</p>
+   <button type="button" disabled={busy} onClick={forget}>Remove credentials</button>
+   {notice&&<p role="status">{notice}</p>}
  </div>;
 }

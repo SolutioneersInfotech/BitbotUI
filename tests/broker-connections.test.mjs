@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {randomUUID} from "node:crypto";
 import {Workspace} from "../client/src/session/workspace.ts";
-import {connected,adapter,supports,oauthDestination,matchesRead} from "../client/src/session/broker-read.ts";
+import {connected,adapter,supports,oauthDestination,matchesRead,dormantSavedCredentials,readError} from "../client/src/session/broker-read.ts";
 import {resolveSelection} from "../client/src/session/workspace-selection.ts";
 
 const origin="https://terminal.invalid";
@@ -112,7 +112,7 @@ test("read-only views preserve native units, unavailable amounts and the executi
    data:{balances:[{asset:"USD",balance:"42",available:"0",blockedMargin:"42"}],
     positions:[{productId:"84",symbol:"BTCUSD",size:"-2",entryPrice:"40125.75"}]}}));
  assert.match(delta(["balances","positions"]),/Delta India balances.*USD.*BTCUSD.*-2.*40,125.75/);
- assert.doesNotMatch(delta(["balances"]),/BTCUSD|open positions/);
+ assert.doesNotMatch(delta(["balances"]),/BTCUSD|reported positions/);
  for(const [name,label] of [["groww","Clear cash"],["breeze","Unallocated balance"]]){
    const holdings=render(h(Inventory,{profile:{...profile(name),enabled:["balances","holdings"]},
       data:{currency:"INR",balance:"123.001",holdings:[{symbol:"EXAMPLE",isin:"INE000A01010",quantity:"4"}]}}));
@@ -182,4 +182,40 @@ for(const provider of ["groww","breeze"])test(provider+" only accepts its own re
  snapshot.environment=provider==="breeze"?"groww-read":"breeze-read";
  await assert.rejects(read());
  await w.brokerCommand(p,"disconnect");
+});
+
+
+test("default-off profiles expose only unique prior saved metadata, never infer availability",()=>{
+ const saved=[...["india-production","groww-read","breeze-read","unknown-read"].map(environment=>({environment,revision:randomUUID()}))];
+ assert.deepEqual(dormantSavedCredentials([],saved).map(r=>r.environment),["india-production","groww-read","breeze-read"]);
+ assert.deepEqual(dormantSavedCredentials([{environment:"groww-read"}],saved).map(r=>r.environment),["india-production","breeze-read"]);
+ assert.deepEqual(dormantSavedCredentials([],[]),[]);
+ assert.deepEqual(dormantSavedCredentials([],[saved[0],{...saved[0],revision:randomUUID()}]),[]);
+});
+test("guarded production profiles accept account-only capability and preserve specific denial",async t=>{
+ let calls=0;
+ const w=await workspace(t,async(req,url)=>{
+   calls++;
+   assert.match(url.pathname,/\/broker-connections\/(groww|breeze|delta-india)\/(read|connect|disconnect)$/);
+   return Response.json({code:"broker_profile_unavailable",details:"not for display"},{status:403});
+ });
+ for(const [provider,environment,enabled] of [
+   ["delta-india","india-production",["balances","positions"]],
+   ["groww","groww-read",["balances","holdings"]],
+   ["breeze","breeze-read",["balances","holdings"]],
+ ]){
+   const p={...profile(provider),environment,enabled};
+   assert.ok(adapter(p));
+   assert.equal(supports(p,"account"),true);
+   assert.equal(supports(p,"quote"),false);
+   assert.equal(supports({...p,enabled:[...enabled,"quotes"]},"account"),false);
+   assert.equal(adapter({...p,enabled:[...enabled,"submit"]}),undefined);
+   await assert.rejects(w.brokerRead({...p,enabled:[...enabled,"quotes"]},{resource:"account"},signal()),{status:403});
+   await assert.rejects(w.brokerRead(p,{resource:"account"},signal()),e=>{
+     assert.equal(e.code,"broker_profile_unavailable");assert.match(readError(e),/currently unavailable/);return true;
+   });
+   for(const action of ["connect","disconnect"])await assert.rejects(w.brokerCommand(p,action),{status:403,code:"broker_profile_unavailable"});
+ }
+ assert.equal(calls,9);
+ assert.equal(w.snapshot().phase,"ready");
 });

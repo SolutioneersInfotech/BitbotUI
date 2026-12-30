@@ -1,7 +1,7 @@
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
 import {useSessionFoundation} from "./provider";
-import {connected,readError,supports,type Profile,type Read,type Observation} from "./broker-read";
+import {connected,readError,supports,unavailableProfile,type Profile,type Read,type Observation} from "./broker-read";
 import type {components} from "../api/futures.generated";
 
 export type Models=components["schemas"];
@@ -40,6 +40,6 @@ export function Evidence({result}:{result:ReturnType<typeof useObservation>}){
     value?.freshness==="fresh"&&age>=0&&age<15000?"Fresh":"Stale";
   return <small className="broker-summary">
     {value&&time!==undefined&&<span>{label} · {new Date(time).toLocaleString()} · REST{value.stream?" · Stream hints":""} </span>}
-    {error?<span role="alert">{readError(error)} <button onClick={result.retry}>Retry</button></span>:!value?"Loading observations…":null}
+    {error?<span role="alert">{readError(error)} {!unavailableProfile(error)&&<button onClick={result.retry}>Retry</button>}</span>:!value?"Loading observations…":null}
   </small>;
 }

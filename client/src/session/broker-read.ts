@@ -22,10 +22,32 @@ const routes = [
   ["binance-usdm-demo","binance","binance-usdm-demo",validators.CryptoRead],
 ] as const;
 
+const guardedProfiles={
+  "india-production":{label:"Delta India production read-only",operations:["balances","positions"]},
+  "groww-read":{label:"Groww",operations:["balances","holdings"]},
+  "breeze-read":{label:"ICICI Direct Breeze",operations:["balances","holdings"]},
+} as const;
+function guarded(environment:string){
+  return Object.hasOwn(guardedProfiles,environment)?guardedProfiles[environment as keyof typeof guardedProfiles]:undefined;
+}
+export function dormantSavedCredentials(profiles:Profile[],saved:{environment:string;revision:string}[]){
+  return saved.flatMap(entry=>{
+    const route=guarded(entry.environment);
+    return route&&!profiles.some(p=>p.environment===entry.environment)&&saved.filter(s=>s.environment===entry.environment).length===1?
+      [{...entry,label:route.label}]:[];
+  });
+}
+export function unavailableProfile(error:unknown){
+  return (error as {status?:number;code?:string}|null)?.status===403&&
+    (error as {code?:string})?.code==="broker_profile_unavailable";
+}
+
 export function adapter(p:Profile) {
   const row = routes.find(([env,provider])=>p.environment===env && provider===p.provider);
   if (!row || p.execution!==false || p.synthetic) return;
   const [environment,,route,validate,oauth] = row;
+  const qualification=guarded(environment);
+  if(qualification&&p.enabled.some(op=>!(qualification.operations as readonly string[]).includes(op)))return;
   const delta = validate === validators.DeltaIndiaRead;
   const crypto = delta || validate === validators.CryptoRead;
   const access = crypto && !delta ? "testnet" : environment==="dhan-sandbox" ? "sandbox" : "production-read";
@@ -39,6 +61,7 @@ export function connected(p:Profile,now=Date.now()) {
   return !!adapter(p) && p.connection==="connected" && !!p.enabled.length && (p.expiresAt??0)>now;
 }
 export function supports(p:Profile,resource:Read["resource"]) {
+  if (guarded(p.environment))return !!adapter(p)&&resource==="account"&&p.enabled.includes("balances");
   if (resource==="account") return p.enabled.includes("balances");
   return p.enabled.includes(resource==="quote"?"quotes":resource);
 }
@@ -71,6 +94,7 @@ export function matchesRead(p:Profile,q:Read,data:Observation){
   return true;
 }
 export function readError(error:unknown) {
+  if(unavailableProfile(error))return "This read-only profile is currently unavailable. Check Integrations; do not enter keys while unavailable.";
   switch((error as {status?:number})?.status){
     case 403:return "Access denied. Verify your account grant and reauthorize in Integrations.";
     case 422:return "Unsupported request. Check the instrument identifier, date and enabled capabilities.";
