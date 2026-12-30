@@ -827,6 +827,8 @@ with sync_playwright() as pw:
         symbol=track.locator('a').nth(1)
         symbol.focus()
         expect(track).to_have_css('animation-play-state','paused')
+        expect(p.locator('.atlas-health')).to_have_text('TESTNET')
+        expect(p.locator('.atlas-health')).to_have_attribute('data-warning','true')
         assert 'Delayed' in track.locator('a').nth(2).get_attribute('aria-label')
         p.keyboard.press('Enter')
         chart=p.get_by_role('combobox',name='Chart instrument')
@@ -850,7 +852,8 @@ with sync_playwright() as pw:
         public_chart(1)
         button('Add to watchlist').click()
         btc_ticker()
-        p.locator('.b16-market button').filter(has_text='ETHUSD').click()
+        button('Watchlist').click()
+        p.get_by_role('dialog',name='Watchlist').get_by_role('button',name='ETHUSD').click()
         public_chart(1)
         btc_ticker()
         p.go_back()
@@ -861,7 +864,7 @@ with sync_playwright() as pw:
         # Switch chart types without loading another document or changing the pathname.
         pick_url='/analysis?pickId='+pick_id+'&revision=1&mode=testnet'
         p.evaluate('url=>history.pushState(null,"",url)',pick_url)
-        pick=p.get_by_label('Synthetic high, low and close chart',exact=True)
+        pick=p.get_by_label('Authorized high, low and close chart',exact=True)
         expect(pick).to_be_visible()
         expect(chart).to_have_count(0)
         btc_ticker()

@@ -62,8 +62,9 @@ export function Ticker(){
   // Keep constant cell widths and a stable track across price-only refreshes.
   const count=Math.max(1,Math.ceil(14/Math.max(1,prices.length)));
   return <div className="atlas-feed" role="region" aria-label="Delta India TESTNET · 24-hour change">
-    <span className="atlas-health" data-warning={!!message||delayed} title="Delta India public TESTNET prices · 24h change">
-      TESTNET · {transport}{!message&&delayed?" · Delayed":""}
+    <span className="atlas-health" data-warning={!!message||delayed}
+      title={`Delta India public TESTNET prices · 24h change · ${transport}${!message&&delayed?" · Delayed":""}`}>
+      TESTNET{transport==="WS"?" · WS":""}
     </span>
     {message?<span role="status">{message}</span>:<>
       <div className="atlas-window" ref={windowRef} data-static={reduced}
