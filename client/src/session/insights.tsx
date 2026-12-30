@@ -1,5 +1,6 @@
 import {Link} from "wouter";
-import {type ReactNode} from "react";
+import {useState,type ReactNode} from "react";
+import {BacktestControls,StrategyBacktest,type BacktestMarket} from "./strategy-backtests";
 import {formatDecimal as amount} from "@/components/terminal/financial";
 import {Metrics,Table,type Models} from "./futures/shared";
 import {TestnetProjection} from "./integrations";
@@ -24,16 +25,48 @@ const testnetRules:Record<string,string>={
  "TA-003.futures@1":"Compares the close with its five-bar mean when the candle range is below 3% of the close.",
  "TA-004.futures@1":"Mean reversion signal beyond 0.5% either side of the five-bar closing mean."
 };
+const candleRules=new Map([
+ ["grid.futures@1",{
+  style:"Range trading",
+  rule:"Buy below or sell above the prior 20-bar mean at 1%, 2% and 3% crossings. Close the basket on a return to the mean.",
+  risk:"Each level adds exposure. A sustained trend can compound losses. This grid uses market orders on candle closes, with no resting limits."
+ }],
+ ["donchian.futures@1",{
+  style:"Trend following",
+  rule:"Enter on a fresh close above the prior 20 highs or below the prior 20 lows. Exit on a break of the opposite 10-bar boundary.",
+  risk:"False breakouts can cause repeated losses in sideways markets."
+ }],
+ ["bands.futures@1",{
+  style:"Mean reversion",
+  rule:"Enter when price closes back inside the 20-bar Bollinger Bands (two standard deviations). Exit at the moving average.",
+  risk:"A strong trend can resume before price returns to the average."
+ }]
+]);
+
+export function CandleStrategyNote({id}:{id:string}){
+ const note=candleRules.get(id);
+ if(!note)return null;
+ return <div className="strategy-note">
+  <small>Experimental · {note.style}</small>
+  <p>{note.rule}</p>
+  <small>{note.risk}</small>
+ </div>;
+}
+
 export function Strategies({items,mode,ready}:{items:Strategy[];mode:"testnet"|"paper";ready:boolean}){
  const {list,control}=useLayoutSwitch("strategies");
+ const [market,selectMarket]=useState<BacktestMarket>("Crypto");
  return <section className="strategy-catalogue">
   <div className="strategy-toolbar"><h2>Strategy catalogue</h2>{control}</div>
   {items.length>0?<p>{mode==="testnet"?"Configure contracts, exposure cap, daily loss, leverage and stop / target percentages.":"Configure a virtual wallet, scenario and timeframe. Eligibility varies by instrument."}</p>:<p>No authorized strategies available.</p>}
+  {mode==="testnet"&&items.length>0&&<BacktestControls market={market} select={selectMarket}/>}
   <div className={list?"strategy-list":"ws-grid"}>
    {items.map(s=><article key={s.id} className="ws-panel">
-    <div>
+    <div className="strategy-summary">
      <h2>{s.label}</h2>
-     <p>{(mode==="testnet"?testnetRules[s.id]:explanations[s.label.toLowerCase()])??"No strategy description supplied."}</p>
+     {mode==="testnet"&&candleRules.has(s.id)?<CandleStrategyNote id={s.id}/>:
+      <p>{(mode==="testnet"?testnetRules[s.id]:explanations[s.label.toLowerCase()])??"No strategy description supplied."}</p>}
+     {mode==="testnet"&&<StrategyBacktest market={market} id={s.id}/>}
     </div>
     <details>
      <summary>Eligible instruments {ready&&<span>({s.instruments.length})</span>}</summary>
