@@ -301,9 +301,10 @@ with sync_playwright() as p:
         expect(other.get_by_role("alert")).to_contain_text("changed in another tab")
         expect(other.get_by_role("radio", name="Manual only")).to_be_checked()
         expect(other.get_by_role("button", name="Save settings")).to_be_disabled()
-        other.keyboard.press("Escape")
-        settings(other, "on")
         other.bring_to_front()
+        other.keyboard.press("Escape")
+        expect(other.get_by_role("dialog", name="Market settings")).to_have_count(0)
+        settings(other, "on")
         other.evaluate("refresh()")
         assert other.evaluate("requests") == 0
         other.close()
