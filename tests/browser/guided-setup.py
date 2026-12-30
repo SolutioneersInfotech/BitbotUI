@@ -1,0 +1,141 @@
+"""Compiled onboarding journeys. All backend responses synthetic; no mutations allowed."""
+import os, uuid
+from pathlib import Path
+from datetime import datetime,timedelta,timezone
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright,expect
+
+dist=Path(os.environ["TA_STANDARD_DIST"])
+origin="https://terminal.invalid"
+tenant,user,first,second=[str(uuid.uuid4()) for _ in range(4)]
+expiry=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(timespec="milliseconds").replace("+00:00","Z")
+spec={"id":"fixture.btc.paper.1","label":"Synthetic coin","scenarios":["synthetic"],"source":"Synthetic PAPER","market":"crypto","kind":"perpetual",
+       "eligibleStrategies":["trend"],"frames":["5m"],"capital":{"min":"100","max":"10000","currency":"USD"},"lifecycle":["start","pause","resume","stop"]}
+board={"mode":"PAPER","profile":"broker-selection-v1","instruments":[spec],"strategies":[{"id":"trend","label":"Trend Rider"}],
+       "frames":["5m"],"blocked":[],"items":[],"brokers":[{"provider":"synthetic-primary","label":"Synthetic","environment":"PAPER","mode":"PAPER",
+       "synthetic":True,"execution":True,"markets":["crypto"],"instruments":[spec["id"]],"accounts":[
+           {"id":first,"label":"First wallet","virtual":True},{"id":second,"label":"Second wallet","virtual":True}]}]}
+delta={"provider":"delta-india","environment":"india-testnet","mode":"TESTNET","state":"disconnected","enrolled":False,
+       "accountHint":None,"lastVerifiedAt":None,"lastError":None,"balances":[],"positions":[],"orders":[],"fills":[],"instruments":[],
+       "pnl":{"realized":None,"unrealized":None,"currency":None}}
+posts=[]
+def router(full):
+    def route(r):
+        u=urlsplit(r.request.url)
+        if u.hostname!="terminal.invalid":return r.abort()
+        if r.request.method!="GET":
+            posts.append(u.path);return r.fulfill(status=403,json={})
+        if not u.path.startswith("/api/v1/"):
+            path=dist/u.path.lstrip("/")
+            return r.fulfill(path=path if path.is_file() else dist/"index.html")
+        key=u.path[len("/api/v1"):]
+        if key=="/session":
+            return r.fulfill(json={"tenantId":tenant,"userId":user,"sessionRevision":"1","expiresAt":expiry,
+                "csrfToken":"x"*43,"permissions":["catalog.read","account.read"]+(["bot.manage","audit.read"] if full else [])})
+        if key=="/tenants":return r.fulfill(json={"items":[{"tenantId":tenant,"displayName":"Practice workspace","state":"active"}]})
+        if key in ("/modes/PAPER/accounts","/modes/BACKTEST/accounts"):
+            mode=key.split("/")[2]
+            return r.fulfill(json={"items":[{"scope":{"tenantId":tenant,"accountId":account,"mode":mode},"providerId":"fixture",
+                    "label":label,"baseCurrency":"USD","positionMode":"netted","state":"ready","version":"1","permissions":["account.read"]}
+                    for account,label in [(first,"First wallet"),(second,"Second wallet")]]})
+        if key=="/workspace-access":return r.fulfill(json={"role":"owner" if full else "viewer","members":[],"invitations":[],"saved":[],"protectedStorage":True,"invited":False})
+        if key=="/continuous":return r.fulfill(json=board if full else {"items":[]})
+        if key=="/testnet/broker":return r.fulfill(json=delta if full else {})
+        if key=="/broker-connections":return r.fulfill(json={"items":[]})
+        return r.fulfill(status=503,json={})
+    return route
+
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
+    context=browser.new_context(viewport={"width":1440,"height":900})
+    context.route("**/*",router(True))
+    page=context.new_page()
+    errors=[]
+    page.on("pageerror",lambda error:errors.append(str(error)))
+    page.goto(origin)
+    guide=page.get_by_role("dialog")
+    expect(guide.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
+    guide.get_by_role("button",name="Profile & Workspace",exact=True).click()
+    expect(page).to_have_url(origin+"/settings")
+    expect(page.get_by_role("heading",name="Your profile")).to_be_visible()
+    expect(guide).to_have_count(0)
+    page.get_by_role("button",name="Open welcome guide").click()
+    expect(guide.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
+    guide.get_by_role("button",name="Next",exact=True).click()
+    expect(guide.get_by_role("heading",name="Choose your starting workspace")).to_be_visible()
+    guide.get_by_role("button",name="Start with PAPER").click()
+    expect(page).to_have_url(origin+"/integrations?setup=paper")
+    expect(page.get_by_role("heading",name="Guided setup · PAPER")).to_be_visible()
+    expect(page.get_by_role("button",name="Simulation",exact=True)).to_have_attribute("aria-pressed","true")
+    expect(page.get_by_role("heading",name="Synthetic PAPER")).to_be_visible()
+    expect(page.get_by_role("heading",name="Delta Exchange India",exact=True)).to_have_count(0)
+    selector=page.get_by_role("combobox",name="PAPER account",exact=True)
+    expect(selector).to_be_visible()
+    active_before=page.locator(".atlas-mode").inner_text()
+    # Choosing a guide route does not select or connect anything. A PAPER
+    # choice remains an explicit local workspace action.
+    selector.select_option(label="PAPER · Synthetic · Second wallet")
+    expect(page.get_by_role("button",name="Use workspace",exact=True)).to_be_enabled()
+    assert page.locator(".atlas-mode").inner_text()==active_before
+    page.get_by_role("button",name="Use workspace",exact=True).click()
+    expect(page.locator(".atlas-mode")).to_contain_text("Second wallet")
+    page.set_viewport_size({"width":390,"height":844})
+    page.get_by_role("button",name="Open welcome guide").click()
+    expect(guide.get_by_role("heading",name="Choose your starting workspace")).to_be_visible()
+    assert guide.bounding_box()["width"]<=390
+    guide.get_by_role("button",name="Set up Delta TESTNET").click()
+    expect(page).to_have_url(origin+"/integrations?setup=delta-testnet")
+    expect(page.get_by_role("heading",name="Guided setup · Delta TESTNET")).to_be_visible()
+    expect(page.get_by_role("searchbox",name="Search brokers")).to_have_value("Delta")
+    expect(page.get_by_role("heading",name="Delta Exchange India",exact=True)).to_be_visible()
+    expect(page.get_by_role("heading",name="Synthetic PAPER")).to_have_count(0)
+    expect(page.locator(".atlas-mode")).to_contain_text("Second wallet")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),"Delta guided setup overflows narrow viewport"
+    # The private form stays closed until the user intentionally opens it;
+    # this test never enters or submits any credentials.
+    expect(page.get_by_label("TESTNET API Key",exact=True)).to_have_count(0)
+    expect(page.get_by_role("button",name="Connect TESTNET",exact=True)).to_be_visible()
+    page.get_by_role("button",name="Connect TESTNET",exact=True).click()
+    expect(page.get_by_label("TESTNET API Key",exact=True)).to_be_visible()
+    page.get_by_role("button",name="Cancel",exact=True).click()
+    page.set_viewport_size({"width":1440,"height":900})
+    page.get_by_role("button",name="Open welcome guide").click()
+    expect(guide.get_by_role("heading",name="Choose your starting workspace")).to_be_visible()
+    guide.get_by_role("checkbox",name="Don't show again").check()
+    guide.get_by_role("button",name="Skip tour").click()
+    page.goto(origin)
+    expect(page.get_by_role("button",name="Open welcome guide")).to_be_visible()
+    expect(guide).to_have_count(0)
+    page.reload()
+    expect(page.get_by_role("button",name="Open welcome guide")).to_be_visible()
+    expect(guide).to_have_count(0)
+    page.get_by_role("button",name="Open welcome guide").click()
+    expect(guide.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
+    guide.get_by_role("button",name="Skip tour").click()
+    assert not errors,errors
+    context.close()
+
+    # Narrow viewport and a separate new limited-permission browser: no
+    # execution setup is advertised, including when a URL hint is supplied.
+    limited=browser.new_context(viewport={"width":390,"height":844})
+    limited.route("**/*",router(False))
+    page=limited.new_page()
+    page.goto(origin)
+    guide=page.get_by_role("dialog")
+    expect(guide.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
+    guide.get_by_role("button",name="Next",exact=True).click()
+    expect(guide.get_by_role("heading",name="Choose your starting workspace")).to_be_visible()
+    expect(guide.get_by_role("button",name="Start with PAPER")).to_have_count(0)
+    expect(guide.get_by_role("button",name="Set up Delta TESTNET")).to_have_count(0)
+    expect(guide.get_by_role("button",name="Integrations",exact=True)).to_be_visible()
+    assert guide.bounding_box()["width"]<=390
+    guide.get_by_role("button",name="Skip tour").click()
+    page.goto(origin+"/integrations?setup=delta-testnet")
+    expect(page.get_by_role("heading",name="Guided setup · Delta TESTNET")).to_be_visible()
+    expect(page.get_by_role("button",name="Connect TESTNET",exact=True)).to_have_count(0)
+    expect(page.get_by_text("Delta India TESTNET requires account, bot and audit access.",exact=True)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),"Guided setup overflows narrow viewport"
+    assert posts==[],posts
+    limited.close()
+    browser.close()
+print("PASS: guided browser profile, resumable PAPER/Delta setup, explicit local wallet selection, persistent opt-out, mobile restricted setup and no mutations")

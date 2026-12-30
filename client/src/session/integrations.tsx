@@ -1,4 +1,5 @@
-import {TestnetSync,useTestnetBroker,verificationTime} from "./testnet-sync";
+import {TestnetSync,useTestnetBroker} from "./testnet-sync";
+import {DeltaKey} from "./delta-key";
 import {BrokerSetup} from "./broker-setup";
 import {Confirm} from "./desk";
 import {useState} from "react";
@@ -7,7 +8,7 @@ import {DataState} from "@/components/terminal/states";
 import {formatDecimal,formatLeverage} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
 import {standardEnabled} from "./demo-gate";
-import {Button,FuturesData,Header,Metrics,Table,useTableWindow,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
+import {Button,FuturesData,Header,Table,useTableWindow,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
 import "./futures/terminal.css";
 
 function ReadOnlyProjection({data}:{data:Models["BrokerSnapshot"]}) {
@@ -138,10 +139,11 @@ export function TestnetProjection({status,portfolio=false}:{portfolio?:boolean;s
     </div>;
 }
 
-function DeltaTestnetIntegration({active}:{active:boolean}) {
+function DeltaTestnetIntegration({active,selectDelta}:{active:boolean;selectDelta?:()=>void}) {
     const {workspace}=useSessionFoundation();
     const {query,status:verifiedStatus,displayCurrent}=useTestnetBroker();
     const action=useFuturesAction();
+    const [editing,setEditing]=useState(false);
     const [apiKey,setApiKey]=useState("");
     const [apiSecret,setApiSecret]=useState("");
     const [accountId,setAccountId]=useState("");
@@ -151,39 +153,51 @@ function DeltaTestnetIntegration({active}:{active:boolean}) {
         action.run(kind,async(api,signal)=>{
             const next=await fn(api);
             signal.throwIfAborted();
+            if(next.enrolled&&next.state==="connected")setEditing(false);
             workspace.queries.setQueryData(key,next);
             void workspace.queries.invalidateQueries({queryKey:workspace.viewKey("futures:PAPER:testnet-bots")});
         });
     };
 
-    return <div className="futures-terminal futures-stack">
-        <TestnetSync status={verifiedStatus} current={displayCurrent}/>
-        <Header title="Delta India connection"
-            description="TESTNET only · Credentials are verified and encrypted on the server."/>
-        <FuturesData query={query}>{status=><>
-            <section className="futures-panel space-y-3" aria-label="Delta Exchange India TESTNET enrollment">
-                <div className="futures-section-title">
-                    <h2>Delta Exchange India · TESTNET</h2>
-                    <span>Authorization · {status.enrolled?"Enrolled":"Not enrolled"}</span>
+    return <>
+        <article className="ws-panel delta-card">
+            <h2 className="broker-brand"><img src="/brokers/delta.png" alt="" width={32} height={32}/>Delta Exchange India</h2>
+            <section className="delta-body" aria-label="Delta Exchange India TESTNET enrollment">
+                <div className="broker-tags">
+                    <span>TESTNET</span><span>Crypto futures</span>
+                    <strong>{query.isError?"Status unavailable":!verifiedStatus?"Checking…":!verifiedStatus.enrolled?"Not enrolled":
+                        displayCurrent?"Connected":"Enrolled · Check connection"}</strong>
                 </div>
-                <Metrics items={[
-                    {label:"Connectivity",value:status.state},
-                    {label:"Account",value:status.accountHint?"••••"+status.accountHint.slice(-4):status.enrolled?"Masked":"Not enrolled"},
-                    {label:"Verified at",value:status.lastVerifiedAt?<span className="verification-time">{verificationTime(Date.parse(status.lastVerifiedAt))}</span>:"—"},
-                    {label:"Synchronization",value:displayCurrent?"Verified":"Unverified"},
-                ]}/>
-                {active&&status.enrolled&&status.state==="connected"&&<p role="status"><Link href="/portfolio">View balances, positions and fills in Portfolio</Link></p>}
-                {status.state==="disconnected"&&<DataState state="unavailable">Broker disconnected. Submit Delta Exchange India TESTNET API credentials to verify connectivity.</DataState>}
-                {status.state==="unauthorized"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET rejected the credentials."}</DataState>}
-                {status.state==="error"&&<DataState state="error">{status.lastError??"Delta Exchange India TESTNET unreachable."}</DataState>}
+                <TestnetSync status={verifiedStatus} current={displayCurrent}/>
+                <FuturesData query={query}>{status=><>
                 {action.problem&&<DataState state="error">{action.problem}</DataState>}
-
-                <BrokerSetup id="india-testnet" label="Delta India TESTNET"/>
-                {status.state!=="connected"?<form className="bot-config" onSubmit={e=>{
+                {!status.enrolled&&<p>Connect your Delta India demo account. Credentials are verified and encrypted on the server.</p>}
+                {!status.enrolled&&status.lastError&&<p role="alert">{status.lastError}</p>}
+                {status.enrolled&&<>
+                    {!action.busy&&<DeltaKey key={status.accountHint} hint={status.accountHint}/>}
+                    {displayCurrent?<p>{status.instruments.length} instruments · {status.positions.length} positions · {status.orders.length} open orders</p>:
+                        <p>Refresh the snapshot to verify current positions and balances.</p>}
+                    <div className="broker-tools">
+                        {selectDelta&&!active&&displayCurrent&&<button onClick={selectDelta}>Use workspace</button>}
+                        <Button disabled={Boolean(action.busy)} onClick={()=>run("refresh",api=>api.testnetRefresh())}>Refresh snapshot</Button>
+                        <Confirm name="Disconnect TESTNET" disabled={Boolean(action.busy)} description="Verify open orders and positions first. Disconnecting does not prove an account is flat." run={()=>run("disconnect",api=>api.testnetDisconnect())}/>
+                    </div>
+                    {active&&displayCurrent&&<div className="broker-resources">
+                        <Link href="/portfolio">Portfolio</Link><Link href="/Automation-page">Automation Studio</Link>
+                    </div>}
+                </>}
+                {(!status.enrolled||status.state!=="connected")&&<>
+                <div className="broker-tools">
+                    <button type="button" className="delta-connect" aria-expanded={editing} disabled={!!action.busy}
+                        onClick={()=>{setApiKey("");setApiSecret("");setAccountId("");setEditing(!editing);}}>
+                        {editing?"Cancel":status.enrolled?"Update TESTNET credentials":"Connect TESTNET"}
+                    </button>
+                </div>
+                {editing&&<form className="delta-enroll" onSubmit={e=>{
                     e.preventDefault();
                     const k=apiKey.trim(), s=apiSecret.trim(), a=accountId.trim();
                     if(k.length<8||s.length<8||action.busy||(a&&!/^\d+$/.test(a)))return;
-                    setApiKey("");setApiSecret("");
+                    setApiKey("");setApiSecret("");setAccountId("");
                     run("enroll",api=>api.testnetEnroll({provider:"delta-india",environment:"india-testnet",apiKey:k,apiSecret:s,...(a?{accountId:a}:{})}));
                 }}>
                     <label>TESTNET API Key<input className="terminal-button" type="password" autoComplete="off" required minLength={8} value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label>
@@ -194,20 +208,20 @@ function DeltaTestnetIntegration({active}:{active:boolean}) {
                     <button className="terminal-button futures-primary" type="submit" disabled={Boolean(action.busy)||apiKey.trim().length<8||apiSecret.trim().length<8}>
                         {action.busy==="enroll"?"Verifying…":"Verify & connect TESTNET"}
                     </button>
-                </form>:<div className="futures-actions">
-                    <Button disabled={Boolean(action.busy)} onClick={()=>run("refresh",api=>api.testnetRefresh())}>Refresh snapshot</Button>
-                    <Confirm name="Disconnect TESTNET" disabled={Boolean(action.busy)} description="Verify open orders and positions first. Disconnecting does not prove an account is flat." run={()=>run("disconnect",api=>api.testnetDisconnect())}/>
-                    {active&&<Link className="terminal-button" href="/Automation-page">Open TESTNET Automation</Link>}
-                </div>}
+                </form>}
+                </>}
+                </>}</FuturesData>
+                <BrokerSetup id="india-testnet" label="Delta India TESTNET"/>
             </section>
-            {status.state==="connected"&&(!displayCurrent?
-                <DataState state="stale">Refresh to verify account positions and balances. {status.lastError}</DataState>:<TestnetProjection status={status}/>)}
-        </>}</FuturesData>
-    </div>;
+        </article>
+        {verifiedStatus&&displayCurrent&&<div className="futures-terminal broker-catalogue">
+            <TestnetProjection status={verifiedStatus}/>
+        </div>}
+    </>;
 }
 
-export default function Integrations({activeTestnet=false}:{activeTestnet?:boolean}={}) {
-    if(standardEnabled)return <DeltaTestnetIntegration active={activeTestnet}/>;
+export default function Integrations({activeTestnet=false,selectDelta}:{activeTestnet?:boolean;selectDelta?:()=>void}={}) {
+    if(standardEnabled)return <DeltaTestnetIntegration active={activeTestnet} selectDelta={selectDelta}/>;
     const query=useFuturesQuery("PAPER","broker-catalogue",api=>api.brokerCatalogue());
     return <div className="futures-terminal futures-stack">
         <Header title="Integrations" description="Inspect approved testnet connector capabilities and scoped read-only projections."/>

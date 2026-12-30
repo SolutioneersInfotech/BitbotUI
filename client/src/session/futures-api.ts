@@ -50,6 +50,8 @@ export function futuresApi(ctx:Context) {
         botCommand:(body:Models["BrokerBotCommand"],key:string)=>checked(
             ()=>client.POST("/continuous",{...options,params:{header:headers(key),query:{profile:"broker-selection-v1"}},body}),validate.BotReply),
         testnetBrokerStatus:()=>checked(()=>client.GET("/testnet/broker",options),validate.TestnetBrokerStatus),
+        testnetRevealKey:()=>checked(
+            ()=>client.POST("/testnet/broker/reveal-key",{...options,params:{header:ctx.headers()},body:{}}),validate.TestnetKeyIdentifier),
         testnetEnroll:(body:Models["TestnetEnrollRequest"])=>checked(
             ()=>client.POST("/testnet/broker/enroll",{...options,headers:ctx.headers(),body}),validate.TestnetBrokerStatus),
         testnetRefresh:()=>checked(

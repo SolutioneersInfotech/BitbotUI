@@ -9,7 +9,7 @@ import {brokerInstruments,instrumentSelection,validBotSelection,contractState} f
 import {needsBoardRead,paperDisplay} from "./delivery";
 import {useSessionFoundation} from "./provider";
 import {useEffect,useState,useSyncExternalStore} from "react";
-import {RefreshCw} from "lucide-react";
+import {Pause,Play,RefreshCw,Square} from "lucide-react";
 import {formatDecimal} from "@/components/terminal/financial";
 import {DataState} from "@/components/terminal/states";
 import {Button,FuturesData,Header,Metrics,Table,percent,sideLabel,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
@@ -193,13 +193,15 @@ function Dashboard({board,fixed,refresh,stale,eligibilityStale,title="Paper bots
         <div className={"studio-cards"+(desk.compact?" studio-list":"")}>{visible.map(b=>{
             const instrument=board.instruments.find(i=>i.id===b.instrument);
             const expanded=b.id===open;
-            const control=(name:"start"|"pause"|"resume"|"stop")=>name==="stop"?<Confirm name="Stop" disabled={busy||!instrument?.lifecycle.includes("stop")} description={"Stop new entries on "+b.instrument+"? Any remaining position still needs supervision."} run={()=>submit({action:name,id:b.id,revision:b.revision})}/>:<Button disabled={busy||!instrument?.lifecycle.includes(name)||(["start","resume"].includes(name)&&["awaiting_successor","terminal_flat","reconciliation_required"].includes(b.contract.expiryState??""))} primary={name==="start"||name==="resume"}
-                onClick={()=>submit({action:name,id:b.id,revision:b.revision})}>{name[0].toUpperCase()+name.slice(1)}</Button>;
+            const reconcile=b.contract.expiryState==="reconciliation_required";
+            const control=(name:"start"|"pause"|"resume"|"stop")=>name==="stop"?<Confirm name="Stop" icon={<Square size={12} aria-hidden="true"/>} disabled={busy||!instrument?.lifecycle.includes("stop")} description={"Stop new entries on "+b.instrument+"? Any remaining position still needs supervision."} run={()=>submit({action:name,id:b.id,revision:b.revision})}/>:<Button disabled={busy||!instrument?.lifecycle.includes(name)||(["start","resume"].includes(name)&&["awaiting_successor","terminal_flat","reconciliation_required"].includes(b.contract.expiryState??""))} primary={name==="start"||name==="resume"}
+                onClick={()=>submit({action:name,id:b.id,revision:b.revision})}>{name==="pause"?<Pause size={13} aria-hidden="true"/>:<Play size={13} aria-hidden="true"/>}{name[0].toUpperCase()+name.slice(1)}</Button>;
             return <article className="futures-panel bot-card" key={b.id} aria-label={family(board,b.variant)}>
-                <BotSummary instrument={instrument?.label??b.instrument} strategy={family(board,b.variant)} frame={b.frame}
-                    status={<span className="bot-state" data-state={b.state}>{rows.find(r=>r.id===b.id)?.state}</span>}
+                <BotSummary id={b.id} instrument={instrument?.label??b.instrument} description={family(board,b.variant)+" · "+b.frame}
+                    state={reconcile?"reconciliation_pending":b.state}
+                    label={reconcile?"Reconciliation Required":b.state}
                     inventory={b.lots} fills={b.fillCount} realized={value(b.realized)} unrealized={value(b.unrealized)}
-                    note={`#${b.id.slice(0,6)} · USD · ${b.health} · ${stale?"Stale snapshot":b.feed}`}/>
+                    note={`USD · ${b.health} · ${stale?"Stale snapshot":b.feed}`}/>
                 {b.lots!==0&&(b.feed!=="fresh"||!b.stop||!["leased","recent"].includes(b.health))&&
                     <p className="loss">Protection degraded. Check the worker, feed and stop.</p>}
                 <div className="futures-actions">

@@ -14,7 +14,7 @@ const upstox="https://upstox.com/open-demat-account/";
 const guides:Record<SetupId,Guide>={
   "upstox-read":{
     account:upstox,portal:"https://account.upstox.com/developer/apps",action:"Developer apps",
-    steps:["Open or sign in to your Upstox account. TradeAstra uses a registered app, so you don’t need a personal API key.",
+    steps:["Open or sign in to your Upstox account. In Developer apps, create an app using the redirect URL under Set up connection. Save your client ID, API key and secret here.",
       "Choose Connect or Reauthorize here and approve access on Upstox."],
   },
   "upstox-sandbox":{
@@ -24,43 +24,43 @@ const guides:Record<SetupId,Guide>={
   },
   "kite-read":{
     account:"https://signup.zerodha.com/",portal:"https://developers.kite.trade/apps",action:"Kite API keys",
-    steps:["Use a Zerodha trading account. The workspace administrator manages the Kite Connect app and its API key.",
+    steps:["Use a Zerodha trading account. Register a Kite Connect app with the redirect URL shown here and save your client ID, API key and secret.",
       "Choose Connect or Reauthorize here and complete the Kite login."],
   },
   "dhan-read":{
     account:"https://dhan.co/open-demat-account/",portal:"https://web.dhan.co/",action:"Get token on Dhan",
     steps:["Sign in to Dhan Web and open My Profile → DhanHQ Trading APIs to generate an access token.",
-      "Ask your administrator how to store the token securely. Once configured, choose Connect or Reauthorize here."],
+      "Save your own client ID and token under Set up connection. Once configured, choose Connect or Reauthorize here."],
   },
   "dhan-sandbox":{
     portal:"https://cloud.dhanhq.co/",action:"Open Dhan Cloud",
     steps:["Sign in to Dhan Cloud and open Sandbox for your test client ID and access token. Never use a production token.",
-      "Ask your administrator to configure the sandbox credentials securely, then choose Connect or Reauthorize."],
+      "Save your sandbox client ID and token here, then choose Connect or Reauthorize."],
   },
   "angel-read":{
     account:"https://www.angelone.in/open-demat-account",portal:"https://smartapi.angelone.in/apps",action:"SmartAPI keys",
     steps:["Sign in to SmartAPI to manage your app and API key. A key alone won’t link your account.",
-      "Ask your administrator to configure the approved SmartAPI session securely, then choose Connect or Reauthorize here."],
+      "Save your SmartAPI key, session and feed tokens and registered network details here, then choose Connect or Reauthorize here."],
   },
   "fyers-read":{
     account:"https://fyers.in/open-demat-account/",portal:"https://fyers.in/web/api-dashboard/user-apps",action:"API dashboard",
-    steps:["Open or sign in to your FYERS account. The workspace administrator manages the registered app and API credentials.",
+    steps:["Open or sign in to your FYERS account. Create a non-trading app with the redirect URL shown here and save your client ID, app ID and secret.",
       "Choose Connect or Reauthorize here and approve access on FYERS."],
   },
   "bybit-testnet":{
     account:"https://testnet.bybit.com/en/register",portal:"https://testnet.bybit.com/app/user/api-management",action:"Create testnet key",
     steps:["Register on Bybit Testnet and create a system-generated HMAC key with read-only permissions.",
-      "Ask your administrator to configure the testnet key and secret securely. Then choose Connect or Reauthorize."],
+      "Save the testnet UID, key and secret here. Then choose Connect or Reauthorize."],
   },
   "binance-spot-testnet":{
     portal:"https://testnet.binance.vision/",action:"Create Spot testnet key",
     steps:["Sign in with GitHub on the Binance Spot Test Network and generate an HMAC key for that test account.",
-      "Ask your administrator to configure the key securely for Spot testnet reads only. Never reuse a Futures Demo or production key."],
+      "Save the Spot testnet UID, key and secret here, then choose Connect. Never reuse a Futures Demo or production key."],
   },
   "binance-usdm-demo":{
     portal:"https://demo.binance.com/en/my/settings/api-management",action:"Create demo key",
     steps:["Sign in on Binance Demo Trading and open API Management. Create a system-generated HMAC key for USD-M demo reads.",
-      "Ask your administrator to configure the key securely for Futures Demo only. Never reuse a Spot Test Network or production key."],
+      "Save the demo account alias, key and secret here, then choose Connect. Never reuse a Spot Test Network or production key."],
   },
   "india-testnet":{
     account:"https://demo.delta.exchange/",portal:"https://demo.delta.exchange/app/account/manageapikeys",action:"Create demo key",
@@ -84,7 +84,7 @@ export function BrokerSetup({id,label,blocked=false}:{id:SetupId;label:string;bl
     </div>
     <details>
       <summary aria-label={"Setup guide for "+label}>Setup guide</summary>
-      {blocked&&<p>Ask your workspace administrator to enable this profile and confirm your access before creating credentials.</p>}
+      {blocked&&<p>This session cannot link a Delta TESTNET account. Switch to your personal workspace to check your access.</p>}
       <ol>{guide.steps.map(step=><li key={step}>{step}</li>)}</ol>
     </details>
   </div>;

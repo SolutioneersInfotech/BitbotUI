@@ -30,6 +30,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/ta-browser-venv"
           "$RUNNER_TEMP/ta-browser-venv/bin/pip" install playwright==1.62.0
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/explicit-logout.py
+          TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/profile-workspace.py
+          TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/guided-setup.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/grounded-news.py
       - run: npm ci --ignore-scripts --no-audit
         working-directory: contract-source
@@ -43,7 +45,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: SolutioneersInfotech/predator
-          ref: 088fa9c02d4dee3844f7fa2b501ae4e7e779f349
+          ref: d10df0075dfaf35907d1cff8e4997bd30fefba48
           path: futures-contract-source
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit

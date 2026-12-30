@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as directory:
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.environ.get('TA_CHROMIUM_BIN','/usr/bin/chromium'),args=['--no-sandbox','--disable-background-networking','--ignore-certificate-errors-spki-list='+pin])
             context=browser.new_context()
-            state={'authenticated':True,'fail_revoke':True,'lose_revoke':False,'cancel_login':False,'prompts':[]}
+            state={'authenticated':True,'fail_revoke':True,'lose_revoke':False,'cancel_login':False,'prompts':[],'invite_attempts':0,'fail_invite':False}
             session={'userId':str(uuid.uuid4()),'tenantId':str(uuid.uuid4()),'csrfToken':str(uuid.uuid4()),'sessionRevision':'1','expiresAt':(datetime.now(timezone.utc)+timedelta(minutes=10)).isoformat(timespec='milliseconds').replace('+00:00','Z'),'permissions':['catalog.read','account.read']}
             def route(r):
                 u=urlparse(r.request.url)
@@ -42,6 +42,11 @@ with tempfile.TemporaryDirectory() as directory:
                     if state['lose_revoke']:
                         r.abort('failed');return
                     r.fulfill(status=204);return
+                if u.path=='/api/v1/workspace-invitation':
+                    assert r.request.method=='POST'
+                    state['invite_attempts']+=1
+                    r.fulfill(status=503 if state['fail_invite'] else 204)
+                    return
                 if u.path=='/api/v1/auth/login':
                     state['prompts'].append(parse_qs(u.query).get('prompt'))
                     # Simulate active central SSO: any accidental redirect
@@ -60,7 +65,7 @@ with tempfile.TemporaryDirectory() as directory:
             guide=page.get_by_role('dialog')
             expect(guide.get_by_role('heading',name='Welcome to TradeAstra')).to_be_visible()
             guide.get_by_role('button',name='Next',exact=True).click()
-            expect(guide.get_by_role('heading',name='Connect your first broker')).to_be_visible()
+            expect(guide.get_by_role('heading',name='Choose your starting workspace')).to_be_visible()
             guide.get_by_role('button',name='Integrations',exact=True).click()
             expect(page).to_have_url(origin+'/integrations')
             expect(guide).to_have_count(0)
@@ -70,13 +75,14 @@ with tempfile.TemporaryDirectory() as directory:
             # screen and permanent opt-out, then reopen and finish all five steps.
             page.set_viewport_size({'width':390,'height':740})
             page.get_by_role('button',name='Open welcome guide').click()
-            expect(guide.get_by_role('heading',name='Welcome to TradeAstra')).to_be_visible()
+            expect(guide.get_by_role('heading',name='Choose your starting workspace')).to_be_visible()
             assert guide.bounding_box()['width'] <= 390
             guide.get_by_role('checkbox',name="Don't show again").check()
             guide.get_by_role('button',name='Skip tour').click()
             page.reload();expect(page.get_by_role('button',name='Open welcome guide')).to_be_visible()
             expect(guide).to_have_count(0)
             page.get_by_role('button',name='Open welcome guide').click()
+            expect(guide.get_by_role('heading',name='Welcome to TradeAstra')).to_be_visible()
             for _ in range(4):guide.get_by_role('button',name='Next',exact=True).click()
             expect(guide.get_by_role('heading',name='Monitor your workspace')).to_be_visible()
             guide.get_by_role('button',name='Back',exact=True).click()
@@ -115,6 +121,34 @@ with tempfile.TemporaryDirectory() as directory:
             expect(retry.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
             expect(retry).to_have_url(origin+'/analysis?symbol=ETHUSD#chart')
             assert state['prompts']==[['login'],None,['login']]
+            # A failing invitation endpoint must not prevent a valid identity
+            # from signing in independently, even after an explicit retry.
+            invite_context=browser.new_context();invite_context.route('**/*',route)
+            state['authenticated']=False;state['fail_invite']=True
+            invitation=invite_context.new_page();token='x'*43
+            invitation.goto(origin+'/integrations#join='+token)
+            expect(invitation.get_by_text('workspace invitation could not be prepared',exact=False)).to_be_visible()
+            assert state['invite_attempts']==1, state['invite_attempts']
+            invitation.get_by_role('button',name='Retry invitation').click()
+            expect(invitation.get_by_role('button',name='Retry invitation')).to_be_enabled()
+            assert state['invite_attempts']==2, state['invite_attempts']
+            invitation.get_by_role('link',name='Sign in without invitation').click()
+            expect(invitation.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+            expect(invitation).to_have_url(origin+'/integrations')
+            assert state['invite_attempts']==2, state['invite_attempts']
+            assert state['prompts']==[['login'],None,['login'],['login']]
+            assert token not in invitation.evaluate('JSON.stringify({...sessionStorage,...localStorage})')
+            # A functioning invitation endpoint must stage through native
+            # browser fetch, then navigate without leaking its fragment.
+            success_context=browser.new_context();success_context.route('**/*',route)
+            state['authenticated']=False;state['fail_invite']=False
+            success=success_context.new_page()
+            success.goto(origin+'/integrations#join='+token)
+            expect(success.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+            expect(success).to_have_url(origin+'/integrations')
+            assert state['invite_attempts']==3, state['invite_attempts']
+            assert state['prompts']==[['login'],None,['login'],['login'],None]
+            assert token not in success.evaluate('JSON.stringify({...sessionStorage,...localStorage})')
             browser.close()
         print('PASS: onboarding tour, temporary skip, persistent opt-out, replay/mobile, failed revoke retry, lost committed revoke, tabs and deep-link retry')
     finally:

@@ -28,3 +28,45 @@
 .broker-setup summary {cursor:pointer;color:var(--astra-ink);width:fit-content}
 .broker-setup ol {list-style:decimal;padding-left:20px;color:var(--astra-muted);line-height:1.55}
 .broker-setup li+li,.broker-setup p+ol {margin-top:6px}
+
+.broker-brand {display:flex;align-items:center;gap:10px}
+.broker-brand img {width:32px;height:32px;object-fit:contain;border-radius:8px;background:white;padding:3px;flex:none}
+.team-access summary,.personal-credentials summary {cursor:pointer;color:var(--astra-accent);font-weight:600}
+.team-access details>*+*,.invite-result>*+* {margin-top:10px}
+.team-access a {color:var(--astra-accent);text-decoration:underline}
+.invite-result input {width:min(100%,42rem)}
+.personal-credentials form {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-size:13px}
+.personal-credentials input:not([type=checkbox]) {display:block;width:100%;margin-top:4px}
+.personal-credentials code {user-select:all;overflow-wrap:anywhere;color:var(--astra-accent)}
+.personal-credentials button[type=submit] {background:var(--astra-active);color:var(--astra-accent)}
+
+.broker-hub .bot-switch {display:inline-flex;gap:0}
+.broker-hub .bot-switch button {display:inline-flex;align-items:center;gap:5px}
+.broker-hub .bot-switch button:first-child {border-radius:6px 0 0 6px}
+.broker-hub .bot-switch button:last-child {border-radius:0 6px 6px 0;margin-left:-1px}
+.broker-brand .paper-icon {width:32px;height:32px;padding:6px;border-radius:8px;background:var(--astra-active);color:var(--astra-accent);flex:none}
+.broker-wallet,.delta-enroll,.delta-enroll label {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;font-size:13px}
+.broker-wallet select,.delta-enroll input {width:100%}
+.delta-body {display:flex;flex-direction:column;gap:12px;min-width:0;flex:1}
+.delta-body .desk-strip {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;font-size:12px}
+.delta-enroll {gap:10px}
+.delta-enroll button[type=submit],.broker-hub button.delta-connect[aria-expanded=false] {background:var(--astra-active);color:var(--astra-accent);font-weight:600}
+.broker-key {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border-radius:6px;background:var(--astra-raised);font-size:13px}
+.broker-key code {overflow-wrap:anywhere;font-size:12px;user-select:all}
+.broker-catalogue {grid-column:1/-1;order:1;min-width:0}
+.broker-cards.broker-list {grid-template-columns:minmax(0,1fr);gap:10px}
+@media (min-width:1050px) {
+  .broker-list>.ws-panel {display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,2fr) minmax(190px,1fr);align-items:start;gap:8px 20px}
+  .broker-list>.ws-panel>* {grid-column:2}
+  .broker-list>.ws-panel>.broker-brand {grid-column:1;grid-row:1}
+  .broker-list>.ws-panel>.broker-setup {grid-column:3;grid-row:1 / span 2;padding:0;border:none;margin:0}
+  .broker-list>.ws-panel>.delta-body {grid-column:2/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(190px,1fr);align-items:start;gap:8px 20px}
+  .broker-list .delta-body>* {grid-column:1}
+  .broker-list .delta-body>.broker-setup {grid-column:2;grid-row:1 / span 2;padding:0;border:none;margin:0}
+  .broker-list .delta-enroll {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .broker-list .delta-enroll button {grid-column:1/-1}
+}
+
+.broker-guided-setup{border-color:var(--astra-accent);display:grid;gap:8px;min-width:0}
+.broker-guided-setup h2{font-size:15px;margin:0}
+.broker-guided-setup p{margin:0;line-height:1.5}

@@ -22,7 +22,7 @@ function defaultStorage(): StorageLike | undefined {
 
 export function sanitizeReturnTo(raw: string | null | undefined): string {
     if (!raw || typeof raw !== "string") return "/";
-    const trimmed = raw.trim();
+    const trimmed = raw.trim().split("#join=")[0];
     if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) return "/";
     if (/[\u0000-\u001F\u007F]/.test(trimmed)) return "/";
     if (trimmed === "/api" || trimmed.startsWith("/api/")) return "/";

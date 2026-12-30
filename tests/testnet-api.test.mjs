@@ -24,9 +24,11 @@ test("TESTNET futuresApi methods validate contracts, send CSRF/Idempotency-Key, 
         pnl: { unrealized: null, realized: null, currency: "USD" },
     };
     const seen = [];
+    let identifier={apiKey:randomUUID()};
     const client = createFuturesClient(async (req) => {
         const u = new URL(req.url, "https://workspace.invalid");
         seen.push({ method: req.method, path: u.pathname, csrf: req.headers.get("X-CSRF-Token"), idemp: req.headers.get("Idempotency-Key") });
+        if (u.pathname === "/api/v1/testnet/broker/reveal-key") return Response.json(identifier);
         if (u.pathname === "/api/v1/testnet/broker") return Response.json(validStatus);
         if (u.pathname === "/api/v1/testnet/broker/enroll") return Response.json(validStatus);
         if (u.pathname === "/api/v1/testnet/bots" && req.method === "GET") {
@@ -73,6 +75,11 @@ test("TESTNET futuresApi methods validate contracts, send CSRF/Idempotency-Key, 
     const enrolled = await api.testnetEnroll({ provider: "delta-india", environment: "india-testnet", apiKey: "key123456", apiSecret: "secret123456" });
     assert.equal(enrolled.accountHint, "****1234");
     assert.equal(seen.at(-1).csrf, csrf);
+
+    assert.deepEqual(await api.testnetRevealKey(),identifier);
+    assert.deepEqual(seen.at(-1),{method:"POST",path:"/api/v1/testnet/broker/reveal-key",csrf,idemp:null});
+    identifier={...identifier,apiSecret:randomUUID()};
+    await assert.rejects(()=>api.testnetRevealKey());
 
     const board = await api.testnetBotBoard();
     assert.equal(board.mode, "TESTNET");

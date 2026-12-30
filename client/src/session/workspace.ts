@@ -1,3 +1,4 @@
+import {validChange,validTeam,type Change} from "./access-model.ts";
 import {adapter,connected,matchesRead,oauthDestination,supports,type Profile,type Read,type Observation} from "./broker-read.ts";
 import type {MarketFilters} from "./market-picks-state.ts";
 import {quotes,candles} from "./market.ts";
@@ -116,6 +117,26 @@ export class Workspace {
                     {...this.headers(),"Content-Type":"application/json"},body),check,true);
             }
         });
+    }
+    async stageInvite(token:string){
+        if(!standardEnabled||!this.baseUrl.startsWith("https://"))throw Error("Secure origin required");
+        // Match the canonical/local transport path: browser fetch must not
+        // receive Workspace as its receiver (native fetch rejects that binding).
+        const transport=this.transport;
+        const result=await transport(new Request(this.baseUrl+"/workspace-invitation",{method:"POST",credentials:"same-origin",
+            redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({token}),signal:this.controller.signal}));
+        if(result.status!==204)throw Error("Invitation unavailable");
+    }
+    team(){
+        if(!standardEnabled||!this.state.session)throw new WorkspaceAuthError(403);
+        return this.checked(this.local("/workspace-access","GET",{}),validTeam,true,true);
+    }
+    changeAccess(change:Change){
+        if(!standardEnabled||!this.baseUrl.startsWith("https://"))throw new WorkspaceAuthError(403);
+        const data=change.action==="save"?{...change,...change.credentials,credentials:undefined}:change;
+        return this.checked(this.local("/workspace-access","POST",{...this.headers(),"Content-Type":"application/json"},data),
+            (v):v is {tenantId?:string;token?:string}=>validChange(change.action,v),true,true);
     }
     brokerDirectory(signal:AbortSignal){
         if(!this.state.session?.permissions.includes("catalog.read"))throw new WorkspaceAuthError(403);
