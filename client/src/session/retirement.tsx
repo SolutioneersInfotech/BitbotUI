@@ -36,12 +36,23 @@ export function RetirementActions({row,exposure,current,displayCurrent=current,c
             if(!details.open)return;
             const anchor=details.getBoundingClientRect();
             const viewport=window.visualViewport;
-            const left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0;
-            const width=viewport?.width??window.innerWidth,height=viewport?.height??window.innerHeight;
+            const viewportLeft=viewport?.offsetLeft??0,viewportTop=viewport?.offsetTop??0;
+            const viewportRight=viewportLeft+(viewport?.width??window.innerWidth);
+            const viewportBottom=viewportTop+(viewport?.height??window.innerHeight);
+            // This disclosure is not portaled. Clamp to the intersection of
+            // the visual viewport and its clipping workspace scrollport,
+            // including the inner border/scrollbar boundaries.
+            const scrollport=details.closest<HTMLElement>("#terminal-content");
+            const clip=scrollport?.getBoundingClientRect();
+            const left=Math.max(viewportLeft,clip&&scrollport?clip.left+scrollport.clientLeft:viewportLeft);
+            const top=Math.max(viewportTop,clip&&scrollport?clip.top+scrollport.clientTop:viewportTop);
+            const right=Math.min(viewportRight,clip&&scrollport?clip.left+scrollport.clientLeft+scrollport.clientWidth:viewportRight);
+            const bottom=Math.min(viewportBottom,clip&&scrollport?clip.top+scrollport.clientTop+scrollport.clientHeight:viewportBottom);
+            const width=right-left,height=bottom-top;
             const gap=8,padding=12;
-            // Dismiss when the anchor leaves the visual viewport rather than
-            // floating an orphaned action panel over a different card.
-            if(anchor.bottom<=top||anchor.top>=top+height||anchor.right<=left||anchor.left>=left+width){details.open=false;return;}
+            // Dismiss when the anchor leaves the visible scrollport rather
+            // than floating an orphaned action panel over a different card.
+            if(width<=padding*2||height<=padding*2||anchor.bottom<=top||anchor.top>=bottom||anchor.right<=left||anchor.left>=right){details.open=false;return;}
             const menuWidth=Math.min(384,width-padding*2);
             const above=Math.max(0,anchor.top-top-gap-padding);
             const below=Math.max(0,top+height-anchor.bottom-gap-padding);

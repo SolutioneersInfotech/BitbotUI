@@ -129,6 +129,17 @@ with sync_playwright() as pw:
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         expect(page.get_by_text(tiny,exact=True)).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        # Exercise actual compact desktop header plus mobile, including
+        # the leftmost card beside expanded navigation. No mutations.
+        if width==1440:page.set_viewport_size(dict(width=1280,height=800))
+        create=page.get_by_role("button",name="New Bot",exact=True)
+        create.click()
+        wizard=page.get_by_role("dialog",name="New Bot")
+        expect(wizard).to_be_visible()
+        assert wizard.evaluate("e=>{const r=e.getBoundingClientRect(),m=document.querySelector('#terminal-content').getBoundingClientRect();return r.left>=m.left&&r.right<=m.right&&r.top>=0&&r.bottom<=innerHeight}")
+        wizard.get_by_role("button",name="Continue",exact=True).click()
+        expect(wizard.get_by_text(re.compile(r"^Step 2 of [0-9]+$"))).to_be_visible()
+        page.keyboard.press("Escape");expect(wizard).to_be_hidden();expect(create).to_be_focused()
         # Anchored action menu must be independent of the card/grid, including
         # narrow mobile layouts. Opening, Escape and outside dismissal are read-only.
         more=btc.locator(".bot-secondary summary")
@@ -139,7 +150,7 @@ with sync_playwright() as pw:
         more.click()
         expect(panel).to_be_visible()
         expect(panel).to_have_attribute("data-side",re.compile("top|bottom"))
-        assert panel.evaluate("e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}")
+        assert panel.evaluate("e=>{const r=e.getBoundingClientRect(),main=e.closest('#terminal-content'),b=main.getBoundingClientRect();return r.left>=Math.max(0,b.left+main.clientLeft)&&r.right<=Math.min(innerWidth,b.left+main.clientLeft+main.clientWidth)&&r.top>=Math.max(0,b.top+main.clientTop)&&r.bottom<=Math.min(innerHeight,b.top+main.clientTop+main.clientHeight)}")
         assert cards.evaluate_all(geometry_js)==geometry
         page.keyboard.press("Escape")
         expect(more).to_be_focused();expect(panel).to_be_hidden()
@@ -147,6 +158,7 @@ with sync_playwright() as pw:
         page.get_by_role("heading",name="Automation Studio",exact=True).click()
         expect(panel).to_be_hidden()
         assert cards.evaluate_all(geometry_js)==geometry
+        if width==1440:page.set_viewport_size(dict(width=width,height=height))
         details=btc.get_by_role("button",name="Details for BTCUSD")
         details.click()
         dialog=page.get_by_role("dialog")
