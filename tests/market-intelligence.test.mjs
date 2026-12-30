@@ -67,6 +67,7 @@ test("five gauge zones, actual counts, independent news ordering and unsupported
  const render=data=>renderToStaticMarkup(createElement(IntelligencePanels,{data,frame:"5m"}));
  assert.ok(MarketIntelligence(evidence),JSON.stringify(MarketIntelligence.errors));
  const html=render(evidence);
+ assert.ok(html.includes("<small>Observed "+new Date(now).toISOString().slice(0,19).replace("T"," ")+" UTC</small>"));
  assert.equal(html.match(/data-selected=/g).length,5);
  for(const [index,classification] of ["Strong Bearish","Bearish","Neutral","Bullish","Strong Bullish"].entries()){
   const reading=render({...evidence,technical:{...evidence.technical,classification}});

@@ -189,7 +189,7 @@ export function IntelligencePanels({ data, message, frame, scope, search, contro
       </div>
       {tech ? <>
         <SentimentGauge technical={tech} stale={data?.technicalState === "stale" || Date.now() >= deadline}/>
-        <small>{data?.algorithm} · Observed {utc(tech.observedAt)}</small>
+        <small>Observed {utc(tech.observedAt)}</small>
       </> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
     </section>
     <NewsPanel key={scope} data={data} message={message} search={search}/>
