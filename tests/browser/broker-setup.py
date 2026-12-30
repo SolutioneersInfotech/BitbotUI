@@ -57,9 +57,11 @@ const result=await build({bundle:true,write:false,outfile:"hub.js",jsx:"automati
    execution:false,synthetic:false,mode:read?"READ_ONLY":"SANDBOX",access:read?"production-read":crypto?"testnet":"sandbox",
    enabled:environment==="kite-read"?["balances"]:[],connection:"disconnected"};
  });
+ profiles.push({label:"Delta Exchange India",provider:"delta-india",environment:"india-production",markets:["crypto"],
+   execution:false,synthetic:false,mode:"READ_ONLY",access:"production-read",enabled:[],connection:"unavailable"});
  const selection={profiles,active:{mode:"paper"},testnet:true,discover:true,directory:{isSuccess:true},options:[{mode:"paper",label:"Demo wallet",id:"paper-1"}],select:id=>window.selected=id};
  const root=createRoot(document.querySelector("main"));
- window.draw=(testnet,id="read:fixture")=>root.render(<QueryClientProvider client={queries}><BrokerDirectory selection={{...selection,testnet,active:{mode:id==="paper-1"?"paper":"read",id}}}/></QueryClientProvider>);
+ window.draw=(testnet,id="read:fixture",guide)=>root.render(<QueryClientProvider client={queries}><BrokerDirectory guidedSetup={guide} selection={{...selection,testnet,active:{mode:id==="paper-1"?"paper":"read",id}}}/></QueryClientProvider>);
  window.draw(true);
  `}});
 console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.split(".").pop(),f.text]))));
@@ -167,7 +169,30 @@ with sync_playwright() as p:
         overlay.get_by_role("button",name="Close").click()
         expect(overlay).to_have_count(0)
         assert delta.evaluate("e=>e.closest('article').parentNode.classList.contains('broker-cards')")
+        def environment(label):
+            page.get_by_role("group",name="Delta India environments").get_by_role("button",name=label,exact=True).click()
+        page.evaluate("draw(true,undefined,'delta-testnet')")
+        guide = page.get_by_role("region",name="Guided setup")
+        expect(guide).to_be_visible()
+        environment("Live · Read only")
+        expect(guide).to_have_count(0)
+        expect(delta).to_have_count(0)
+        live = profile("india-production")
+        expect(live).to_have_count(1)
+        expect(live.get_by_role("link",name=re.compile("Create read-only key"))).to_have_attribute("href","https://www.delta.exchange/app/account/manageapikeys")
+        live.get_by_role("button", name="Set up connection").click()
+        expect(overlay.get_by_text("Trading disabled",exact=False).first).to_be_visible()
+        expect(overlay.get_by_label("Delta India user ID")).to_be_visible()
+        expect(overlay.get_by_label("Live API key")).to_have_attribute("type","password")
+        overlay.get_by_label("Live API secret").fill("discard-on-close")
+        overlay.get_by_role("button",name="Close").click()
+        environment("Testnet")
+        expect(guide).to_be_visible()
+        page.evaluate("draw(true)")
+        expect(guide).to_have_count(0)
+        expect(live).to_have_count(0)
         delta.get_by_role("button", name="Connect TESTNET",exact=True).click()
+        expect(overlay.get_by_label("TESTNET API Secret")).to_have_value("")
         expect(overlay.get_by_role("button", name="Verify & connect TESTNET")).to_be_disabled()
         overlay.get_by_label("TESTNET API Key").fill("fixture-identifier")
         overlay.get_by_label("TESTNET API Secret").fill("fixture-signing")
@@ -196,9 +221,9 @@ with sync_playwright() as p:
         assert page.evaluate('localStorage.getItem("tradeastra.brokers.view")') == "list"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert paper.bounding_box()["y"] > delta.bounding_box()["y"]
+        expect(page.locator(".broker-list > article").last).to_contain_text("Synthetic PAPER")
         switch.get_by_role("button", name="Grid").click()
-        if width > 1000:
-            assert paper.bounding_box()["x"] > delta.bounding_box()["x"]
+        expect(page.locator(".broker-cards > article").last).to_contain_text("Synthetic PAPER")
         # Check the exposure deadline without waiting on the wall clock.
         page.clock.install()
         show.click()

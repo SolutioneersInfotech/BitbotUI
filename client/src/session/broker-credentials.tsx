@@ -28,7 +28,7 @@ export function BrokerCredentials({profile,team,refresh}:{profile:Profile;team:T
  if(!permitted)return null;
  const fields:Field[]=route.oauth?["clientId","secret"]:route.crypto?["token","feedToken"]:
    environment==="angel-read"?["clientId","token","feedToken","localIp","publicIp","mac"]:["token"];
- const idHint=environment==="binance-usdm-demo"?"Account alias":route.crypto?"Account UID":"Broker client ID";
+ const idHint=route.delta?"Delta India user ID":environment==="binance-usdm-demo"?"Account alias":route.crypto?"Account UID":"Broker client ID";
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
   if(busy)return;
@@ -59,14 +59,15 @@ export function BrokerCredentials({profile,team,refresh}:{profile:Profile;team:T
  return <div className="personal-credentials">
   <BrokerOverlay open={open} onOpenChange={changeOpen} disabled={busy}
    trigger={saved?"Manage saved credentials":"Set up connection"} title={profile.label+" · "+environment}
-   description={route.crypto?"Use only read-only HMAC credentials for this test environment.":route.oauth?"Register a read-only app with this redirect URL. Sign in at the broker after saving.":"Enter credentials for this account and environment only."}>
+   description={route.delta?"Use a dedicated Delta India production key with Trading disabled. Never enter a TESTNET key here.":route.crypto?"Use only read-only HMAC credentials for this test environment.":route.oauth?"Register a read-only app with this redirect URL. Sign in at the broker after saving.":"Enter credentials for this account and environment only."}>
    {open&&<form className="broker-credential-form" onSubmit={submit} autoComplete="off">
     {route.oauth&&<code>{location.origin}/api/v1/broker-connections/{profile.provider}/callback</code>}
-    <label>{idHint}<input name="accountId" required autoComplete="off" maxLength={route.crypto?48:32}/></label>
-    {fields.map(k=><label key={k}>{route.crypto?(k==="token"?"Test API key":"Test API secret"):names[k]}
+    <label>{idHint}<input name="accountId" required autoComplete="off" pattern={route.delta?"[1-9][0-9]{0,19}":undefined} maxLength={route.delta?20:route.crypto?48:32}/></label>
+    {fields.map(k=><label key={k}>{route.delta?(k==="token"?"Live API key":"Live API secret"):route.crypto?(k==="token"?"Test API key":"Test API secret"):names[k]}
       <input type="password" name={k} autoComplete="off" spellCheck={false} required maxLength={k==="token"||k==="feedToken"?6000:256}/>
     </label>)}
     <label>Access expires · local time (up to 90 days)<input name="expires" type="datetime-local" required/></label>
+    {route.delta&&<label><input type="checkbox" required/> I created a read-only production key with Trading disabled.</label>}
     <label><input type="checkbox" name="consent" required/> I own this account and authorize encrypted storage, read access, display and retention under my broker’s terms.</label>
     {message&&<p role="status">{message}</p>}
     <div className="broker-overlay-actions">

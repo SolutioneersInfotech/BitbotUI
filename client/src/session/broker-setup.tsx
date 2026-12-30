@@ -64,6 +64,13 @@ const guides:Record<SetupId,Guide>={
     steps:["Sign in on Binance Demo Trading and open API Management. Create a system-generated HMAC key for USD-M demo reads.",
       "Save the demo account alias, key and secret here, then choose Connect. Never reuse a Spot Test Network or production key."],
   },
+  "india-production":{
+    account:"https://www.delta.exchange/",portal:"https://www.delta.exchange/app/account/manageapikeys",action:"Create read-only key",
+    steps:["Sign in to Delta Exchange India and note the numeric user ID for this account.",
+      "In API Management, create a separate production key. Leave Trading disabled. If you restrict access by IP, allow the TradeAstra server’s outbound IP.",
+      "Choose Set up connection, enter your user ID, API key and secret, and set an access expiry. Save securely, then choose Connect.",
+      "Choose Use workspace to view balances and open positions. This connection cannot place or cancel orders."],
+  },
   "india-testnet":{
     account:"https://demo.delta.exchange/",portal:"https://demo.delta.exchange/app/account/manageapikeys",action:"Create demo key",
     steps:["Create or sign in to a Delta Exchange India demo account. In API Management, create a key for that demo account only.",

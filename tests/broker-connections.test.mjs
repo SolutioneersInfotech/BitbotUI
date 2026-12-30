@@ -108,10 +108,44 @@ test("read-only views preserve native units, unavailable amounts and the executi
    {asset:"USD",balance:"1.00",available:null,locked:"0"},{asset:"USDT",balance:"3.000000000000000001",available:"3",locked:null}]}}));
  assert.match(coin,/USD<.*1\.00<.*Unavailable.*USDT<.*3\.000000000000000001</);
  assert.doesNotMatch(coin,/INR|Positions|Total/);
+ const delta=enabled=>render(h(Inventory,{profile:{...profile("delta-india"),environment:"india-production",enabled},
+   data:{balances:[{asset:"USD",balance:"42",available:"0",blockedMargin:"42"}],
+    positions:[{productId:"84",symbol:"BTCUSD",size:"-2",entryPrice:"40125.75"}]}}));
+ assert.match(delta(["balances","positions"]),/Delta India balances.*USD.*BTCUSD.*-2.*40,125.75/);
+ assert.doesNotMatch(delta(["balances"]),/BTCUSD|open positions/);
  const india=render(h(Inventory,{profile:upstox,data:{currency:"INR",available:"123456789.001"}}));
  assert.match(india,/INR 123,456,789\.001/);
  const {Router}=await import("wouter");
  const automation=render(h(Router,{ssrPath:"/Automation-page"},h(BrokerWorkspace,{active:{profile:spot,label:"Spot"},route:"/Automation-page"})));
  assert.match(automation,/Read-only workspace/);
  assert.doesNotMatch(automation,/<button|<form/);
+});
+
+test("Delta production is account-only, scope checked and distinct from TESTNET",async t=>{
+ const p={...profile("delta-india"),environment:"india-production",markets:["crypto"],enabled:["balances","positions"]};
+ const data={balances:[{asset:"USD",balance:"10.0001",available:"8",blockedMargin:"2"}],positions:[
+    {productId:"84",symbol:"BTCUSD",size:"-1",entryPrice:"45000.15"}]};
+ const snapshot={provider:p.provider,environment:p.environment,observedAt:Date.now(),resource:"account",freshness:"fresh",stream:false,data};
+ let calls=0;
+ const w=await workspace(t,async(req,url)=>{
+   calls++;
+   assert.ok(url.pathname.startsWith("/api/v1/broker-connections/delta-india/"));
+   if(req.method==="POST"){
+     assert.equal(req.headers.get("X-CSRF-Token"),session.csrfToken);
+     assert.deepEqual(await req.json(),{environment:"india-production"});
+     return new Response(null,{status:204});
+   }
+   assert.equal(url.search,"?resource=account");
+   return Response.json(snapshot);
+ });
+ for(const change of [{mode:"LIVE"},{execution:true},{environment:"india-testnet"},{access:"testnet"}])
+  assert.equal(adapter({...p,...change}),undefined);
+ await assert.rejects(w.brokerRead(p,q,signal()),{status:422});
+ await assert.rejects(w.brokerRead(p,{resource:"account",instrumentId:"BTCUSD"},signal()),{status:422});
+ assert.equal(calls,0);
+ await w.brokerCommand(p,"connect");
+ assert.deepEqual(await w.brokerRead(p,{resource:"account"},signal()),snapshot);
+ snapshot.environment="india-testnet";
+ await assert.rejects(w.brokerRead(p,{resource:"account"},signal()));
+ await w.brokerCommand(p,"disconnect");
 });

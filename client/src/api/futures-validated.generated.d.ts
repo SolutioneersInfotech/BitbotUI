@@ -2,6 +2,8 @@ import type {components} from "./futures.generated";
 export function BrokerDirectory(value: unknown): value is components["schemas"]["BrokerDirectory"];
 export function BrokerObservation(value: unknown): value is components["schemas"]["BrokerObservation"];
 export function CryptoObservation(value: unknown): value is components["schemas"]["CryptoObservation"];
+export function DeltaIndiaRead(value: unknown): value is components["schemas"]["DeltaIndiaRead"];
+export function DeltaIndiaObservation(value: unknown): value is components["schemas"]["DeltaIndiaObservation"];
 export function BrokerRead(value: unknown): value is components["schemas"]["BrokerRead"];
 export function KiteRead(value: unknown): value is components["schemas"]["KiteRead"];
 export function DhanRead(value: unknown): value is components["schemas"]["DhanRead"];
