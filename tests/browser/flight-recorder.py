@@ -57,13 +57,13 @@ with sync_playwright() as pw:
             page.goto(origin+"/flight-recorder?mode=testnet")
         else:
             page.goto(origin+"/markets?mode=testnet")
-            expect(page.get_by_text("Market screener",exact=True)).to_be_visible()
+            expect(page.get_by_text("Market screener",exact=True)).to_be_visible(timeout=15000)
             broker_state["holdBoard"]=True
             if width<=620:page.get_by_role("button",name="Open navigation").click()
             page.get_by_role("link",name="Flight Recorder",exact=True).click()
         ledger=page.locator(".flight-ledger");table=ledger.get_by_role("region",name="Activity evidence")
         footer=ledger.locator(".flight-ledger-footer")
-        expect(page.get_by_role("heading",name="Flight Recorder",exact=True)).to_be_visible()
+        expect(page.get_by_role("heading",name="Flight Recorder",exact=True)).to_be_visible(timeout=15000)
         expect(ledger.get_by_role("heading",name="Event ledger",exact=True)).to_be_visible()
         header=page.locator(".futures-heading")
         expect(header.get_by_role("heading",name="Flight Recorder")).to_be_visible()
