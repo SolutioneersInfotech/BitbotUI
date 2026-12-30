@@ -151,14 +151,14 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
    const wallet=usd?.length===1?usd[0]:null;
    const open=openPositionCount(account);
    return <>
-   <Metrics items={[{label:"USD balance",value:formatUsdBalance(wallet?.balance)},{label:"Available USD",value:formatUsdBalance(wallet?.available)},
+   <div className="command-metrics"><Metrics items={[{label:"USD balance",value:formatUsdBalance(wallet?.balance)},{label:"Available USD",value:formatUsdBalance(wallet?.available)},
     {label:"Open positions",value:open??"Unavailable"},{label:"Running bots",value:String(bots.filter(b=>b.state==="running").length)},
-    {label:"Unrealized P&L",value:<CommandUnrealized account={account} open={open} performance={performance}/>}]}/>
-   <div className="ws-overview"><MarketView/><aside>{alerts}
+    {label:"Unrealized P&L",value:<CommandUnrealized account={account} open={open} performance={performance}/>}]}/></div>
+   <div className="ws-overview command-overview"><aside>{alerts}
     <section className="ws-panel"><h2>Automation health</h2>
     <p>{bots.length} active records · {bots.filter(b=>b.state==="paused").length} paused · {bots.filter(b=>b.state==="stopped").length} stopped</p>
     <div className="ws-fields"><Link className="terminal-button futures-primary" href="/Automation-page">Manage automation</Link>
-    <Link className="terminal-button" href="/risk">Review risk</Link></div></section></aside></div>
+    <Link className="terminal-button" href="/risk">Review risk</Link></div></section></aside><div className="command-market"><MarketView/></div></div>
    <Activity items={ledger} recent/></>;
   }
   default:return null;

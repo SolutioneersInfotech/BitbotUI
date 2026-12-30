@@ -266,11 +266,52 @@ def workspaces(p,errors):
             assert not errors and not writes,(errors,writes)
             print('PASS',width,'TESTNET strategy selection and grid sizing')
         return
-    if '--markets-heading' in sys.argv:
+    if '--markets-heading' in sys.argv or '--ux-shell-markets' in sys.argv:
+        # Multiple compiled route navigations can be slow on shared CI; keep
+        # the actual geometry/evidence assertions exact.
+        p.set_default_timeout(15000)
+        expect.set_options(timeout=15000)
         goto('/')
-        for width,height in [(1440,900),(390,844)]:
+        viewports=[(1920,1080),(1440,900),(1280,800),(390,844)] if '--ux-shell-markets' in sys.argv else [(1440,900),(390,844)]
+        for width,height in viewports:
             p.set_viewport_size(dict(width=width,height=height))
-            goto('/markets')
+            goto('/')
+            expect(p.get_by_role('heading',name='Needs attention')).to_be_visible()
+            if width<900:
+                alert_box=p.locator('.ws-alerts').bounding_box()
+                chart_box=p.locator('.command-market').bounding_box()
+                assert alert_box['y']<height and alert_box['y']+alert_box['height']<=chart_box['y'],(alert_box,chart_box)
+                metrics=p.locator('.command-metrics .futures-metrics')
+                assert abs(metrics.locator(':scope > div').last.bounding_box()['width']-metrics.bounding_box()['width'])<5
+                button('Open navigation').click()
+            scope=p.locator('.atlas-drawer' if width<900 else '.atlas-rail')
+            nav=scope.locator('.atlas-nav')
+            footer=scope.locator('.atlas-footer')
+            before=[nav.bounding_box(),footer.bounding_box(),p.locator('main').bounding_box()]
+            button('Workspace settings').click()
+            dialog=p.get_by_role('dialog',name='Workspace settings')
+            expect(dialog.get_by_role('combobox',name='Organization')).to_be_visible()
+            expect(dialog).to_be_in_viewport()
+            assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth')
+            after=[nav.bounding_box(),footer.bounding_box(),p.locator('main').bounding_box()]
+            assert before==after,(before,after)
+            p.keyboard.press('Escape')
+            expect(dialog).to_have_count(0)
+            expect(button('Workspace settings')).to_be_focused()
+            if width<900:
+                p.keyboard.press('Escape')
+                expect(button('Open navigation')).to_be_focused()
+            else:
+                button('Collapse navigation').click()
+                compact=p.locator('main').bounding_box()
+                button('Workspace settings').click()
+                expect(dialog.get_by_role('combobox',name='Organization')).to_be_visible()
+                assert p.locator('main').bounding_box()==compact
+                p.keyboard.press('Escape')
+                expect(button('Workspace settings')).to_be_focused()
+                button('Expand navigation').click()
+            # Provenance stays visible even for a stale quote and a narrow chart.
+            goto('/markets?symbol=SOLUSD')
             expect(p.get_by_role('heading',name='Markets',level=1,exact=True)).to_have_count(1)
             expect(p.locator('main h1')).to_have_count(1)
             expect(p.get_by_text('Market screener',exact=True)).to_be_visible()
@@ -278,7 +319,52 @@ def workspaces(p,errors):
             title=p.locator('main h1')
             assert title.evaluate("e=>{const s=getComputedStyle(e);return s.position==='absolute'&&e.offsetWidth===1&&e.offsetHeight===1}")
             assert p.evaluate('document.documentElement.scrollWidth')<=width
-            print('PASS Markets semantic heading, no layout impact',width)
+            age=p.locator('.ta-age')
+            expect(age).to_have_text('Stale quote')
+            assert age.evaluate("e=>{const b=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return b.left>=p.left-1&&b.right<=p.right+1&&e.scrollWidth<=e.clientWidth}")
+            goto('/analysis?symbol=BTCUSD')
+            search=p.get_by_role('searchbox',name='Search instruments')
+            search.fill('not-a-real-symbol')
+            search.press('Enter')
+            expect(p.get_by_text('No matching instruments. The current chart remains unchanged.',exact=True)).to_be_visible()
+            assert p.evaluate('document.documentElement.scrollWidth')<=width
+            expect(p.get_by_label('Chart instrument')).to_have_value('BTCUSD')
+            button('Clear instrument search').click()
+            expect(search).to_have_value('')
+            expect(search).to_be_focused()
+            expect(p.get_by_text('No matching instruments.',exact=False)).to_have_count(0)
+            search.fill('ETH')
+            search.press('Enter')
+            expect(p.get_by_label('Chart instrument')).to_have_value('ETHUSD')
+            assert p.evaluate('document.documentElement.scrollWidth')<=width
+            print('PASS stable workspace dialog, Command Center priority, visible quote provenance and analysis search',width)
+        # Loading is distinct from a successful empty market and API failure.
+        # Recovery uses a mock GET, never a broker write.
+        path='**/api/v1/market?classification=v1'
+        pending=[]
+        p.route(path,lambda r:pending.append(r))
+        goto('/markets')
+        expect(p.locator('.ta-market-state [data-state=loading]')).to_contain_text('Loading TESTNET market')
+        expect(p.locator('.ta-canvas')).to_have_count(0)
+        assert pending
+        p.unroute(path)
+        for request in pending: request.fulfill(json=data['/market'])
+        expect(p.locator('.ta-canvas canvas').first).to_be_visible()
+        original=data['/market']['quotes']
+        data['/market']['quotes']=[]
+        goto('/markets')
+        expect(p.locator('.ta-market-state [data-state=empty]')).to_contain_text('No public TESTNET quotes returned')
+        expect(p.locator('.ta-canvas')).to_have_count(0)
+        data['/market']['quotes']=original
+        p.locator('.ta-market-state').get_by_role('button',name='Retry').click()
+        expect(p.locator('.ta-canvas canvas').first).to_be_visible()
+        p.route(path,lambda r:r.fulfill(status=503,body='Unavailable'))
+        goto('/markets')
+        expect(p.locator('.ta-market-state [data-state=error]')).to_contain_text('Public TESTNET quote unavailable')
+        expect(p.locator('.ta-canvas')).to_have_count(0)
+        p.unroute(path)
+        p.locator('.ta-market-state').get_by_role('button',name='Retry').click()
+        expect(p.locator('.ta-canvas canvas').first).to_be_visible()
         assert not errors and not writes,(errors,writes)
         return
     if '--expert-picks-route' in sys.argv:
@@ -657,10 +743,13 @@ def markets(p,errors):
     retry=button('Retry intelligence')
     expect(retry.locator('svg')).to_be_visible()
     assert retry.inner_text()==''
-    heading=p.locator('.ta-intelligence-heading').bounding_box()
+    heading=p.locator('section.ta-intelligence > .ta-intelligence-heading').bounding_box()
+    actions=p.locator('section.ta-intelligence > .ta-intelligence-heading .ta-intelligence-actions').bounding_box()
     icon=retry.bounding_box()
-    assert abs(icon['x']+icon['width']-heading['x']-heading['width'])<1
-    assert abs(icon['y']-heading['y'])<1
+    settings=button('Market settings').bounding_box()
+    assert abs(actions['x']+actions['width']-heading['x']-heading['width'])<1
+    assert abs(icon['x']-actions['x'])<1 and icon['x']+icon['width']<=settings['x']
+    assert abs(icon['y']-settings['y'])<1 and icon['y']>=heading['y']
     tip=p.get_by_role('tooltip',name='Retry intelligence')
     retry.hover()
     expect(tip).to_be_visible()
@@ -1047,7 +1136,7 @@ with sync_playwright() as pw:
         advanced(p,errors)
         b.close()
         sys.exit(0)
-    if any(flag in sys.argv for flag in ('--routes', '--broker-headers', '--command-metrics', '--drawer-focus', '--expert-picks-route', '--markets-heading', '--candle-strategies')):
+    if any(flag in sys.argv for flag in ('--routes', '--broker-headers', '--command-metrics', '--drawer-focus', '--expert-picks-route', '--markets-heading', '--ux-shell-markets', '--candle-strategies')):
         workspaces(p,errors)
         b.close()
         sys.exit(0)
@@ -1081,8 +1170,11 @@ with sync_playwright() as pw:
         assert p.title()=='Automation Studio · TradeAstra'
         button('Open navigation').click()
         settings()
-        expect(button('Sign out')).to_be_visible()
+        expect(p.get_by_role('dialog',name='Workspace settings')).to_be_visible()
         p.screenshot(path=output/'drawer.png')
+        p.keyboard.press('Escape')
+        expect(p.get_by_role('dialog',name='Workspace settings')).to_have_count(0)
+        expect(button('Sign out')).to_be_visible()
         p.keyboard.press('Escape')
         p.set_viewport_size(dict(width=1440,height=900))
         p.reload()
@@ -1104,7 +1196,8 @@ with sync_playwright() as pw:
         expect(directory).to_have_value('BACKTEST')
         expect(wallet).to_have_value(account)
         expect(p.locator('.atlas-mode')).to_contain_text('TESTNET')
-        button('Workspace settings').click()
+        p.keyboard.press('Escape')
+        expect(p.get_by_role('dialog',name='Workspace settings')).to_have_count(0)
         track=p.locator('.atlas-track')
         button('Pause ticker').click()
         expect(track).to_have_css('animation-play-state','paused')
