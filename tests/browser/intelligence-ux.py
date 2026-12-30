@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     for width in widths:
         height=1080 if width==1920 else 800 if width==1280 else 844 if width==390 else 900
         page=browser.new_page(viewport=dict(width=width,height=height),service_workers="block")
-        errors=[];mutations=[];calls=[];held=[];state=dict(allowed=True,write=True,preview="ok",lab=False,market=False,subscribed=False,hold=False)
+        errors=[];mutations=[];calls=[];held=[];heldPreview=[];state=dict(allowed=True,write=True,preview="ok",lab=False,market=False,subscribed=False,hold=False,holdPreview=False,holdNextRead=False)
         page.on("pageerror",lambda e:errors.append(str(e)))
         def board(query={}):
             selected=[p for p in picks if all(p.get(k)==query[k][0] for k in ["category","strategyId","direction"] if k in query)]
@@ -55,7 +55,9 @@ with sync_playwright() as pw:
                     return r.fulfill(json=board())
                 if state["preview"]=="error":return r.fulfill(status=503,json={})
                 result=board()
-                if state["preview"]=="ok":result["preview"]=dict(authority="NONE",eligible=False,reason="Synthetic test preview only")
+                if state["preview"]=="ok":
+                    result["preview"]=dict(authority="NONE",eligible=False,reason="Synthetic test preview only")
+                    if state["holdPreview"]:state.update(holdPreview=False,holdNextRead=True)
                 return r.fulfill(json=result)
             if key=="/session":
                 grants=[p for p in permissions if (p not in ["picks.read","research.run"] or state["allowed"]) and
@@ -65,7 +67,10 @@ with sync_playwright() as pw:
             if key.startswith("/modes/") and key.endswith("/accounts"):
                 mode=key.split("/")[2];return r.fulfill(json=dict(items=[dict(scope=dict(tenantId=tenant,accountId=account,mode=mode),providerId="fixture",
                    label="Synthetic wallet",baseCurrency="USD",positionMode="netted",state="ready",version="1",permissions=["account.read"])]))
-            if key=="/expert-picks":return r.fulfill(json=board(parse_qs(u.query)))
+            if key=="/expert-picks":
+                if state["holdNextRead"]:
+                    state["holdNextRead"]=False;heldPreview.append(r);return
+                return r.fulfill(json=board(parse_qs(u.query)))
             if key=="/expert-picks/lab":
                 cut=61 if state["lab"] else None
                 data=iso(dt.datetime.fromtimestamp((1000+cut)*86400,dt.timezone.utc)) if cut else None
@@ -121,16 +126,34 @@ with sync_playwright() as pw:
         expect(text).to_be_focused();assert text.evaluate("el=>el.selectionEnd-el.selectionStart===el.value.length")
         assert "PARAMETERS_ONLY" in text.input_value()
         preview=cards.first.get_by_role("button",name="PAPER preview")
-        preview.click()
         pd=page.get_by_role("dialog",name="PAPER parameter preview")
-        expect(pd).to_contain_text("Synthetic test preview only")
-        expect(pd).to_contain_text("no execution authority")
-        page.keyboard.press("Escape");expect(pd).to_have_count(0);expect(preview).to_be_focused()
+        def close_before_preview_refresh():
+            state.update(preview="ok",holdPreview=True)
+            preview.click()
+            expect(pd).to_contain_text("Synthetic test preview only")
+            expect(pd).to_contain_text("no execution authority")
+            # Force actual overlap: the result is visible while its scoped
+            # follow-up read has not completed and the opener is disabled.
+            for _ in range(50):
+                if heldPreview:break
+                page.wait_for_timeout(100)
+            assert len(heldPreview)==1
+            page.keyboard.press("Escape");expect(pd).to_have_count(0)
+            expect(preview).to_be_disabled()
+            expect(page.locator("#terminal-content")).to_be_focused()
+        close_before_preview_refresh()
+        heldPreview.pop().fulfill(json=board())
+        expect(preview).to_be_enabled();expect(preview).to_be_focused()
+        close_before_preview_refresh()
+        reset=page.get_by_role("button",name="Reset filters")
+        reset.focus();expect(reset).to_be_focused()
+        heldPreview.pop().fulfill(json=board())
+        expect(preview).to_be_enabled();expect(reset).to_be_focused()
         state["preview"]="missing";preview.click();expect(pd).to_contain_text("No authorized preview was returned")
         pd.get_by_role("button",name="Close preview").click();expect(pd).to_have_count(0)
         state["preview"]="error";preview.click();expect(pd).to_contain_text("The operation is unavailable")
         page.keyboard.press("Escape");expect(pd).to_have_count(0);expect(preview).to_be_focused()
-        assert [m["action"] for m in mutations]==["preview","preview","preview"]
+        assert [m["action"] for m in mutations]==["preview","preview","preview","preview"]
 
         # Pending authorized subscription cannot close a different reopened
         # preferences dialog. This POST is fully intercepted in the fixture.
@@ -198,7 +221,7 @@ with sync_playwright() as pw:
         expect(restricted.get_by_role("link",name="Workspace settings")).to_have_attribute("href","/settings")
         page.goto(origin+"/alpha-lab");expect(restricted).to_contain_text("research read and run grants")
         assert not errors,errors
-        assert [m["action"] for m in mutations]==["preview","preview","preview","subscribe","subscribe"]
+        assert [m["action"] for m in mutations]==["preview","preview","preview","preview","subscribe","subscribe"]
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         print("PASS",width,"Expert Picks focused drawers, clipboard fallback, scoped simulation preview, actual inbox handoff, source/permission/empty states")
         page.close()
