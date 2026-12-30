@@ -293,7 +293,7 @@ with sync_playwright() as p:
             page.goto("https://terminal.invalid/")
             page.evaluate("window.integrated=true")
             page.evaluate(bundle["js"])
-            page.get_by_role("link", name="Market",exact=True).click()
+            page.get_by_role("link", name="Markets",exact=True).click()
             expect(frame).to_be_visible()
             assert page.evaluate("requests") == 1
             page.reload()

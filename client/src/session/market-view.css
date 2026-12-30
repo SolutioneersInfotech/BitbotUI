@@ -682,3 +682,5 @@
   cursor: pointer;
 }
 .ta-news-feed button:hover, .ta-news-dialog button:hover { background: var(--astra-raised); }
+
+.ta-market-source-note { color: var(--astra-muted); font-size: 12px; margin: 0; }

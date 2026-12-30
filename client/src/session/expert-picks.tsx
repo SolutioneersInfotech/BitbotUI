@@ -88,6 +88,7 @@ function Simulation(){
     const canWrite=workspace.snapshot().session?.permissions.includes("notifications.manageOwn");
     const search=useSearch(),[,navigate]=useLocation();
     const inbox=useRef<HTMLElement>(null),alertOpener=useRef<HTMLButtonElement|null>(null),previewOpener=useRef<HTMLButtonElement|null>(null);
+    const deferredFocus=useRef<{opener:HTMLButtonElement;fallback:HTMLElement}>();
     const [filters,setFilters]=useState<PickFilters>({}),[busy,setBusy]=useState(false),[problem,setProblem]=useState("");
     const [alert,setAlert]=useState(false),[alertPick,setAlertPick]=useState<ExpertPick|null>(null),[consent,setConsent]=useState(false),[preview,setPreview]=useState<unknown>(),[previewOpen,setPreviewOpen]=useState(false);
     const query=useQuery({queryKey:[...workspace.viewKey("expert-picks"),filters],queryFn:()=>workspace.expertPicks(filters)});
@@ -97,6 +98,7 @@ function Simulation(){
         setFilters(selected?{id:selected}:{});
     },[search]);
     useEffect(()=>workspace.onReset(()=>{
+        deferredFocus.current=undefined;
         setFilters({});setPreview(undefined);setPreviewOpen(false);setAlert(false);setAlertPick(null);setConsent(false);setProblem("");
     }),[workspace]);
     useEffect(()=>{const timer=setInterval(()=>{if(!document.hidden)void query.refetch({cancelRefetch:false});},10000);return()=>clearInterval(timer);},[query.refetch]);
@@ -113,13 +115,36 @@ function Simulation(){
         });
         return ()=>cancelAnimationFrame(frame);
     },[search,data,filters,query.isSuccess,navigate]);
+    // A preview can become visible before its background board refresh ends.
+    // Close immediately, but don't strand keyboard focus or enable the opener
+    // early. Restore it only when the same control is valid and the user has
+    // not left the safe fallback. Another dialog or workspace cancels it.
+    useEffect(()=>{
+        function cancel(event:FocusEvent){
+            if(deferredFocus.current&&event.target!==deferredFocus.current.fallback)deferredFocus.current=undefined;
+        }
+        document.addEventListener("focusin",cancel);
+        return ()=>document.removeEventListener("focusin",cancel);
+    },[]);
+    useEffect(()=>{
+        const pending=deferredFocus.current;
+        if(!pending)return;
+        if(alert||previewOpen||!canWrite){deferredFocus.current=undefined;return;}
+        if(busy)return;
+        deferredFocus.current=undefined;
+        if(document.activeElement===pending.fallback&&pending.opener.isConnected&&!pending.opener.disabled)pending.opener.focus();
+    },[busy,alert,previewOpen,canWrite]);
     function openAlert(opener:HTMLButtonElement,pick:ExpertPick|null){
+        deferredFocus.current=undefined;
         alertOpener.current=opener;setProblem("");setConsent(false);setAlertPick(pick);setAlert(true);
     }
     function restoreFocus(event:Event,opener:HTMLButtonElement|null){
-        event.preventDefault();
-        if(opener?.isConnected&&!opener.disabled)opener.focus();
-        else document.getElementById("terminal-content")?.focus();
+        event.preventDefault();deferredFocus.current=undefined;
+        if(opener?.isConnected&&!opener.disabled){opener.focus();return;}
+        const fallback=document.getElementById("terminal-content");
+        fallback?.focus();
+        if(opener?.isConnected&&opener.disabled&&busy&&canWrite&&fallback&&document.activeElement===fallback)
+            deferredFocus.current={opener,fallback};
     }
     function resetFilters(){
         setFilters({});
@@ -167,7 +192,7 @@ function Simulation(){
                 <p className="pick-caption">{data.count} matching opportunities · Simulation · No qualified probability or expected-return model{typeof data.asOf==="string"?" · As of "+when(data.asOf):""}</p>
                 {!data.items.length?<DataState state="empty">{canWrite?"No picks match this authorized view. Run synthetic analysis or change the filters.":"No synthetic picks match this authorized view. Change filters or wait for an authorized publication."}</DataState>:
                     <div className="picks-grid">{data.items.map(pick=><Opportunity key={pick.pickId+pick.revision} pick={pick} busy={busy||!canWrite}
-                        onAlert={opener=>openAlert(opener,pick)} onPreview={opener=>{previewOpener.current=opener;setPreview(undefined);setProblem("");setPreviewOpen(true);void command({action:"preview",id:pick.pickId,revision:pick.revision});}}/>)}</div>}
+                        onAlert={opener=>openAlert(opener,pick)} onPreview={opener=>{deferredFocus.current=undefined;previewOpener.current=opener;setPreview(undefined);setProblem("");setPreviewOpen(true);void command({action:"preview",id:pick.pickId,revision:pick.revision});}}/>)}</div>}
                 <div className="pick-actions"><button className="terminal-button" type="button" disabled={!filters.cursor} onClick={()=>setFilters(({cursor:_,...rest})=>rest)}>First page</button>
                     <button className="terminal-button" type="button" disabled={!data.nextCursor} onClick={()=>setFilters(previous=>({...previous,cursor:data.nextCursor!}))}>Next page</button></div>
                 <section ref={inbox} tabIndex={-1} id="in-app-inbox" className="terminal-panel pick-inbox" aria-label="In-app notifications"><header><h2>In-app inbox</h2>

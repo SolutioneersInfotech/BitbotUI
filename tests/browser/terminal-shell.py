@@ -752,10 +752,11 @@ def markets(p,errors):
     heading=p.locator('section.ta-intelligence > .ta-intelligence-heading').bounding_box()
     actions=p.locator('section.ta-intelligence > .ta-intelligence-heading .ta-intelligence-actions').bounding_box()
     icon=retry.bounding_box()
-    settings=button('Market settings').bounding_box()
+    # Rights denial must not expose news consent settings or initiate a search.
+    expect(button('Market settings')).to_have_count(0)
     assert abs(actions['x']+actions['width']-heading['x']-heading['width'])<1
-    assert abs(icon['x']-actions['x'])<1 and icon['x']+icon['width']<=settings['x']
-    assert abs(icon['y']-settings['y'])<1 and icon['y']>=heading['y']
+    assert abs(icon['x']-actions['x'])<1 and abs(icon['width']-actions['width'])<1
+    assert icon['y']>=heading['y']
     tip=p.get_by_role('tooltip',name='Retry intelligence')
     retry.hover()
     expect(tip).to_be_visible()
@@ -766,8 +767,19 @@ def markets(p,errors):
     expect(tip).to_be_visible()
     retry.click()
     expect(p.locator('section.ta-intelligence')).to_contain_text('service temporarily unavailable')
+    # A temporary non-authorization failure retains settings, preserving the
+    # two-action alignment that existed before the denied-state fix.
+    expect(button('Market settings')).to_be_visible()
+    heading=p.locator('section.ta-intelligence > .ta-intelligence-heading').bounding_box()
+    actions=p.locator('section.ta-intelligence > .ta-intelligence-heading .ta-intelligence-actions').bounding_box()
+    icon=retry.bounding_box()
+    settings=button('Market settings').bounding_box()
+    assert abs(actions['x']+actions['width']-heading['x']-heading['width'])<1
+    assert abs(icon['x']-actions['x'])<1 and icon['x']+icon['width']<=settings['x']
+    assert abs(icon['y']-settings['y'])<1 and icon['y']>=heading['y']
     p.get_by_label('Timeframe',exact=True).select_option('15m')
     expect(p.locator('section.ta-intelligence')).to_contain_text('Access denied')
+    expect(button('Market settings')).to_have_count(0)
     assert calls.count('/market/intelligence')==before+2
     p.set_viewport_size(dict(width=1366,height=660))
     p.goto(origin+'/analysis?symbol=BTCUSD')
