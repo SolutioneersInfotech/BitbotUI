@@ -1,4 +1,6 @@
 import test from "node:test";
+import {createElement} from "react";
+import {renderToStaticMarkup} from "react-dom/server";
 import assert from "node:assert/strict";
 import {createServer} from "vite";
 import {resolve} from "node:path";
@@ -7,11 +9,19 @@ test("workspace projections distinguish missing balances and merge journal evide
     const server=await createServer({configFile:false,resolve:{alias:{"@":resolve("client/src")}},
         esbuild:{jsx:"automatic"},server:{middlewareMode:true,watch:null,hmr:false},optimizeDeps:{noDiscovery:true}});
     t.after(()=>server.close());
-    const {usage}=await server.ssrLoadModule("/client/src/session/insights.tsx");
+    const {usage,WalletMargins}=await server.ssrLoadModule("/client/src/session/insights.tsx");
     assert.equal(usage("0","120"),"0.00%");
     assert.equal(usage("1","0"),null);
     assert.equal(usage(null,"50"),null);
     assert.equal(usage("0.333333333333333333","1"),"33.33%");
+    const margins=balances=>renderToStaticMarkup(createElement(WalletMargins,{balances}));
+    const unavailable=[{asset:"INR",balance:"0",blockedMargin:"0"},{asset:"BTC",balance:"10",blockedMargin:null}];
+    assert.equal(margins(unavailable),"");
+    assert.equal(margins([]),"");
+    const chips=margins([...unavailable,{asset:"USD",balance:"84.27422164",blockedMargin:"0"},
+        {asset:"ETH",balance:"3",blockedMargin:"1"}]);
+    assert.match(chips,/USD.*0 \/ 84.27422164.*0.00%.*ETH.*33.33%/);
+    assert.doesNotMatch(chips,/INR|BTC|unavailable/i);
     const {events}=await server.ssrLoadModule("/client/src/session/activity.tsx");
     const fill={productId:"84",id:"abc",symbol:"BTCUSD",size:"1",side:"buy",price:"95000",fee:null,createdAt:"1700000000123456"};
     const order={...fill,state:"open",remaining:"1",limitPrice:null};

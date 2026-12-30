@@ -45,6 +45,22 @@ export function Strategies({items,mode,ready}:{items:Strategy[];mode:"testnet"|"
   </div>
  </section>;
 }
+export function WalletMargins({balances}:{balances:Account["balances"]}){
+ const chips=balances.map(b=>{
+  const ratio=usage(b.blockedMargin,b.balance);
+  if(!ratio)return null;
+  return <li key={b.asset} title="Blocked margin / wallet balance, truncated to two decimal places">
+   <strong>{b.asset}</strong>
+   <span>{amount(b.blockedMargin)} / {amount(b.balance)}</span>
+   <b>{ratio}</b>
+  </li>;
+ }).filter(Boolean);
+ if(!chips.length)return null;
+ return <div className="portfolio-margin">
+  <span>Blocked margin</span>
+  <ul aria-label="Blocked margin by wallet">{chips}</ul>
+ </div>;
+}
 function Allocation({account}:{account:Account}){
  return <section className="ws-panel"><h2>Blocked margin by wallet</h2>
  {account.balances.map(b=>{
@@ -93,7 +109,7 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
   case "/flight-recorder":return <>{!account&&<p>Open orders unavailable until verified. Showing journal evidence only.</p>}<Activity items={ledger}/></>;
   case "/profit":return <><section className="ws-panel"><h2>Account performance</h2>{pnl}<p>Settlement and period returns are unavailable. Filtering changes fill evidence only.</p></section>
    {financial}<Activity fees items={ledger.filter(i=>i.category==="Fill")}/></>;
-  case "/portfolio":return <>{account?<><Allocation account={account}/><TestnetProjection status={account} portfolio/></>:<p>Account balances and positions unavailable until verified.</p>}{financial}</>;
+  case "/portfolio":return <>{account?<TestnetProjection status={account} portfolioHeader={<WalletMargins balances={account.balances}/>}/>:<p>Account balances and positions unavailable until verified.</p>}{financial}</>;
   case "/risk":return <>
     <div className="ws-grid">{alerts}{account&&<Allocation account={account}/>}</div>
     {account&&<section className="ws-panel"><h2>Exchange exposure</h2>

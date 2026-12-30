@@ -71,7 +71,7 @@ export function useFuturesAction() {
     return {busy,problem,run,stop};
 }
 
-export function Header({title,description,children}:{title:string;description:string;children?:ReactNode}) {
+export function Header({title,description,children}:{title:string;description:ReactNode;children?:ReactNode}) {
     return <header className="futures-heading"><div><h1>{title}</h1><p>{description}</p></div>{children}</header>;
 }
 

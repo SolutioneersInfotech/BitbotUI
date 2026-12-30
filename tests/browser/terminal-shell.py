@@ -636,6 +636,7 @@ def markets(p,errors):
 def portfolio(p,errors):
     from playwright.sync_api import expect
     broker=data['/testnet/broker']
+    data['/testnet/execution']['armed']=True
     broker['balances']+=[dict(asset=a,balance='0',available='0',blockedMargin='0') for a in ('INR','BTC','ETH')]
     broker['fills']=[dict(id=f'{i:032x}',productId=str(84+i%2),symbol=symbols[i%2],side=['buy','sell'][i%2],
                           size='1',price=prices[i%2],fee='0.012',createdAt=stamp) for i in range(63)]
@@ -645,6 +646,15 @@ def portfolio(p,errors):
     table=p.get_by_role('region',name='TESTNET recent fills')
     rows=table.locator('tbody tr')
     expect(rows).to_have_count(25)
+    chips=p.get_by_role('list',name='Blocked margin by wallet').get_by_role('listitem')
+    expect(chips).to_have_count(1)
+    expect(chips.first).to_contain_text('USD')
+    expect(chips.first).to_contain_text('0.00%')
+    expect(p.locator('.portfolio-context')).to_contain_text('Verified at')
+    expect(p.locator('.broker-sync-strip')).to_have_count(0)
+    expect(p.get_by_role('link',name='Broker settings')).to_be_visible()
+    expect(p.get_by_role('button',name='Refresh broker')).to_be_visible()
+    expect(p.get_by_role('region',name='TESTNET wallet balances').locator('tbody tr')).to_have_count(4)
     panels=p.locator('.portfolio-accounts > section')
     for width in (1920,1440,1280,390):
         p.set_viewport_size(dict(width=width,height=900))
@@ -655,7 +665,7 @@ def portfolio(p,errors):
             assert left['y']+left['height']<right['y']
         assert p.locator('#terminal-content').evaluate('el=>el.scrollWidth<=el.clientWidth')
         assert table.evaluate('el=>el.clientHeight<=384 && el.scrollHeight>el.clientHeight')
-        panels.first.evaluate("el=>el.scrollIntoView({block:'start'})")
+        p.get_by_role('heading',name='Portfolio Intelligence').scroll_into_view_if_needed()
         p.screenshot(path=output/f'portfolio-{width}.png')
     table.focus()
     for count in (50,63):
@@ -665,6 +675,8 @@ def portfolio(p,errors):
     assert len(set(rows.locator('td:first-child').all_text_contents()))==63
     select=p.get_by_label('Activity instrument')
     select.select_option('BTCUSD')
+    expect(p.locator('.portfolio-empty')).to_contain_text('No open positions or orders for BTCUSD')
+    expect(chips).to_have_count(1)
     expect(rows).to_have_count(25)
     assert table.evaluate('el=>el.scrollTop')==0
     table.evaluate('el=>el.scrollTop=el.scrollHeight')
@@ -672,6 +684,22 @@ def portfolio(p,errors):
     assert set(rows.locator('td:nth-child(2)').all_text_contents())=={'BTCUSD'}
     select.select_option('SOLUSD')
     expect(p.get_by_text('No matching fills in this snapshot.')).to_be_visible()
+    broker['positions']=[]
+    broker['balances'][1].update(balance='200',available='150',blockedMargin='50')
+    p.goto(origin+'/portfolio?mode=testnet')
+    expect(chips).to_have_count(2)
+    expect(chips.last).to_contain_text('25.00%')
+    expect(p.locator('.portfolio-empty')).to_contain_text('No open positions or orders in this snapshot.')
+    assert p.locator('#terminal-content').evaluate('el=>el.scrollWidth<=el.clientWidth')
+    p.set_viewport_size(dict(width=1440,height=900))
+    p.screenshot(path=output/'portfolio-wallets.png')
+    # Invalidate the selected TESTNET account in place. A fresh workspace
+    # without a saved preference can select PAPER if TESTNET is stale.
+    broker['lastVerifiedAt']='2000-01-01T00:00:00.000Z'
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(p.locator('.portfolio-context')).to_contain_text('Stale')
+    expect(chips).to_have_count(0)
+    expect(p.get_by_text('Account balances and positions unavailable until verified.')).to_be_visible()
     assert not errors and not writes,(errors,writes)
     print('PASS portfolio layout, scrolling, sticky headers, instrument filters and empty state')
 
