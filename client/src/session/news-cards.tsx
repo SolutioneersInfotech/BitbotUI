@@ -1,19 +1,13 @@
 import { ExternalLink, Maximize2, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { components } from "../api/futures.generated";
 
 type Article = components["schemas"]["MarketIntelligence"]["news"]["items"][number];
-export type Story = {
-  title: string;
-  source: string;
-  url?: string;
-  publishedAt: string | null;
-  impact: Article["impact"] | "very high";
-  article?: Article;
-};
+// Only independently sourced structured article records may be rendered as cards.
+type Story = Article;
 
 function Impact({ level }: { level: Story["impact"] }) {
-  const label = level && { "very high": "Very High", high: "High", medium: "Medium", low: "Low" }[level];
+  const label = level && { high: "High", medium: "Medium", low: "Low" }[level];
   return <span className="ta-impact" data-level={level} title="Estimated market impact">
     {label ? label + " impact" : "Impact unrated"}
   </span>;
@@ -27,7 +21,7 @@ function articleLink(url?: string) {
   } catch { return; }
 }
 
-function Details({ story, children, close }: { story: Story; children?: ReactNode; close: () => void }) {
+function Details({ story, close }: { story: Story; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -35,7 +29,6 @@ function Details({ story, children, close }: { story: Story; children?: ReactNod
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  const item = story.article;
   const link = articleLink(story.url);
   return <dialog className="ta-news-dialog" ref={ref} aria-labelledby={id} onClose={close}>
     <header>
@@ -44,18 +37,15 @@ function Details({ story, children, close }: { story: Story; children?: ReactNod
     </header>
     <h2 id={id}>{story.title}</h2>
     <small>{story.source} · {story.publishedAt ? new Date(story.publishedAt).toLocaleString() : "Publication date unavailable"}</small>
-    {item && <>
-      <p>{item.summary ?? "No summary available."}</p>
-      <small>{[item.sentiment ?? "Unclassified", item.category, item.theme, item.analyzedBy].filter(Boolean).join(" · ")}</small>
-    </>}
+    <p>{story.summary ?? "No summary available."}</p>
+    <small>{[story.sentiment ?? "Unclassified", story.category, story.theme, story.analyzedBy].filter(Boolean).join(" · ")}</small>
     {link && <a className="ws-link" href={link} target="_blank" rel="noopener noreferrer">
-      {item ? "Read article" : "Open cited source"} <ExternalLink size={14}/>
+      Read article <ExternalLink size={14}/>
     </a>}
-    {children}
   </dialog>;
 }
 
-export function NewsCards({ stories, children }: { stories: Story[]; children?: ReactNode }) {
+export function NewsCards({ stories }: { stories: Story[] }) {
   const [limit, setLimit] = useState(3);
   const [selected, select] = useState<string>();
   const key = (story: Story) => JSON.stringify([story.url, story.title]);
@@ -80,6 +70,6 @@ export function NewsCards({ stories, children }: { stories: Story[]; children?: 
       })}
       {limit < stories.length && <button type="button" onClick={more}>Show more news</button>}
     </div>
-    {current && <Details story={current} close={() => select(undefined)}>{children}</Details>}
+    {current && <Details story={current} close={() => select(undefined)}/>}
   </>;
 }

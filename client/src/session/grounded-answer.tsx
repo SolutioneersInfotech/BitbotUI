@@ -1,4 +1,3 @@
-import { NewsCards, type Story } from "./news-cards";
 import type { components } from "../api/futures.generated";
 
 type Answer = NonNullable<components["schemas"]["MarketIntelligence"]["news"]["grounding"]>;
@@ -62,63 +61,20 @@ function valid(answer: Answer) {
   });
 }
 
-// Attach an estimate only when the provider explicitly labels an event
-// and its UTF-8 evidence span overlaps that event. Never infer from rank.
-function searchStories(answer: Answer): Story[] {
-  const stories: Story[] = [];
-  const used = new Set<number>();
-  const encoder = new TextEncoder();
-  let start = 0;
-  for (const line of answer.text.split("\n")) {
-    const end = start + encoder.encode(line).length;
-    const match = /^\s*(?:[-*] |\d+\. )?\[(Very High|High|Medium|Low|Unrated)\]\s+(.+?)\s*$/i.exec(line);
-    if (match && !/https?:\/\//i.test(line)) {
-      const title = match[2]!.split(" — ")[0]!;
-      const impact = match[1]!.toLowerCase();
-      const sources = new Set(answer.supports
-        .filter(span => span.start >= start && span.end <= end)
-        .flatMap(span => span.indices));
-      const first = answer.citations[Array.from(sources)[0] ?? -1];
-      if (first) {
-        sources.forEach(index => used.add(index));
-        stories.push({
-          title, url: first.url, publishedAt: first.publishedAt,
-          source: sources.size === 1 ? first.title : first.title + " +" + (sources.size - 1),
-          impact: impact === "very high" || impact === "high" || impact === "medium" || impact === "low" ? impact : null
-        });
-      }
-    }
-    start = end + 1;
-  }
-  answer.citations.forEach((citation, index) => {
-    if (!used.has(index)) stories.push({
-      ...citation, impact: null,
-      source: citation.publisher === "vertexaisearch.cloud.google.com" ? "Via Google Search" : citation.publisher
-    });
-  });
-  return stories;
-}
-
 export function GroundedAnswer({ answer }: { answer: Answer }) {
   if (!canDisplaySearch() || !valid(answer) || !validSuggestions(answer.suggestionsHtml)) return <p role="status">Complete search attribution could not be verified.</p>;
-  return <>
-    <small>AI search overview · Open details for the complete answer and sources.</small>
-    <NewsCards stories={searchStories(answer)}>
-      <div className="ta-grounded">
-        <h3>Google Search overview</h3>
-        {answer.mode === "native" && <small>AI-generated search overview. Publication dates and individual claims are not independently verified; review the cited sources.</small>}
-        <p>{answer.text}</p>
-        <ol aria-label="Cited sources">
-          {answer.citations.map(({ title, url, publisher, publishedAt }, i) =>
-            <li key={i}>
-              <a className="ws-link" href={url} target="_blank" rel="noopener noreferrer">{title}</a>
-              <small>{publisher === "vertexaisearch.cloud.google.com" ? "Source via Google Search" : publisher} · {publishedAt === null ? "Publication date unavailable" : <time dateTime={publishedAt}>{publishedAt}</time>}</small>
-            </li>)}
-        </ol>
-        <iframe title="Google Search Suggestions" referrerPolicy="no-referrer"
-          sandbox="allow-popups allow-popups-to-escape-sandbox"
-          srcDoc={documentStart + answer.suggestionsHtml + "</body></html>"} />
-      </div>
-    </NewsCards>
-  </>;
+  return <div className="ta-grounded">
+    {answer.mode === "native" && <small>AI-generated search overview. Publication dates and individual claims are not independently verified; review the cited sources.</small>}
+    <p>{answer.text}</p>
+    <ol aria-label="Cited sources">
+      {answer.citations.map(({ title, url, publisher, publishedAt }, i) =>
+        <li key={i}>
+          <a className="ws-link" href={url} target="_blank" rel="noopener noreferrer">{title}</a>
+          <small>{publisher === "vertexaisearch.cloud.google.com" ? "Source via Google Search" : publisher} · {publishedAt === null ? "Publication date unavailable" : <time dateTime={publishedAt}>{publishedAt}</time>}</small>
+        </li>)}
+    </ol>
+    <iframe title="Google Search Suggestions" referrerPolicy="no-referrer"
+      sandbox="allow-popups allow-popups-to-escape-sandbox"
+      srcDoc={documentStart + answer.suggestionsHtml + "</body></html>"} />
+  </div>;
 }

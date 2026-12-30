@@ -9,7 +9,7 @@ import {Launch} from "@/components/terminal/launch";
 import {Ticker} from "./ticker";
 import {recoveryLink} from './standard-routes';
 import {allowExplicitSignIn,canAutoRedirect,clearAuthStorage,clearRedirectGuard,consumeReturnTo,isExplicitlySignedOut,INTERACTIVE_LOGIN_PATH,LOGIN_PATH,markExplicitSignOut,readAuthError,recordAutoRedirect,saveReturnTo,SIGNED_OUT_PATH} from './auth-guard';
-import {createContext,lazy,Suspense,useContext,useEffect,useState,useSyncExternalStore} from "react";
+import {createContext,lazy,Suspense,useContext,useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {QueryClientProvider,useQuery} from "@tanstack/react-query";
 import {demoEnabled,stagingEnabled,standardEnabled,standardRequested} from "./demo-gate";
 import {Workspace} from "./workspace";
@@ -120,6 +120,9 @@ function StandardSessionGate(){
     const [,setLocation]=useLocation();
     const [signingOut,setSigningOut]=useState(false);
     const [loopBlocked,setLoopBlocked]=useState(false);
+    const [inviteFailed,setInviteFailed]=useState(false);
+    const [inviteBusy,setInviteBusy]=useState(false);
+    const inviteInFlight=useRef(false);
     const [signOutFailed,setSignOutFailed]=useState(false);
     const authError=readAuthError(typeof window!=="undefined"?window.location.search:"");
     const recovery=recoveryLink(import.meta.env.VITE_OIDC_ISSUER);
@@ -136,7 +139,7 @@ function StandardSessionGate(){
             return;
         }
         if(state.phase==="anonymous"){
-            if(authError||isExplicitlySignedOut(window.location.search)){
+            if(inviteFailed||authError||isExplicitlySignedOut(window.location.search)){
                 setLoopBlocked(true);
                 return;
             }
@@ -151,16 +154,19 @@ function StandardSessionGate(){
             recordAutoRedirect();
             window.location.assign(LOGIN_PATH);
         }
-    },[state.phase,state.session,signingOut,signOutFailed,authError,setLocation]);
+    },[state.phase,state.session,signingOut,signOutFailed,authError,inviteFailed,setLocation]);
 
     async function followInvite(token:string,login:string){
+        if(inviteInFlight.current)return;
+        inviteInFlight.current=true;setInviteBusy(true);
         try{
             await workspace.stageInvite(token);
             history.replaceState(null,"","/integrations");
             saveReturnTo("/integrations");
             recordAutoRedirect();
             window.location.assign(login);
-        }catch{setLoopBlocked(true);}
+        }catch{setInviteFailed(true);setLoopBlocked(true);}
+        finally{inviteInFlight.current=false;setInviteBusy(false);}
     }
     async function handleSignOut(){
         // Mark before broadcasting the revoked session, so other open tabs do
@@ -214,13 +220,23 @@ function StandardSessionGate(){
         if(!loopBlocked&&!authError&&!signedOut){
             return <Launch message="Redirecting to sign in…"/>;
         }
-        return <AuthGateFrame kind="anonymous" title="Sign in to TradeAstra" message={authError??(signedOut?"You have signed out of TradeAstra. Sign in when you are ready.":"Automatic sign-in did not complete. Sign in to continue to your workspace.")}>
-            <a className="astra-auth-primary" href={INTERACTIVE_LOGIN_PATH} onClick={e=>{
+        return <AuthGateFrame kind="anonymous" title="Sign in to TradeAstra" message={inviteFailed?"The workspace invitation could not be prepared. You can retry it or sign in normally.":authError??(signedOut?"You have signed out of TradeAstra. Sign in when you are ready.":"Automatic sign-in did not complete. Sign in to continue to your workspace.")}>
+            <a className="astra-auth-primary" href={INTERACTIVE_LOGIN_PATH} aria-disabled={inviteBusy||undefined} onClick={e=>{
+                if(inviteBusy){e.preventDefault();return;}
                 allowExplicitSignIn();
                 const token=invitation();
-                if(token){e.preventDefault();void followInvite(token,INTERACTIVE_LOGIN_PATH);}
-            }}>Sign in <ArrowRight size={17} aria-hidden/></a>
-            {!signedOut&&<button type="button" className="astra-auth-secondary" onClick={()=>{clearRedirectGuard();setLoopBlocked(false);void workspace.refresh();}}><RefreshCw size={15} aria-hidden/> Retry</button>}
+                if(token&&!inviteFailed){e.preventDefault();void followInvite(token,INTERACTIVE_LOGIN_PATH);return;}
+                if(inviteFailed){
+                    // Sign in independently of invitation staging. Discard the
+                    // fragment before navigation; never persist the invite token.
+                    const destination=window.location.pathname+window.location.search;
+                    history.replaceState(history.state,"",destination);
+                    saveReturnTo(destination);
+                }
+            }}>{inviteFailed?"Sign in without invitation":"Sign in"} <ArrowRight size={17} aria-hidden/></a>
+            {inviteFailed&&invitation()&&<button type="button" className="astra-auth-secondary" disabled={inviteBusy}
+                onClick={()=>{const token=invitation();if(token)void followInvite(token,INTERACTIVE_LOGIN_PATH);}}><RefreshCw size={15} aria-hidden/> Retry invitation</button>}
+            {!signedOut&&!inviteFailed&&<button type="button" className="astra-auth-secondary" onClick={()=>{clearRedirectGuard();setLoopBlocked(false);void workspace.refresh();}}><RefreshCw size={15} aria-hidden/> Retry</button>}
             {recovery&&<a className="astra-auth-recovery" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password?</a>}
         </AuthGateFrame>;
     }

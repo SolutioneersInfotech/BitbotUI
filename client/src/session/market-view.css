@@ -455,7 +455,6 @@
   font-size: 12px;
   font-weight: 600;
 }
-.ta-impact[data-level="very high"] { color: var(--astra-negative); }
 .ta-impact[data-level="high"] { color: var(--astra-warning); }
 .ta-impact[data-level="medium"] { color: var(--astra-accent); }
 .ta-impact[data-level="low"] { color: var(--astra-positive); }

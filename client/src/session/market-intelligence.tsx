@@ -131,7 +131,7 @@ function NewsPanel({ data, message, search }: { data?: Evidence; message?: strin
         {news.items.length > 0 && !news.overallSentiment && evidence?.availability?.ai &&
           <small>{explanation(evidence.availability.ai, "AI analysis")}</small>}
         {news.state === "empty" ? <p>No matching recent articles.</p> :
-          <NewsCards stories={news.items.map(item => ({ ...item, article: item }))}/>}
+          <NewsCards stories={news.items}/>}
       </> : <p>{message ?? explanation(evidence?.availability?.news, "News") ?? "Verified news unavailable for this instrument."}</p>}
   </section>;
 }
