@@ -1,4 +1,7 @@
 import {LabPicks} from "./lab-picks";
+import {DiscoveryPicks} from "./discovery-picks";
+import {categoryName,PickRefresh,PickStrategyGuide,PickStrategySelect,pickReason} from "./pick-presentation";
+import {strategyName} from "./strategy-registry";
 import {MarketScannerSettings} from "./picks-settings";
 import {MarketPicks} from "./market-picks";
 import {standardEnabled} from "./demo-gate";
@@ -30,19 +33,19 @@ function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean
         try{await navigator.clipboard.writeText(parameters);setCopied(true);}
         catch{setShowCopy(true);copyField.current?.focus();copyField.current?.select();}
     }
-    return <article className="terminal-panel pick-card" aria-label={(pick.symbol??pick.instrumentId)+" "+pick.strategyId}>
-        <header><div><p className="pick-eyebrow">{pick.category??"Category unavailable"} · {pick.timeframe??"Timeframe unavailable"} · SIMULATED</p>
-            <h2>{pick.symbol??pick.instrumentId} <span className={pick.direction==="BUY"?"pick-buy":"pick-sell"}>{pick.direction}</span></h2>
-            <p>Signal {when(pick.effectiveAt)} · {pick.strategyId} · Revision {pick.revision} · {pick.status}</p></div>
-            <div className="pick-score"><strong>{pick.score.points}/100</strong><span>Heuristic score</span></div></header>
+    return <article className="terminal-panel pick-card" aria-label={(pick.symbol??pick.instrumentId)+" "+strategyName(pick.strategyId)}>
+        <header><div><p className="pick-eyebrow"><span className="pick-source-pill">SIMULATED</span> {categoryName(pick.category)} · {pick.timeframe??"Timeframe unavailable"}</p>
+            <h3>{pick.symbol??pick.instrumentId} <span className={pick.direction==="BUY"?"pick-buy":"pick-sell"}>{pick.direction}</span></h3>
+            <p>Signal {when(pick.effectiveAt)} · {strategyName(pick.strategyId)} · Revision {pick.revision} · <span className="pick-status-pill">{pick.status}</span></p></div>
+            <div className="pick-score"><strong>{pick.score.points}/100</strong><span>Heuristic, not probability</span></div></header>
         <dl className="pick-levels">
-            <div className="pick-entry"><dt>Entry range · USD</dt><dd>{formatDecimal(pick.entryRange.low)} – {formatDecimal(pick.entryRange.high)}</dd></div>
-            <div><dt>Stop loss · USD</dt><dd>{formatDecimal(pick.stop)}</dd></div>
+            <div className="pick-entry"><dt>Hypothetical entry range · USD</dt><dd>{formatDecimal(pick.entryRange.low)} – {formatDecimal(pick.entryRange.high)}</dd></div>
+            <div><dt>Hypothetical stop · USD</dt><dd>{formatDecimal(pick.stop)}</dd></div>
             {pick.targets.map((target,i)=><div key={target.id}><dt>Target {i+1} · USD</dt>
                 <dd>{formatDecimal(target.price)} <small>{formatDecimal(target.rewardPerRisk)} R</small></dd></div>)}
         </dl>
         <p className="pick-caption">Unavailable: suggested leverage, expected ROE and calibrated probability.</p>
-        <p className="pick-reason">{pick.reason??"No strategy explanation supplied."}</p>
+        <p className="pick-reason">{pickReason(pick.reason)}</p>
         <p className="pick-caption">Valid until {when(pick.expiresAt)} · Published cut {when(pick.effectiveAt)}</p>
         <div className="pick-actions">
             <Link className="terminal-button" href={"/analysis?pickId="+encodeURIComponent(pick.pickId)+"&revision="+encodeURIComponent(pick.revision)}>View chart</Link>
@@ -53,7 +56,7 @@ function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean
         {copied&&<span className="sr-only" role="status">Parameters copied.</span>}
         {showCopy&&<label>Copy these parameters<textarea ref={copyField} readOnly value={parameters} rows={8} onFocus={e=>e.currentTarget.select()}/></label>}
         <details><summary>Provenance and hypothetical history</summary>
-            <dl className="pick-provenance"><dt>Instrument revision</dt><dd>{pick.instrumentId}</dd><dt>Features</dt><dd>{text(pick.featureVersion)}</dd>
+            <dl className="pick-provenance"><dt>Strategy version</dt><dd>{pick.strategyId}</dd><dt>Instrument revision</dt><dd>{pick.instrumentId}</dd><dt>Features</dt><dd>{text(pick.featureVersion)}</dd>
                 <dt>Observation basis</dt><dd>{text(pick.basis)}</dd><dt>Score policy</dt><dd>{pick.score.policyVersion}</dd>
                 <dt>Manifest</dt><dd>{text(pick.manifestHash)}</dd></dl>
             {pick.revisions?.length?<ol>{pick.revisions.map((revision,i)=><li key={i}>
@@ -65,25 +68,56 @@ function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean
     </article>;
 }
 
+function LockedSource({kind}:{kind:"market"|"lab"|"private"|"settings"|"discovery"}){
+    const description={
+        market:"Market-driven picks require Expert Picks read permission and explicitly approved market data rights. A broker connection is not required.",
+        lab:"Private LAB replay requires Expert Picks read permission and an authorized primary PAPER workspace.",
+        private:"Workspace-specific picks, charts and notifications require Expert Picks read permission.",
+        settings:"Scanner settings require Expert Picks read permission and separately approved scanner rights.",
+        discovery:"Synthetic discovery requires catalogue read permission.",
+    }[kind];
+    return <section className="terminal-page expert-picks"><div className="terminal-panel pick-source-summary">
+        <div><h2>{kind==="market"?"Market-driven coverage":kind==="lab"?"LAB replay":kind==="settings"?"Scanner settings":"Source unavailable"}</h2>
+        <p>{description}</p><p>No unauthorized opportunities or trading actions are shown. You can review your workspace access with your administrator.</p>
+        <div className="pick-actions"><Link href="/expert-picks" className="terminal-button">Explore simulation discovery</Link><Link href="/settings" className="terminal-button">Workspace settings</Link></div></div>
+    </div></section>;
+}
+
 export default function ExpertPicks(){
+    const {workspace}=useSessionFoundation();
+    const permissions=workspace.snapshot().session?.permissions??[];
+    const picks=permissions.includes("picks.read"),alerts=permissions.includes("notifications.manageOwn");
     const params=new URLSearchParams(useSearch());
-    const scannerSettings=params.get("view")==="settings"&&!params.has("pickId");
-    const simulation=params.get("view")==="simulation"||params.has("pickId");
-    const market=params.get("view")==="market"&&!simulation;
-    const lab=!scannerSettings&&!simulation&&!market;
-    if(!standardEnabled)return <Simulation/>;
+    const hasPick=params.has("pickId"),settings=params.get("view")==="settings"&&!hasPick;
+    const manual=hasPick||params.get("view")==="simulation"&&picks;
+    const market=params.get("view")==="market"&&!hasPick;
+    const lab=params.get("view")==="lab"&&!hasPick;
+    const discovery=!settings&&!manual&&!market&&!lab;
+    if(!standardEnabled)return <Simulation standalone/>;
     return <>
-        <nav className="terminal-page pick-actions" aria-label="Expert Picks source">
-            <Link className="terminal-button" href="/expert-picks" aria-current={lab?"page":undefined}>LAB replay · automatic</Link>
-            <Link className="terminal-button" href="/expert-picks?view=market" aria-current={market?"page":undefined}>Delta TESTNET</Link>
-            <Link className="terminal-button" href="/expert-picks?view=simulation" aria-current={simulation?"page":undefined}>Simulation · Inbox &amp; preferences</Link>
-            <Link className="terminal-button" href="/expert-picks?view=settings" aria-current={scannerSettings?"page":undefined}>Scanner settings</Link>
+      <header className="terminal-page picks-discovery-header">
+        <div><h1>Expert Picks</h1><p>Explore strategy-generated ideas with evidence. Hypothetical observations, not investment recommendations or execution instructions.</p></div>
+        <nav className="pick-source-nav" aria-label="Expert Picks source">
+          <Link className="pick-source-tab" href="/expert-picks" aria-label="Simulation discovery" aria-current={discovery?"page":undefined}><strong>Simulation discovery</strong><small>Fixed synthetic dataset</small></Link>
+          <Link className="pick-source-tab" href="/expert-picks?view=market" aria-label="Delta TESTNET" aria-current={market?"page":undefined}><strong>Market-driven</strong><small>Delta TESTNET · approved rights</small></Link>
+          <Link className="pick-source-tab" href="/expert-picks?view=lab" aria-label="LAB replay · automatic" aria-current={lab?"page":undefined}><strong>LAB replay</strong><small>Private synthetic checkpoints</small></Link>
         </nav>
-        {scannerSettings?<MarketScannerSettings/>:simulation?<Simulation/>:market?<MarketPicks/>:<LabPicks/>}
+        {picks&&<nav className="pick-secondary-nav" aria-label="Workspace picks tools">
+          <Link href="/expert-picks?view=simulation" aria-current={manual?"page":undefined}>Workspace simulation</Link>
+          {alerts&&<Link href="/expert-picks?view=simulation&section=inbox">Inbox &amp; preferences</Link>}
+          <Link href="/expert-picks?view=settings" aria-current={settings?"page":undefined}>Scanner settings</Link>
+        </nav>}
+      </header>
+      {settings?(picks?<MarketScannerSettings/>:<LockedSource kind="settings"/>):
+        hasPick&&!picks?<LockedSource kind="private"/>:
+        manual?(picks?<Simulation/>:<LockedSource kind="private"/>):
+        market?(picks?<MarketPicks/>:<LockedSource kind="market"/>):
+        lab?(picks?<LabPicks/>:<LockedSource kind="lab"/>):
+        <DiscoveryPicks workspacePicks={picks}/>}
     </>;
 }
 
-function Simulation(){
+function Simulation({standalone=false}:{standalone?:boolean}){
     const {workspace}=useSessionFoundation();
     const canWrite=workspace.snapshot().session?.permissions.includes("notifications.manageOwn");
     const search=useSearch(),[,navigate]=useLocation();
@@ -91,7 +125,9 @@ function Simulation(){
     const deferredFocus=useRef<{opener:HTMLButtonElement;fallback:HTMLElement}>();
     const [filters,setFilters]=useState<PickFilters>({}),[busy,setBusy]=useState(false),[problem,setProblem]=useState("");
     const [alert,setAlert]=useState(false),[alertPick,setAlertPick]=useState<ExpertPick|null>(null),[consent,setConsent]=useState(false),[preview,setPreview]=useState<unknown>(),[previewOpen,setPreviewOpen]=useState(false);
-    const query=useQuery({queryKey:[...workspace.viewKey("expert-picks"),filters],queryFn:()=>workspace.expertPicks(filters)});
+    const query=useQuery({queryKey:[...workspace.viewKey("expert-picks"),filters],queryFn:()=>workspace.expertPicks(filters),retry:false,
+        enabled:q=>(q.state.error as {status?:number}|null)?.status!==403,
+        refetchInterval:q=>(q.state.error as {status?:number}|null)?.status===403?false:10000,refetchIntervalInBackground:false});
     const {data}=query;
     useEffect(()=>{
         const selected=new URLSearchParams(search).get("pickId");
@@ -101,7 +137,6 @@ function Simulation(){
         deferredFocus.current=undefined;
         setFilters({});setPreview(undefined);setPreviewOpen(false);setAlert(false);setAlertPick(null);setConsent(false);setProblem("");
     }),[workspace]);
-    useEffect(()=>{const timer=setInterval(()=>{if(!document.hidden)void query.refetch({cancelRefetch:false});},10000);return()=>clearInterval(timer);},[query.refetch]);
     // The notification centre explicitly links to the inbox, not the default
     // LAB route. Wait for the authorized board, then focus the actual section.
     useEffect(()=>{
@@ -165,26 +200,26 @@ function Simulation(){
     const catalog=facets&&typeof facets==="object"?facets as Record<string,unknown>:undefined;
     const categories=Array.isArray(catalog?.categories)?catalog.categories.filter((x):x is string=>typeof x==="string"):
         Array.from(new Set(data?.items.map(p=>p.category).filter((x):x is string=>typeof x==="string")??[]));
-    const strategies=Array.isArray(catalog?.strategies)?catalog.strategies.filter((x):x is string=>typeof x==="string"):
+    const advertised=Array.isArray(catalog?.strategies)?catalog.strategies.filter((x):x is string=>typeof x==="string"):
         Array.from(new Set(data?.items.map(p=>p.strategyId)??[]));
     if(filters.category&&!categories.includes(filters.category))categories.unshift(filters.category);
-    if(filters.strategyId&&!strategies.includes(filters.strategyId))strategies.unshift(filters.strategyId);
     function filter(key:"category"|"strategyId"|"direction",value:string){
         setFilters(previous=>{const next={...previous,[key]:value};delete next.cursor;if(!value)delete next[key];return next;});
     }
     return <section className="expert-picks terminal-page">
-        <header className="picks-heading"><div><h1>Expert Picks</h1><p>Strategy-generated synthetic opportunities · PAPER observation plans</p></div>
-            <button type="button" className="terminal-button" disabled={!canWrite||busy||query.isPending} onClick={()=>void command({action:"publish"})}>{busy?"Working…":"Run synthetic analysis"}</button></header>
+        <header className="picks-heading"><div>{standalone?<h1>Expert Picks</h1>:<h2>Workspace simulation</h2>}<p>Strategy-generated synthetic opportunities · PAPER observation plans</p></div>
+            <div className="pick-actions"><button type="button" className="terminal-button" disabled={!canWrite||busy||query.isPending} onClick={()=>void command({action:"publish"})}>{busy?"Working…":"Run synthetic analysis"}</button>
+            <PickRefresh pending={query.isFetching} refresh={()=>void query.refetch({cancelRefetch:false})}/></div></header>
         {!canWrite&&<p>Read-only access. Ask your administrator for notification management permission to publish, preview or manage alerts.</p>}
         <div className="terminal-panel picks-filters">
             <label>Market category<select value={filters.category??""} onChange={e=>filter("category",e.target.value)}>
-                <option value="">All categories</option>{categories.map(x=><option key={x}>{x}</option>)}</select></label>
-            <label>Strategy<select value={filters.strategyId??""} onChange={e=>filter("strategyId",e.target.value)}>
-                <option value="">All strategies</option>{strategies.map(x=><option key={x}>{x}</option>)}</select></label>
+                <option value="">All categories</option>{categories.map(x=><option key={x} value={x}>{categoryName(x)}</option>)}</select></label>
+            <PickStrategySelect selected={filters.strategyId??""} advertised={advertised} change={value=>filter("strategyId",value)}/>
             <label>Direction<select value={filters.direction??""} onChange={e=>filter("direction",e.target.value)}>
                 <option value="">Both directions</option><option value="BUY">BUY</option><option value="SELL">SELL</option></select></label>
             <button type="button" className="terminal-button" onClick={resetFilters}>Reset filters</button>
         </div>
+        {filters.strategyId&&<PickStrategyGuide selected={filters.strategyId} advertised={advertised} source="synthetic"/>}
         {problem&&!alert&&!previewOpen&&<DataState state="error">{problem}</DataState>}
         {query.isPending?<DataState state="loading">Loading authorized picks…</DataState>:query.isError?
             <DataState state="error" retry={()=>void query.refetch()}>Expert Picks are unavailable in the current workspace.</DataState>:
@@ -195,6 +230,7 @@ function Simulation(){
                         onAlert={opener=>openAlert(opener,pick)} onPreview={opener=>{deferredFocus.current=undefined;previewOpener.current=opener;setPreview(undefined);setProblem("");setPreviewOpen(true);void command({action:"preview",id:pick.pickId,revision:pick.revision});}}/>)}</div>}
                 <div className="pick-actions"><button className="terminal-button" type="button" disabled={!filters.cursor} onClick={()=>setFilters(({cursor:_,...rest})=>rest)}>First page</button>
                     <button className="terminal-button" type="button" disabled={!data.nextCursor} onClick={()=>setFilters(previous=>({...previous,cursor:data.nextCursor!}))}>Next page</button></div>
+                {!filters.strategyId&&<PickStrategyGuide selected="" advertised={advertised} source="synthetic"/>}
                 <section ref={inbox} tabIndex={-1} id="in-app-inbox" className="terminal-panel pick-inbox" aria-label="In-app notifications"><header><h2>In-app inbox</h2>
                     <button className="terminal-button" disabled={!canWrite||busy} onClick={e=>openAlert(e.currentTarget,null)}>Notification preferences</button></header>
                     <p>{data.subscribed?"In-app alerts enabled for the saved subscription":"Pick notifications are off"}. External channels are unavailable.</p>

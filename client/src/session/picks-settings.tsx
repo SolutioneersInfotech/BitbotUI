@@ -16,10 +16,10 @@ const when=(value:string|null)=>value&&Number.isFinite(Date.parse(value))?new Da
 export function actionableScan(s:Scan,now=Date.now()){
     return !["rights_revoked","rights_not_yet_valid","rights_expired"].includes(s.reason)&&Date.parse(s.validUntil)>now;
 }
-export function useMarketPickSettings(){
+export function useMarketPickSettings({enabled=true,poll=true}:{enabled?:boolean;poll?:boolean}={}){
     const {workspace}=useSessionFoundation();
     return useQuery({queryKey:workspace.viewKey("market-pick-settings"),queryFn:()=>workspace.marketPickSettings(),
-        enabled:standardEnabled&&!!workspace.snapshot().session?.permissions.includes("picks.read"),retry:false,refetchInterval:15000,refetchIntervalInBackground:false});
+        enabled:q=>enabled&&standardEnabled&&!!workspace.snapshot().session?.permissions.includes("picks.read")&&(q.state.error as {status?:number}|null)?.status!==403,retry:false,refetchInterval:q=>poll&&(q.state.error as {status?:number}|null)?.status!==403?15000:false,refetchIntervalInBackground:false});
 }
 export function MarketScannerSettings(){
     const {workspace}=useSessionFoundation();
@@ -43,10 +43,10 @@ export function MarketScannerSettings(){
         }finally{setPending("");}
     }
     return <section className="terminal-page expert-picks market-picks" aria-label="Expert Picks scanner settings">
-        <header className="picks-heading"><div><h1>Scanner settings</h1><p>Manage only the verified Delta India TESTNET data rights issued to this workspace. A connected broker is not required.</p></div><button className="terminal-button" disabled={settings.isFetching} onClick={()=>void settings.refetch()}>Refresh scanner settings</button></header>
+        <header className="picks-heading"><div><h2>Scanner settings</h2><p>Manage only the verified Delta India TESTNET data rights issued to this workspace. A connected broker is not required.</p></div><button className="terminal-button" disabled={settings.isFetching} onClick={()=>void settings.refetch()}>Refresh scanner settings</button></header>
         <div className="terminal-panel scan-health"><strong>Data rights and activation are separate</strong><p>TradeAstra can calculate opportunities only from, and within, explicit strategy-use and retention/publication rights. This screen cannot issue or expand data rights. LIVE trading remains disabled.</p></div>
         {settings.isPending?<DataState state="loading">Checking approved scanner rights…</DataState>:settings.isError?<DataState state="error" retry={()=>void settings.refetch()}>Could not verify scanner settings for this workspace.</DataState>:<>
-            {settings.data.reason==="no_approved_rights"&&<DataState state="unavailable">No approved data rights have been issued for this workspace. You can still use <Link href="/expert-picks?view=simulation">Simulation</Link>.</DataState>}
+            {settings.data.reason==="no_approved_rights"&&<DataState state="unavailable">No approved data rights have been issued for this workspace. You can still use <Link href="/expert-picks">simulation discovery</Link>.</DataState>}
             {settings.data.reason==="scanner_disabled"&&<DataState state="unavailable">Market scanning is disabled by the operator. Existing qualified rights are shown below; activation remains unavailable.</DataState>}
             {notice&&<p role="status">{notice}</p>}
             {settings.data.scans.length>0&&<div className="picks-grid">{settings.data.scans.map(s=>{

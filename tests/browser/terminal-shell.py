@@ -538,7 +538,7 @@ def workspaces(p,errors):
     for path in ['/expert-picks','/alpha-lab']:
         calls.clear()
         goto(path)
-        expect(p.get_by_text('Access restricted')).to_be_visible()
+        expect(p.get_by_text('Shared discovery snapshot unavailable' if path=='/expert-picks' else 'Access restricted')).to_be_visible()
         assert not any(key.startswith(('/expert-picks','/futures/','/testnet/')) for key in calls)
     p.goto(origin+'/portfolio?mode=paper')
     expect(p.locator('.atlas-mode')).to_contain_text('PAPER')

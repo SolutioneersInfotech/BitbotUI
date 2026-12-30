@@ -11,7 +11,8 @@ export function isDestination(route:string):route is Destination{
 export function standardRoute(route:string,permissions:readonly string[],pick=false){
  const a=workspaceAccess(permissions);
  if(route==='/analysis')return pick?(a.picks?'pick-chart':'picks-denied'):'analysis';
- if(route==='/expert-picks')return a.picks?'picks':'picks-denied';
+ // The authenticated discovery shell itself exposes no private picks data.
+ if(route==='/expert-picks')return 'picks';
  // Public display data has its own account.read gate, independent of bot or research access.
  if(route==='/markets')return route;
  if(route==='/Automation-page'&&!permissions.includes('bot.manage'))return 'unavailable';
