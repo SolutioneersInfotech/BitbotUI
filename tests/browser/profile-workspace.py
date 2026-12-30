@@ -12,6 +12,7 @@ expires=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(timespec="mill
 token="x"*43
 state={"tenant":home,"member":first,"revision":"1","csrf":"a"*43,"invite":False,"fail_team":False,"home_name":"Workspace "+home,"fail_rename":False,"display_name":None,"fail_profile":False}
 posts=[]
+owner_grants=["catalog.read","account.read","stream.read","bot.manage","audit.read","picks.read","research.read","research.run","strategy.read","notifications.manageOwn"]
 def handle(route):
     request=route.request
     u=urlsplit(request.url)
@@ -22,8 +23,14 @@ def handle(route):
         return route.fulfill(path=path if path.is_file() else dist/"index.html")
     key=u.path[len("/api/v1"):]
     if request.method=="POST":
-        posts.append(key)
         assert request.headers.get("x-csrf-token")==state["csrf"],key
+        # A full permission profile can request an ephemeral stream ticket.
+        # Keep WebSocket access unavailable in this isolated fixture; this is
+        # not a durable profile/workspace mutation.
+        if key=="/ws-tickets":
+            assert request.post_data_json=={}
+            return route.fulfill(status=503,json={})
+        posts.append(key)
         if key=="/profile":
             assert list(request.post_data_json)==["displayName"]
             if state["fail_profile"]:return route.fulfill(status=403,json={})
@@ -65,7 +72,7 @@ def handle(route):
     return route.fulfill(json={"items":[]})
 def session():
     return {"tenantId":state["tenant"],"userId":state["member"],"sessionRevision":state["revision"],
-            "expiresAt":expires,"csrfToken":state["csrf"],"permissions":["catalog.read","account.read"]}
+            "expiresAt":expires,"csrfToken":state["csrf"],"permissions":owner_grants if state["tenant"]==home else ["catalog.read","account.read"]}
 
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
@@ -87,6 +94,31 @@ with sync_playwright() as pw:
     expect(page.get_by_text("Home wallet",exact=True)).to_be_visible()
     assert state["csrf"] not in page.locator("body").inner_text()
     expect(page.get_by_text("Unnamed workspace",exact=True)).to_be_visible()
+    # Real layout with a full permission profile: balanced two-column desktop,
+    # stacked narrow mobile, and independent heights. Every raw grant stays
+    # visible and wraps within its tile; no disclosure or truncation.
+    for width,height in [(1920,1080),(1440,900),(1280,800),(390,844)]:
+        page.set_viewport_size({"width":width,"height":height})
+        cards=page.locator(".profile-grid > .profile-card")
+        expect(cards).to_have_count(4)
+        boxes=cards.evaluate_all("els=>els.map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,height:r.height, right:r.right}})")
+        grants=page.locator(".profile-grants code")
+        expect(grants).to_have_text(owner_grants)
+        for grant in grants.all():expect(grant).to_be_visible()
+        grant_rows=page.locator(".profile-grants li").evaluate_all("els=>els.map(e=>({x:e.offsetLeft,y:e.offsetTop,overflow:e.scrollWidth>e.clientWidth+1}))")
+        assert not any(tile["overflow"] for tile in grant_rows), (width,grant_rows)
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
+        if width>=1280:
+            assert abs(boxes[0]["y"]-boxes[1]["y"])<1 and abs(boxes[2]["y"]-boxes[3]["y"])<1,(width,boxes)
+            assert boxes[0]["x"]<boxes[1]["x"] and boxes[2]["x"]<boxes[3]["x"],(width,boxes)
+            assert boxes[2]["y"]>=boxes[0]["y"]+boxes[0]["height"],(width,boxes)
+            assert max(abs(boxes[0]["height"]-boxes[1]["height"]),abs(boxes[2]["height"]-boxes[3]["height"]))>10,(width,boxes)
+            assert grant_rows[0]["x"]<grant_rows[1]["x"] and grant_rows[0]["y"]==grant_rows[1]["y"],(width,grant_rows)
+        else:
+            assert all(abs(box["x"]-boxes[0]["x"])<1 for box in boxes),(width,boxes)
+            assert all(boxes[i+1]["y"]>=boxes[i]["y"]+boxes[i]["height"] for i in range(3)),(width,boxes)
+            assert all(tile["x"]==grant_rows[0]["x"] for tile in grant_rows),(width,grant_rows)
+    page.set_viewport_size({"width":1440,"height":900})
     page.get_by_role("button",name="Add display name").click()
     personal=page.get_by_role("textbox",name="Display name",exact=True)
     personal_save=page.get_by_role("button",name="Save display name")
