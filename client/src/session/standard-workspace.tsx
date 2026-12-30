@@ -26,12 +26,14 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
  if(selection.pending)return <Launch message="Discovering authorized brokers…"/>;
  const profileView=selection.active.mode;
  return <><Suspense fallback={<Launch message="Loading view…"/>}>
- {!read&&surface==="/markets"&&state.session?.permissions.includes("account.read")&&<div className="terminal-page">{profileView==="testnet"&&<h1 className="sr-only">Markets</h1>}<MarketView screen instruments={selection.instruments} choice={selection.active}/></div>}
  {read&&(choice||surface==="analysis")?
   <BrokerWorkspace key={JSON.stringify([selection.active.id,selection.active.profile?.expiresAt])} active={selection.active} route={surface}/>:
+ surface==="/markets"?(state.session?.permissions.includes("account.read")?
+   <section key="public-markets" className="terminal-page"><h1 className="sr-only">Markets</h1>
+     <MarketView screen instruments={selection.instruments} choice={selection.active}/></section>:
+   <Restricted feature="Markets"/>):
  choice?<div key={JSON.stringify([surface,selection.active.id,params.get("strategy")])} className="workspace-route">
    {profileView==="research"?(hasResearch?<Research/>:<Restricted feature="Research"/>):
-    profileView==="testnet"&&surface==="/markets"?null:
     profileView==="testnet"?!hasTestnetAccess?<Restricted feature="Delta India TESTNET"/>:
       <div className="terminal-page"><TestnetBots route={surface} title={destinations[surface]} manage={surface==="/Automation-page"}/></div>:
       <div className="terminal-page"><Bots choice={selection.active} route={surface} title={destinations[surface]} manage={surface==="/Automation-page"}/></div>}
@@ -47,7 +49,7 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
    <BrokerDirectory selection={selection} guidedSetup={parseGuideSetup(params.get("setup"))}/>
  </div>:
  surface==='research'?<Research/>:surface==='picks'?<Picks/>:surface==='pick-chart'?<PickChart/>:
- surface==='analysis'&&state.session?.permissions.includes("account.read")?<section className="terminal-page ta-analysis-page"><h1>Technical Analysis</h1><MarketView analysis/></section>:
+ surface==='analysis'&&state.session?.permissions.includes("account.read")?<section key="technical-analysis" className="terminal-page ta-analysis-page"><h1>Technical Analysis</h1><MarketView analysis choice={selection.active} instruments={selection.instruments}/></section>:
  <Restricted feature={surface==="picks-denied"?"Expert Picks":surface==="research-denied"?"Alpha Lab":route==="/analysis"?"Technical Analysis":isDestination(route)?destinations[route]:"Page unavailable"}/>}
  </Suspense></>;
 }
@@ -56,7 +58,7 @@ function Restricted({feature}:{feature:string}){
  const description=feature==="Expert Picks"?"Explore simulated signals and historical chart evidence. Access requires Expert Picks read permission. Managing alerts requires separate notification management permission.":
   feature==="Alpha Lab"?"Replay historical scenarios and inspect strategy results. Access requires research read and run grants.":
   feature==="Delta India TESTNET"?"Broker access requires account read, audit read and bot management grants.":
-  feature==="Technical Analysis"?"Public chart access requires account read permission.":
+  feature==="Technical Analysis"||feature==="Markets"?"Public chart access requires account read permission. No broker connection is needed.":
   "This view is unavailable for the current workspace.";
  return <section className="terminal-page"><div className="terminal-panel ws-restricted">
   <small>Access restricted</small><h1>{feature}</h1><p>{description}</p>

@@ -4,6 +4,8 @@ test('bot-only onboarding can use standard financial pages without research gran
  for(const r of ['/','/portfolio','/risk','/profit','/flight-recorder','/Automation-page'])assert.equal(standardRoute(r,p),r);
  for(const r of ['/markets','/strategies'])assert.equal(standardRoute(r,p),r);
  assert.equal(standardRoute('/alpha-lab',p),'research-denied');assert.equal(standardRoute('/expert-picks',p),'picks');
+ assert.equal(standardRoute('/markets',['account.read']),'/markets');
+ assert.equal(standardRoute('/markets',[]),'/markets');
  assert.equal(standardRoute('/analysis',p),'analysis');assert.equal(standardRoute('/analysis',p,true),'picks-denied');assert.equal(standardRoute('/old-private-route',p),'unavailable');
  assert.equal(standardRoute('/Automation-page',[]),'unavailable');
  assert.equal(standardRoute('/settings',[]),'settings');
