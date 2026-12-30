@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {createFuturesClient} from "../client/src/api/futures.generated.ts";
+import {AstraQuestion,AstraAnswer} from "../client/src/api/futures-validated.generated.js";
+
+const question={mode:"testnet",question:"Which bots need attention?",useAI:false};
+const answer={mode:"testnet",source:"testnet",topic:"attention",routing:"local",summary:"Check the journal.",
+    rows:[{label:"BTCUSD",value:"Order submission uncertain"}],destination:"automation",observedAt:new Date().toISOString()};
+test("Astra contract excludes arbitrary account scopes, tools, raw messages and remote links",()=>{
+    assert.ok(AstraQuestion(question));
+    for(const fields of [{tenantId:randomUUID()},{mode:"live"},{question:"a".repeat(401)},{action:"start"},{previous:"cancel"}])
+        assert.equal(AstraQuestion({...question,...fields}),false);
+    assert.ok(AstraAnswer(answer));
+    for(const fields of [{source:"live"},{rows:Array(13).fill(answer.rows[0])},{raw:"hidden"},
+        {destination:"https://external.invalid"},{rows:[{...answer.rows[0],secret:"hidden"}]}])
+        assert.equal(AstraAnswer({...answer,...fields}),false);
+});
+test("Astra uses the session API and keeps the question out of the URL",async()=>{
+    const csrf=randomUUID();
+    let calls=0;
+    const client=createFuturesClient(async req=>{
+        calls++;
+        assert.equal(req.url,"https://workspace.invalid/api/v1/copilot/ask");
+        assert.equal(req.method,"POST");
+        assert.equal(req.headers.get("x-csrf-token"),csrf);
+        assert.deepEqual(await req.json(),question);
+        return Response.json(answer);
+    });
+    const result=await client.POST("/copilot/ask",{baseUrl:"https://workspace.invalid/api/v1",
+        params:{header:{"X-CSRF-Token":csrf}},body:question});
+    assert.deepEqual(result.data,answer);
+    assert.equal(calls,1);
+});

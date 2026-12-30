@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "7460c9f7665e2628bc0600ad08d12b79d035a1432c452a5e556461012888ad6e" as const;
+export const futuresContractDigest = "4b12fc64780b8efdfa6fc47db2a17f491940431da4ed42bef983ae860da3c5e8" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1169,6 +1169,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/expert-picks/discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover immutable shared synthetic replay picks for active authenticated memberships; not a live feed or private workspace data */
+        get: operations["discoverExpertPicks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/testnet/performance": {
         parameters: {
             query?: never;
@@ -1343,6 +1360,23 @@ export interface paths {
         get: operations["readBreeze"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read-only workspace questions. No trading commands or conversation persistence. Optional AI can classify approved vocabulary only. */
+        post: operations["askAstra"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2195,6 +2229,18 @@ export interface components {
             apiSecret: string;
             accountId?: string;
         };
+        TestnetPositionPnlEvidence: {
+            /** @enum {string} */
+            revision: "verified-position-pnl.1";
+            productId: string;
+            size: string;
+            amount: string;
+            currency: string;
+            /** @enum {string} */
+            method: "venue_reported" | "linear_mark";
+            /** Format: date-time */
+            observedAt: string;
+        };
         TestnetBrokerStatus: {
             /** @enum {string} */
             provider: "delta-india";
@@ -2223,6 +2269,8 @@ export interface components {
                 margin: string | null;
                 liquidationPrice: string | null;
                 unrealizedPnl: string | null;
+                /** @description Optional proof for this position only, from the same fresh owner-bound snapshot; absent for legacy, unknown or unsupported evidence. */
+                unrealizedPnlEvidence?: components["schemas"]["TestnetPositionPnlEvidence"];
             }[];
             orders: {
                 id: string;
@@ -3337,6 +3385,29 @@ export interface components {
             items: components["schemas"]["ExpertPick"][];
             nextCursor: string | null;
         };
+        DiscoveryPickBoard: {
+            /** @constant */
+            source: "synthetic-fixture.1";
+            /** @constant */
+            origin: "SIMULATED";
+            /** @constant */
+            environment: "LAB";
+            /** @constant */
+            replayCut: 230;
+            /** Format: date-time */
+            dataAsOf: string;
+            /** @constant */
+            evaluation: "COMPLETE";
+            strategies: {
+                /** @enum {string} */
+                id: "TA-001.futures@1" | "TA-002.futures@1" | "TA-003.futures@1" | "TA-004.futures@1";
+                label: string;
+            }[];
+            categories: ("crypto" | "metals" | "oil" | "equity-index" | "equity")[];
+            count: number;
+            items: components["schemas"]["ExpertPick"][];
+            nextCursor: string | null;
+        };
         TestnetPerformanceValue: {
             value: string;
             /** @constant */
@@ -3523,6 +3594,37 @@ export interface components {
             /** @constant */
             stream: false;
             data: components["schemas"]["DematAccount"];
+        };
+        /** @enum {string} */
+        AstraTopic: "help" | "connect" | "portfolio" | "margin" | "exposure" | "bots" | "running" | "attention" | "reconcile" | "archive" | "orders" | "activity" | "blocked";
+        /** @enum {string} */
+        AstraScope: "paper" | "testnet" | "guide";
+        AstraQuestion: {
+            mode: components["schemas"]["AstraScope"];
+            question: string;
+            provider?: string;
+            /** Format: uuid */
+            accountId?: string;
+            previous?: components["schemas"]["AstraTopic"];
+            symbol?: string;
+            useAI?: boolean;
+        };
+        AstraAnswer: {
+            topic: components["schemas"]["AstraTopic"];
+            mode: components["schemas"]["AstraScope"];
+            /** @enum {string} */
+            source: "guide" | "paper" | "testnet";
+            /** @enum {string} */
+            routing: "local" | "gemini" | "unavailable";
+            summary: string;
+            /** Format: date-time */
+            observedAt: string | null;
+            /** @enum {string} */
+            destination: "automation" | "integrations" | "risk" | "portfolio" | "none";
+            rows: {
+                label: string;
+                value: string;
+            }[];
         };
     };
     responses: never;
@@ -4406,7 +4508,10 @@ export interface operations {
     };
     getTestnetBrokerStatus: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opt in to verified per-position unrealized P&L evidence revision 1. Omit for the strict legacy response shape. */
+                positionPnlEvidence?: "v1";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4503,7 +4608,10 @@ export interface operations {
     };
     refreshTestnetBroker: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opt in to verified per-position unrealized P&L evidence revision 1. Omit for the strict legacy response shape. */
+                positionPnlEvidence?: "v1";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6104,6 +6212,41 @@ export interface operations {
             };
         };
     };
+    discoverExpertPicks: {
+        parameters: {
+            query?: {
+                view?: "current" | "history";
+                strategyId?: "TA-001.futures@1" | "TA-002.futures@1" | "TA-003.futures@1" | "TA-004.futures@1";
+                category?: "crypto" | "metals" | "oil" | "equity-index" | "equity";
+                direction?: "BUY" | "SELL";
+                cursor?: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shared finite synthetic replay projection, independent of broker or wallet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveryPickBoard"];
+                };
+            };
+            /** @description Unavailable, denied, invalid filter or changed cursor */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getTestnetPerformance: {
         parameters: {
             query?: never;
@@ -6432,6 +6575,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    askAstra: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AstraQuestion"];
+            };
+        };
+        responses: {
+            /** @description Scoped evidence or guidance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AstraAnswer"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
         };
     };
