@@ -259,6 +259,8 @@ with sync_playwright() as p:
             trigger.click()
             dialog = tab.get_by_role("dialog", name="Market settings")
             expect(dialog).to_be_visible()
+            # Wait for Radix autofocus, which establishes the active modal and keyboard scope.
+            expect(dialog.get_by_role("button",name="Close market settings")).to_be_focused()
             expect(dialog.get_by_role("group",name="Automatically load market news")).to_be_visible()
             expect(dialog.locator(f'input[value="{selected}"]')).to_be_checked()
             assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth")
@@ -281,6 +283,8 @@ with sync_playwright() as p:
         page.get_by_role("button", name="Market settings").click()
         page.get_by_role("radio", name="Every visit and reload").check()
         page.get_by_role("button", name="Cancel").click()
+        expect(page.get_by_role("dialog",name="Market settings")).to_have_count(0)
+        expect(page.get_by_role("button",name="Market settings")).to_be_focused()
         settings(page, "navigation")
         assert page.evaluate("requests") == 0
         other = page.context.new_page()
