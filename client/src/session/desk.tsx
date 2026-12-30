@@ -111,7 +111,7 @@ export function Problem({message}:{message:string}){
 }
 
 export function BotSummary({inventory,fills,realized,unrealized,note,...identity}:ComponentProps<typeof BotIdentity> & {
-    inventory:string|number;fills:number;realized:string;unrealized:string;note:string;
+    inventory:string|number;fills:number;realized:ReactNode;unrealized:ReactNode;note:string;
 }){
     return <>
         <BotIdentity {...identity}/>

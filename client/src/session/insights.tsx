@@ -7,6 +7,8 @@ import {TestnetProjection} from "./integrations";
 import MarketView from "./market-view";
 import {Activity,events} from "./activity";
 import {CommandUnrealized,TestnetProfitPerformance} from "./profit-performance";
+import type {useTestnetPerformance} from "./testnet-performance-query";
+import {openPositionCount} from "./profit-performance-model";
 import {reasonText,type Life} from "./retirement-state";
 import type {Destination} from "./standard-routes";
 import {priority,useLayoutSwitch,type Row} from "./desk";
@@ -113,8 +115,8 @@ export function usage(part:string|null,total:string|null){
  const units=scale(part)*BigInt(10000)/scale(total);
  return units/BigInt(100)+"."+String(units%BigInt(100)).padStart(2,"0")+"%";
 }
-export function Insights({route,board,account,rows,entries,complete,eligible,emergency}:{
- route:Destination;board:Board;account:Account|null;rows:Life[];entries:Row[];complete:boolean;eligible:Board["instruments"];emergency:ReactNode;
+export function Insights({route,board,account,rows,entries,complete,eligible,emergency,performance}:{
+ route:Destination;board:Board;account:Account|null;rows:Life[];entries:Row[];complete:boolean;eligible:Board["instruments"];emergency:ReactNode;performance:ReturnType<typeof useTestnetPerformance>;
 }){
  const bots=board.items;
  const ledger=events(bots,account,rows);
@@ -138,7 +140,7 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
   case "/markets":return null;
   case "/strategies":return <Strategies ready={!!account&&complete} mode="testnet" items={board.strategies.map(s=>({...s,frames:board.frames,instruments:account&&complete?eligible.map(i=>i.symbol):[]}))}/>;
   case "/flight-recorder":return <>{!account&&<p>Open orders unavailable until verified. Showing journal evidence only.</p>}<Activity items={ledger}/></>;
-  case "/profit":return <><TestnetProfitPerformance account={account} bots={bots} rows={rows}/><Activity fees items={ledger.filter(i=>i.category==="Fill")}/></>;
+  case "/profit":return <><TestnetProfitPerformance account={account} bots={bots} rows={rows} performance={performance}/><Activity fees items={ledger.filter(i=>i.category==="Fill")}/></>;
   case "/portfolio":return <>{account?<TestnetProjection status={account} portfolioHeader={<WalletMargins balances={account.balances}/>}/>:<p>Account balances and positions unavailable until verified.</p>}{financial}</>;
   case "/risk":return <>
     <div className="ws-grid">{alerts}{account&&<Allocation account={account}/>}</div>
@@ -151,12 +153,11 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
   case "/":{
    const usd=account?.balances.filter(b=>b.asset==="USD");
    const wallet=usd?.length===1?usd[0]:null;
-   const open=account?.positions.every(p=>/^-?\d+(?:\.\d+)?$/.test(p.size))
-    ?account.positions.filter(p=>!/^-?0+(?:\.0+)?$/.test(p.size)).length:null;
+   const open=openPositionCount(account);
    return <>
    <Metrics items={[{label:"USD balance",value:formatUsdBalance(wallet?.balance)},{label:"Available USD",value:formatUsdBalance(wallet?.available)},
     {label:"Open positions",value:open??"Unavailable"},{label:"Running bots",value:String(bots.filter(b=>b.state==="running").length)},
-    {label:"Unrealized P&L",value:<CommandUnrealized account={account} open={open}/>}]}/>
+    {label:"Unrealized P&L",value:<CommandUnrealized account={account} open={open} performance={performance}/>}]}/>
    <div className="ws-overview"><MarketView/><aside>{alerts}
     <section className="ws-panel"><h2>Automation health</h2>
     <p>{bots.length} active records · {bots.filter(b=>b.state==="paused").length} paused · {bots.filter(b=>b.state==="stopped").length} stopped</p>
