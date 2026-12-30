@@ -23,3 +23,10 @@ export function validChange(action:Change["action"],data:unknown):data is {tenan
 export const invitation=()=>location.pathname==="/integrations"?/^#join=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1]:undefined;
 
 export const validWorkspaceName=(name:string)=>name===name.trim()&&Array.from(name).length>=1&&Array.from(name).length<=80&&!new RegExp("[\\p{Cc}\\p{Cf}\\p{Cs}]","u").test(name);
+
+export type PersonalProfile={displayName:string|null};
+export function validPersonalProfile(data:unknown):data is PersonalProfile{
+    if(!data||typeof data!=="object"||Array.isArray(data)||Object.keys(data).length!==1||!Object.hasOwn(data,"displayName"))return false;
+    const {displayName} = data as PersonalProfile;
+    return displayName===null||typeof displayName==="string"&&validWorkspaceName(displayName);
+}
