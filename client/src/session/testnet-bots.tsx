@@ -9,7 +9,7 @@ import MarketView from "./market-view";
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
 import {Link,useSearchParams} from "wouter";
-import {Eye,OctagonAlert,Pause,Play,RefreshCw,Square} from "lucide-react";
+import {Eye,OctagonAlert,Pause,Play,RefreshCw,Settings2,Square} from "lucide-react";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
@@ -268,9 +268,15 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     const complete=lifecycle.isSuccess&&lifecycle.isFetchedAfterMount&&active.every(b=>rows.some(r=>fresh(r)&&r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId));
     const emergency=active.length>0&&<Confirm name="Emergency stop all" disabled={busy}
         description="Request an emergency stop for all TESTNET bots. Check reconciliation and residual positions before assuming closure." run={()=>submit({action:"emergency_stop"})}/>;
+    const portfolio=route==="/portfolio";
+    const verification=<BrokerVerification status={brokerStatus} connected={connected} current={displayCurrent} refreshing={refreshing} failed={failed} compact={portfolio}/>;
     return <div className={!manage?"futures-terminal futures-stack ws-route":"futures-terminal bots-shell bots futures-stack "+(desk.compact?"desk-compact":"")}>
-        <Header title={title} description="Delta Exchange India · TESTNET">
-            <div className="bots-toolbar flex flex-wrap gap-2">
+        <Header title={title} description={portfolio?<span className="portfolio-context">
+            Delta Exchange India · TESTNET
+            <span role="status" data-verified={!!account}>{verification}</span>
+        </span>:"Delta Exchange India · TESTNET"}>
+            <div className={portfolio?"portfolio-tools":"bots-toolbar flex flex-wrap gap-2"}>
+                {portfolio&&<Link className="terminal-button" href="/integrations"><Settings2 size={15} aria-hidden="true"/>Broker settings</Link>}
                 <button type="button" className="terminal-button" onClick={refresh} disabled={refreshBusy}><RefreshCw size={15}/>Refresh broker</button>
                 {manage && connected && <BotSetup open={adding} onOpenChange={next => {
                     if (next && filter==="archived") setFilter("active");
@@ -284,11 +290,11 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             </div>
         </Header>
 
-        <div className="desk-strip broker-sync-strip" role="status"><strong>TESTNET · {lifecycle.isPending?"Checking permissions…":streaming?"Streaming":"REST fallback"}</strong>
-            <BrokerVerification status={brokerStatus} connected={connected} current={displayCurrent} refreshing={refreshing} failed={failed}/>
+        {!portfolio&&<div className="desk-strip broker-sync-strip" role="status"><strong>TESTNET · {lifecycle.isPending?"Checking permissions…":streaming?"Streaming":"REST fallback"}</strong>
+            {verification}
             <span>{armed===undefined?"API status unavailable":armed?"API armed":"API disarmed"}</span>
             <Link href="/integrations">Broker settings</Link>
-        </div>
+        </div>}
         {lifecycle.isError&&<p role="alert">{lifecycle.error instanceof LifecycleError?lifecycle.error.message:"Check the deployed TESTNET lifecycle API and retry."} <Button onClick={()=>void lifecycle.refetch()}>Retry</Button></p>}
         {!(adding && manage && connected) && action.problem&&<DataState state="error">{action.problem}</DataState>}
         {!manage?<Insights route={route} board={{...board,items:active}} account={account} rows={rows} entries={entries} complete={complete} eligible={eligibleInstruments}
