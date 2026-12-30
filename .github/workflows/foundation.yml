@@ -32,6 +32,7 @@ jobs:
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/explicit-logout.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/profile-workspace.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/guided-setup.py
+          TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/broker-overlay.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/picks-config.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/lab-picks.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/flight-recorder.py
