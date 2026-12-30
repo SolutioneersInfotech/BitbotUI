@@ -12,6 +12,8 @@ export function standardRoute(route:string,permissions:readonly string[],pick=fa
  const a=workspaceAccess(permissions);
  if(route==='/analysis')return pick?(a.picks?'pick-chart':'picks-denied'):'analysis';
  if(route==='/expert-picks')return a.picks?'picks':'picks-denied';
+ // Public display data has its own account.read gate, independent of bot or research access.
+ if(route==='/markets')return route;
  if(route==='/Automation-page'&&!permissions.includes('bot.manage'))return 'unavailable';
  if(isDestination(route))return a.bots?route:a.research?'research':'unavailable';
  if(route==='/alpha-lab')return a.research&&permissions.includes('research.run')?'research':'research-denied';

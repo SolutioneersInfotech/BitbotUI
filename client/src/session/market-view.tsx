@@ -578,6 +578,7 @@ export default function MarketView({
             </button>
           )}
         </div>
+        {(screen || analysis) && <p className="ta-market-source-note">Public reference data · Display only · No broker connection required.{choice?.mode==="paper" && " PAPER simulations use separate virtual instruments."}</p>}
         {!current ? (
           <p role="alert">{symbol} unavailable in the authorized feed.</p>
         ) : (

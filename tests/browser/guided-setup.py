@@ -1,4 +1,4 @@
-"""Compiled onboarding journeys. All backend responses synthetic; no mutations allowed."""
+"""Compiled onboarding journeys. All backend responses synthetic; only explicit mock profile saves are permitted."""
 import os, uuid
 from pathlib import Path
 from datetime import datetime,timedelta,timezone
@@ -19,19 +19,31 @@ delta={"provider":"delta-india","environment":"india-testnet","mode":"TESTNET","
        "accountHint":None,"lastVerifiedAt":None,"lastError":None,"balances":[],"positions":[],"orders":[],"fills":[],"instruments":[],
        "pnl":{"realized":None,"unrealized":None,"currency":None}}
 posts=[]
-def router(full):
+profile_posts=[]
+def router(full,profile):
+
     def route(r):
         u=urlsplit(r.request.url)
         if u.hostname!="terminal.invalid":return r.abort()
         if r.request.method!="GET":
+            if u.path=="/api/v1/profile" and r.request.method=="POST":
+                assert r.request.headers.get("x-csrf-token")=="x"*43
+                value=r.request.post_data_json
+                assert list(value)==["displayName"]
+                profile_posts.append(value["displayName"])
+                if profile["fail_save"]:return r.fulfill(status=503,json={})
+                profile["name"]=value["displayName"]
+                return r.fulfill(json={"displayName":profile["name"]})
             posts.append(u.path);return r.fulfill(status=403,json={})
         if not u.path.startswith("/api/v1/"):
             path=dist/u.path.lstrip("/")
             return r.fulfill(path=path if path.is_file() else dist/"index.html")
         key=u.path[len("/api/v1"):]
         if key=="/session":
-            return r.fulfill(json={"tenantId":tenant,"userId":user,"sessionRevision":"1","expiresAt":expiry,
+            return r.fulfill(json={"tenantId":tenant,"userId":profile.get("user",user),"sessionRevision":"1","expiresAt":expiry,
                 "csrfToken":"x"*43,"permissions":["catalog.read","account.read"]+(["bot.manage","audit.read"] if full else [])})
+        if key=="/profile":
+            return r.fulfill(status=503,json={}) if profile["fail_read"] else r.fulfill(json={"displayName":profile["name"]})
         if key=="/tenants":return r.fulfill(json={"items":[{"tenantId":tenant,"displayName":"Practice workspace","state":"active"}]})
         if key in ("/modes/PAPER/accounts","/modes/BACKTEST/accounts"):
             mode=key.split("/")[2]
@@ -48,20 +60,64 @@ def router(full):
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
     context=browser.new_context(viewport={"width":1440,"height":900})
-    context.route("**/*",router(True))
+    profile={"name":None,"fail_read":True,"fail_save":True}
+    context.route("**/*",router(True,profile))
     page=context.new_page()
     errors=[]
     page.on("pageerror",lambda error:errors.append(str(error)))
     page.goto(origin)
     guide=page.get_by_role("dialog")
     expect(guide.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
+    # Profile read failure is optional and never prevents going forward.
+    expect(guide.get_by_text("We couldn't load your display name.",exact=False)).to_be_visible()
+    expect(guide.get_by_role("button",name="Next",exact=True)).to_be_enabled()
+    profile["fail_read"]=False
+    guide.get_by_role("button",name="Retry display name").click()
+    field=guide.get_by_role("textbox",name="Display name (optional)")
+    save=guide.get_by_role("button",name="Save name",exact=True)
+    expect(field).to_have_value("")
+    expect(save).to_be_disabled()
+    field.fill("x"*81)
+    expect(save).to_be_disabled()
+    field.fill(" Sam ")
+    expect(save).to_be_disabled()
+    fixture_name="Sam <demo>"
+    field.fill(fixture_name)
+    assert profile_posts==[]
+    for width,height in [(1920,1080),(1440,900),(1280,800),(390,844)]:
+        page.set_viewport_size({"width":width,"height":height})
+        # Wait for the responsive viewport layout to paint (not a timer or
+        # retry); the actual modal and its contents must fit the new viewport.
+        page.wait_for_function("()=>{const e=document.querySelector('.astra-guide');const r=e.getBoundingClientRect();return r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;}")
+        box=guide.bounding_box()
+        assert box and box["x"]>=0 and box["y"]>=0 and box["x"]+box["width"]<=width+1 and box["y"]+box["height"]<=height+1,(width,box)
+        assert guide.evaluate("e=>e.scrollWidth<=e.clientWidth+1"),width
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
+    page.set_viewport_size({"width":1440,"height":900})
+    save.click()
+    expect(guide.get_by_text("We couldn't save your display name.",exact=False)).to_be_visible()
+    expect(field).to_have_value(fixture_name)
+    expect(guide.get_by_role("button",name="Next",exact=True)).to_be_enabled()
+    profile["fail_save"]=False
+    save.click()
+    expect(guide.get_by_text("Display name saved.")).to_be_visible()
+    expect(guide.get_by_text("Glad you're here, Sam <demo>.",exact=True)).to_be_visible()
+    expect(guide.locator(".astra-guide-name-greeting demo")).to_have_count(0)
+    expect(save).to_be_disabled()
+    assert profile_posts==[fixture_name,fixture_name]
+    assert fixture_name not in page.evaluate("JSON.stringify({...localStorage,...sessionStorage})")
     guide.get_by_role("button",name="Profile & Workspace",exact=True).click()
     expect(page).to_have_url(origin+"/settings")
     expect(page.get_by_role("heading",name="Your profile")).to_be_visible()
+    expect(page.get_by_text(fixture_name,exact=True)).to_be_visible()
     expect(guide).to_have_count(0)
     page.get_by_role("button",name="Open welcome guide").click()
     expect(guide.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
+    expect(guide.get_by_role("textbox",name="Display name (optional)")).to_have_value(fixture_name)
+    # Prefill is editable, but moving on is never an implicit save.
+    guide.get_by_role("textbox",name="Display name (optional)").fill("Unsaved alternate")
     guide.get_by_role("button",name="Next",exact=True).click()
+    assert profile_posts==[fixture_name,fixture_name]
     expect(guide.get_by_role("heading",name="Choose your starting workspace")).to_be_visible()
     guide.get_by_role("button",name="Start with PAPER").click()
     expect(page).to_have_url(origin+"/integrations?setup=paper")
@@ -111,7 +167,29 @@ with sync_playwright() as pw:
     expect(guide).to_have_count(0)
     page.get_by_role("button",name="Open welcome guide").click()
     expect(guide.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
+    expect(guide.get_by_role("textbox",name="Display name (optional)")).to_have_value(fixture_name)
+    assert "Unsaved alternate" not in page.evaluate("JSON.stringify({...localStorage,...sessionStorage})")
     guide.get_by_role("button",name="Skip tour").click()
+    # A different identity in the same browser must not reuse the previous
+    # display name or permanent guide dismissal from local storage.
+    profile.update(name=None,user=str(uuid.uuid4()))
+    page.reload()
+    expect(guide.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
+    expect(guide.get_by_role("textbox",name="Display name (optional)")).to_have_value("")
+    expect(guide.get_by_text(fixture_name,exact=False)).to_have_count(0)
+    guide.get_by_role("button",name="Skip tour").click()
+    # The preceding name fixture switched to a different identity. Select
+    # its second authorized virtual account intentionally; never rely on a
+    # previous identity's preference or change it through the setup modal.
+    page.goto(origin+"/integrations?setup=paper")
+    expect(page.get_by_role("heading",name="Guided setup · PAPER")).to_be_visible()
+    selector=page.get_by_role("combobox",name="PAPER account",exact=True)
+    expect(selector).to_be_visible()
+    selector.select_option(label="PAPER · Synthetic · Second wallet")
+    if "Second wallet" not in page.locator(".atlas-mode").inner_text():
+        page.get_by_role("button",name="Use workspace",exact=True).click()
+    expect(page.locator(".atlas-mode")).to_contain_text("Second wallet")
+    assert posts==[],posts
     page.emulate_media(reduced_motion="reduce")
     for width,action,setup in [(1440,"Configure Paper Mode","paper"),(390,"Set up a broker","delta-testnet")]:
         page.set_viewport_size({"width":width,"height":844})
@@ -164,11 +242,13 @@ with sync_playwright() as pw:
     # Narrow viewport and a separate new limited-permission browser: no
     # execution setup is advertised, including when a URL hint is supplied.
     limited=browser.new_context(viewport={"width":390,"height":844})
-    limited.route("**/*",router(False))
+    limited.route("**/*",router(False,{"name":None,"fail_read":False,"fail_save":False}))
     page=limited.new_page()
     page.goto(origin)
     guide=page.get_by_role("dialog")
     expect(guide.get_by_role("heading",name="Welcome to TradeAstra")).to_be_visible()
+    expect(guide.get_by_role("textbox",name="Display name (optional)")).to_have_value("")
+    expect(guide.get_by_text(fixture_name,exact=False)).to_have_count(0)
     guide.get_by_role("button",name="Next",exact=True).click()
     expect(guide.get_by_role("heading",name="Choose your starting workspace")).to_be_visible()
     expect(guide.get_by_role("button",name="Start with PAPER")).to_have_count(0)
@@ -186,6 +266,7 @@ with sync_playwright() as pw:
     expect(page.get_by_role("dialog",name="Set up your portfolio")).to_have_count(0)
     expect(page.get_by_role("link",name="Create simulated bot")).to_have_count(0)
     assert posts==[],posts
+    assert profile_posts==[fixture_name,fixture_name],profile_posts
     limited.close()
     browser.close()
-print("PASS: guided browser profile, resumable PAPER/Delta setup, explicit local wallet selection, persistent opt-out, mobile restricted setup and no mutations")
+print("PASS: guided browser profile, resumable PAPER/Delta setup, explicit local wallet selection, persistent opt-out, mobile restricted setup, explicit optional name save, retry, prefill, escaping and no other mutations")

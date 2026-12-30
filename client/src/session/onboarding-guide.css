@@ -3,7 +3,7 @@
   --guide-bg:#181d28;--guide-raised:#202634;--guide-ink:#f2f4fb;--guide-muted:#a8b2c6;--guide-line:#343c4c;--guide-accent:#bbb2ff;
   width:min(calc(100vw - 28px),550px);max-height:calc(100dvh - 28px);overflow:auto;
   background:var(--guide-bg);color:var(--guide-ink);border:1px solid var(--guide-line);border-radius:18px;
-  padding:26px;gap:10px;box-shadow:0 24px 80px #0007;white-space:normal;
+  padding:26px;gap:10px;box-shadow:0 24px 80px #0007;white-space:normal;transition-property:none;overflow-wrap:anywhere;
 }
 [data-theme=light] .astra-guide{--guide-bg:#fff;--guide-raised:#f3f5fa;--guide-ink:#172033;--guide-muted:#515f76;--guide-line:#dce1eb;--guide-accent:#5540be}
 .astra-guide-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-right:26px;color:var(--guide-muted);font-size:11px;font-weight:650;letter-spacing:.06em}
@@ -36,6 +36,19 @@
 .astra-guide-links button span{display:grid;gap:3px;min-width:0}
 .astra-guide-links button small{color:var(--guide-muted);font-weight:400;font-size:11px;line-height:1.4}
 .astra-guide-links button svg{flex:none}
+
+.astra-guide-name{display:grid;gap:8px;padding:12px;border:1px solid var(--guide-line);border-radius:10px;background:var(--guide-raised);min-width:0}
+.astra-guide-name h3{margin:0;font-size:15px;line-height:1.3;color:var(--guide-ink)}
+.astra-guide-name form{display:grid;gap:6px;min-width:0}
+.astra-guide-name label{font-size:12px;font-weight:650;color:var(--guide-ink)}
+.astra-guide-name-row{display:flex;gap:8px;min-width:0}
+.astra-guide-name-row input{flex:1;min-width:0;width:100%;border:1px solid var(--guide-line);border-radius:8px;padding:8px 10px;background:var(--guide-bg);color:var(--guide-ink);font-size:14px}
+.astra-guide-name .astra-guide-secondary{background:var(--guide-bg);min-height:38px;flex:none;white-space:nowrap}
+.astra-guide-name .astra-guide-secondary:disabled{opacity:.55;cursor:not-allowed}
+.astra-guide-name p{font-size:12px;overflow-wrap:anywhere}
+.astra-guide-name .astra-guide-name-greeting{font-size:14px;color:var(--guide-ink)}
+.astra-guide-name [role=alert]{display:grid;gap:6px;justify-items:start}
+@media(max-width:620px){.astra-guide-name-row input,.astra-guide-name .astra-guide-secondary{min-height:44px}}
 
 .portfolio-setup-options {display:grid;gap:10px;margin-top:8px}
 .portfolio-setup-options a {
