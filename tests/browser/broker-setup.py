@@ -25,8 +25,17 @@ const result=await build({bundle:true,write:false,outfile:"hub.js",jsx:"automati
  window.commands=[];
  window.changes=[];
  const team={role:"owner",members:[],invitations:[],saved:[],protectedStorage:true,invited:false};
+ window.reveals=0;
+ const id=crypto.randomUUID();
+ const status=()=>({state:"connected",enrolled:true,lastVerifiedAt:new Date().toISOString(),lastError:null,
+   instruments:[],positions:[],orders:[],fills:[],balances:[],accountHint:"****"+id.slice(-4)});
+ let linked=false;
  window.fixture={workspace:{queries,snapshot:()=>snapshot,viewKey:k=>[k],onReset:()=>()=>{},
-  futures:async()=>({testnetBrokerStatus:async()=>({state:"disconnected",enrolled:false})}),
+  futures:async()=>({
+   testnetBrokerStatus:async()=>linked?status():{state:"disconnected",enrolled:false},
+   testnetEnroll:async()=>{linked=true;return status()},
+   testnetRevealKey:async()=>{window.reveals++;if(window.delay)await new Promise(r=>window.finish=r);return {apiKey:id}}
+  }),
   team:async()=>({...team}),
   changeAccess:async body=>{
    changes.push(body.action);
@@ -46,9 +55,9 @@ const result=await build({bundle:true,write:false,outfile:"hub.js",jsx:"automati
    execution:false,synthetic:false,mode:read?"READ_ONLY":"SANDBOX",access:read?"production-read":crypto?"testnet":"sandbox",
    enabled:environment==="kite-read"?["balances"]:[],connection:"disconnected"};
  });
- const selection={profiles,active:{mode:"paper"},testnet:true,discover:true,directory:{isSuccess:true},options:[]};
+ const selection={profiles,active:{mode:"paper"},testnet:true,discover:true,directory:{isSuccess:true},options:[{mode:"paper",label:"Demo wallet",id:"paper-1"}],select:id=>window.selected=id};
  const root=createRoot(document.querySelector("main"));
- window.draw=testnet=>root.render(<QueryClientProvider client={queries}><BrokerDirectory selection={{...selection,testnet}}/></QueryClientProvider>);
+ window.draw=(testnet,id="read:fixture")=>root.render(<QueryClientProvider client={queries}><BrokerDirectory selection={{...selection,testnet,active:{mode:id==="paper-1"?"paper":"read",id}}}/></QueryClientProvider>);
  window.draw(true);
  `}});
 console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.split(".").pop(),f.text]))));
@@ -136,9 +145,60 @@ with sync_playwright() as p:
         expect(up).to_have_count(0)
         delta.locator("summary").press("Space")
         expect(delta.get_by_text("Never enter production keys", exact=False)).to_be_visible()
+        delta.get_by_role("button", name="Connect TESTNET",exact=True).click()
         expect(delta.get_by_role("button", name="Verify & connect TESTNET")).to_be_disabled()
+        assert delta.evaluate("e=>e.closest('article').parentNode.classList.contains('broker-cards')")
+        delta.get_by_label("TESTNET API Key").fill("fixture-identifier")
+        delta.get_by_label("TESTNET API Secret").fill("fixture-signing")
+        delta.get_by_role("button", name="Verify & connect TESTNET").click()
+        show = delta.get_by_role("button", name="Show API key", exact=False)
+        expect(show).to_be_visible()
+        expect(delta.locator('input[type="password"]')).to_have_count(0)
+        assert page.evaluate("window.reveals") == 0
+        key = delta.locator(".broker-key code:visible")
+        expect(key).to_contain_text("••••")
+        show.click()
+        expect(delta.get_by_role("button", name="Hide API key")).to_be_visible()
+        assert len(key.inner_text()) == 36
+        assert page.evaluate("window.reveals") == 1
+        page.keyboard.press("Escape")
+        expect(key).to_contain_text("••••")
+        assert page.evaluate("localStorage.length + sessionStorage.length") == 0
+        page.get_by_role("button", name="All", exact=True).click()
+        paper = card("Synthetic PAPER")
+        expect(paper.locator("svg.paper-icon")).to_be_visible()
+        paper.get_by_role("button",name="Use workspace").click()
+        assert page.evaluate("window.selected") == "paper-1"
+        switch = page.get_by_role("group", name="Broker layout")
+        switch.get_by_role("button", name="List").click()
+        expect(page.locator(".broker-list")).to_have_count(1)
+        assert page.evaluate('localStorage.getItem("tradeastra.brokers.view")') == "list"
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert paper.bounding_box()["y"] > delta.bounding_box()["y"]
+        switch.get_by_role("button", name="Grid").click()
+        if width > 1000:
+            assert paper.bounding_box()["x"] > delta.bounding_box()["x"]
+        # Check the exposure deadline without waiting on the wall clock.
+        page.clock.install()
+        show.click()
+        expect(delta.get_by_role("button", name="Hide API key")).to_be_visible()
+        page.clock.fast_forward(15001)
+        expect(key).to_contain_text("••••")
+        show.click()
+        expect(delta.get_by_role("button", name="Hide API key")).to_be_visible()
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+        expect(key).to_contain_text("••••")
+        page.evaluate("window.delay=true")
+        show.click()
+        page.wait_for_function("window.reveals===4")
+        page.evaluate("draw(true,'paper-1')")
+        expect(paper.get_by_role("button",name="Selected")).to_be_disabled()
+        page.evaluate("window.finish()")
+        expect(show).to_be_visible()
+        expect(key).to_contain_text("••••")
         page.evaluate("draw(false)")
         expect(delta).to_have_count(0)
+        expect(page.locator(".broker-key")).to_have_count(0)
         expect(page.locator('input[type="password"]')).to_have_count(0)
         limited = card("Delta Exchange India · TESTNET")
         expect(limited.locator(".broker-setup a")).to_have_count(2)

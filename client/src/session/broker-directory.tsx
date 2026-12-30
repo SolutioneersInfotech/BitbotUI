@@ -1,4 +1,7 @@
 import {useState} from "react";
+import {WalletCards} from "lucide-react";
+import {useLayoutSwitch} from "./desk";
+import {delta as deltaChoice} from "./workspace-selection";
 import {useMutation} from "@tanstack/react-query";
 import {adapter,connected,readError,type Profile} from "./broker-read";
 import {useSessionFoundation} from "./provider";
@@ -19,11 +22,36 @@ function environmentName(p:Profile){
   if(p.environment==="binance-usdm-demo")return "Futures demo";
   return p.access==="testnet"?"Testnet":"Sandbox";
 }
+function PaperCard({selection:s}:{selection:WorkspaceSelection}){
+  const wallets=s.options.filter(o=>o.mode==="paper");
+  const [wallet,setWallet]=useState("");
+  const selectedWallet=wallets.find(o=>o.id===wallet)??wallets.find(o=>o.id===s.active.id)??wallets[0];
+  return <article className="ws-panel">
+        <h2 className="broker-brand"><WalletCards className="paper-icon" aria-hidden="true"/>Synthetic PAPER</h2>
+        <div className="broker-tags"><span>Simulation</span><span>Virtual balances</span>
+          <strong>{!wallets.length?"No eligible account":selectedWallet?.id===s.active.id?"Selected":"Available"}</strong></div>
+        <p>Practice with a virtual wallet. No broker account, API key or exchange orders.</p>
+        {selectedWallet&&<>
+          <label className="broker-wallet">PAPER account
+            <select value={selectedWallet.id} onChange={e=>setWallet(e.target.value)}>
+              {wallets.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+          </label>
+          <div className="broker-tools"><button disabled={selectedWallet.id===s.active.id||s.pending}
+            onClick={()=>s.select(selectedWallet.id)}>{selectedWallet.id===s.active.id?"Selected":"Use workspace"}</button></div>
+        </>}
+        <div className="broker-setup"><details><summary>Setup guide</summary>
+          <p>Choose an authorized PAPER account here and select Use workspace. Open Automation Studio to configure a simulated bot.</p>
+        </details></div>
+  </article>;
+}
 export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
   const {workspace}=useSessionFoundation();
+  const {list,control}=useLayoutSwitch("brokers");
   const [filter,setFilter]=useState("All"),[term,setTerm]=useState("");
   const match=(name:string,category:string)=>(filter==="All"||category===filter)&&name.toLowerCase().includes(term.trim().toLowerCase());
   const scope=JSON.stringify(workspace.viewKey("broker-directory"));
+  const connectionScope=JSON.stringify([scope,s.active.id]);
   const team=useTeam();
   const [selected,choose]=useState<Record<string,string>>({});
   async function refresh(){
@@ -67,6 +95,7 @@ export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
       <h1>Broker connections</h1>
       <input type="search" placeholder="Search brokers" aria-label="Search brokers" value={term} onChange={e=>setTerm(e.target.value)}/>
       {["All","India","Crypto","Simulation"].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f}</button>)}
+      {control}
     </div>
     <p>Follow a setup guide to connect for this session. Broker links open in a new tab. Never send secrets by email or chat. LIVE is disabled.</p>
     {team.isError?<p role="alert">Workspace settings unavailable. <button onClick={()=>void team.refetch()}>Retry</button></p>:
@@ -75,10 +104,15 @@ export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
       s.directory.isError?<p role="alert">{readError(s.directory.error)}</p>:null}
     {command.isError&&<p role="alert">{command.variables.profile.label} · {readError(command.error)}</p>}
     {command.isSuccess&&!command.data&&<p role="status">{command.variables.profile.label} · {command.variables.action==="disconnect"?"Session disconnected":"Authorization completed"}</p>}
-    <div className="broker-cards">
-      {paper&&<article className="ws-panel"><h2>Synthetic PAPER</h2><p>Local simulation · Virtual balances</p>
-        <span>{s.options.filter(o=>o.mode==="paper").length} authorized account choices</span>
-        <p>Select PAPER in the workspace selector. No broker account or API key required.</p></article>}
+    <div className={list?"broker-cards broker-list":"broker-cards"}>
+      {delta&&s.testnet&&<Integrations key={connectionScope} activeTestnet={s.active.mode==="testnet"}
+        selectDelta={s.options.some(o=>o.id===deltaChoice.id)?()=>s.select(deltaChoice.id):undefined}/>}
+      {delta&&!s.testnet&&<article className="ws-panel">
+        <Brand provider="delta" name="Delta Exchange India · TESTNET"/>
+        <p>Delta India TESTNET requires account, bot and audit access.</p>
+        <BrokerSetup id="india-testnet" label="Delta India TESTNET" blocked/>
+      </article>}
+      {paper&&<PaperCard key={"paper:"+connectionScope} selection={s}/>}
       {Array.from(groups,([provider,items])=>{
         const p=items.find(i=>i.environment===selected[provider])??items.find(i=>s.active.profile?.environment===i.environment)??items[0];
         const route=adapter(p),available=!!route&&canRead&&p.connection!=="unavailable"&&p.enabled.length>0;
@@ -111,13 +145,7 @@ export function BrokerDirectory({selection:s}:{selection:WorkspaceSelection}){
       })}
       {choice&&<article className="ws-panel"><Brand provider="choice" name="Choice Broking"/><p>Unavailable · Identity and data contracts pending qualification.</p>
         <BrokerSetup id="choice" label="Choice Broking"/></article>}
-      {delta&&!s.testnet&&<article className="ws-panel">
-        <Brand provider="delta" name="Delta Exchange India · TESTNET"/>
-        <p>Delta India TESTNET requires account, bot and audit access.</p>
-        <BrokerSetup id="india-testnet" label="Delta India TESTNET" blocked/>
-      </article>}
       {!choice&&!delta&&!paper&&!cards?.length&&s.directory.isSuccess&&<p>No matching profiles.</p>}
     </div>
-    {delta&&s.testnet&&<Integrations activeTestnet={s.active.mode==="testnet"}/>}
   </section>;
 }
