@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "bab9519d02fe91424a4bc4faf63ad6706df84505db80fe97a8f97e0fcb368d7d" as const;
+export const futuresContractDigest = "cbe6c8b09c27ec1e041553267c2809db8864892489aa5378f1dbf9e46cb8ecf4" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1079,6 +1079,24 @@ export interface paths {
         get: operations["readBinanceUsdmDemo"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Newest first. Re-fetch on notifications.changed snapshot, update or sequence gap. */
+        get: operations["getNotifications"];
+        put?: never;
+        /** @description Manage own read state or muted categories. Existing pick subscriptions remain independent. */
+        post: operations["updateNotifications"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2382,8 +2400,11 @@ export interface components {
                         title: string;
                         url: string;
                         publisher: string;
-                        /** Format: date-time */
-                        publishedAt: string;
+                        /**
+                         * Format: date-time
+                         * @description Null only for explicitly negotiated native Google Search display; publication time not independently verified.
+                         */
+                        publishedAt: string | null;
                     }[];
                     /** @description UTF-8 byte ranges [start,end) in the original answer and zero-based indices into citations. */
                     supports: {
@@ -2391,6 +2412,11 @@ export interface components {
                         end: number;
                         indices: number[];
                     }[];
+                    /**
+                     * @description Native Google Search overview, not independently verified article records. Only returned for google-search-v2.
+                     * @enum {string}
+                     */
+                    mode?: "native";
                 };
             };
             availability?: {
@@ -2940,6 +2966,52 @@ export interface components {
         BinanceUsdmDemoConnect: {
             /** @constant */
             environment: "binance-usdm-demo";
+        };
+        NotificationFilter: {
+            /** @enum {string} */
+            category?: "broker" | "automation" | "risk" | "execution" | "reconciliation" | "feed" | "picks";
+            /** @enum {string} */
+            severity?: "info" | "warning" | "critical";
+            cursor?: string;
+        };
+        NotificationCommand: {
+            /** @constant */
+            action: "read";
+            id: string;
+        } | {
+            /** @constant */
+            action: "readAll";
+        } | {
+            /** @constant */
+            action: "preferences";
+            muted: ("broker" | "automation" | "risk" | "execution" | "reconciliation" | "feed" | "picks")[];
+        };
+        WorkspaceNotice: {
+            id: string;
+            /** @enum {string} */
+            source: "synthetic" | "legacy" | "paper" | "market" | "testnet";
+            /** @enum {string} */
+            category: "broker" | "automation" | "risk" | "execution" | "reconciliation" | "feed" | "picks";
+            /** @enum {string} */
+            severity: "info" | "warning" | "critical";
+            /** @enum {string} */
+            type: "PICK_NEW" | "PICK_UPDATED" | "CONFIDENCE_CHANGED" | "ENTRY_ZONE" | "TARGET_OBSERVED" | "STOP_OBSERVED" | "INVALIDATED" | "EXPIRED" | "AMBIGUOUS" | "RISK_WARNING" | "BOT_STARTED" | "BOT_STOPPED" | "BOT_RESUMED" | "BOT_PAUSED" | "WORKER_FAILED" | "WORKER_RECOVERED" | "EMERGENCY_STOP" | "REAUTHORIZATION_REQUIRED" | "BROKER_DEGRADED" | "BROKER_RECOVERED" | "LIQUIDATION" | "LIQUIDATION_RESOLVED" | "RECONCILIATION_REQUIRED" | "RECONCILIATION_FAILED" | "RECONCILED" | "QUARANTINED" | "MANUAL_CLOSE_VERIFIED" | "EMERGENCY_RECONCILED" | "STALE_FEED" | "FEED_FAILURE" | "FEED_RECOVERED" | "EXECUTION_RESTRICTED" | "RISK_HALT" | "RISK_CAP" | "ORDER_REJECTED" | "PROTECTION_REJECTED" | "ORDER_EXPIRED" | "ORDER_UNCERTAIN" | "ORDER_CANCELED" | "PARTIAL_FILL";
+            /** Format: date-time */
+            occurredAt: string;
+            read: boolean;
+            resourceId: string;
+            revision: number | null;
+            hypothetical: boolean;
+            /** @enum {string} */
+            environment: "PAPER" | "india-testnet";
+            /** @enum {string} */
+            provider: "delta-india" | "simulation";
+        };
+        NotificationPage: {
+            items: components["schemas"]["WorkspaceNotice"][];
+            nextCursor: string | null;
+            unreadCount: number;
+            muted: ("broker" | "automation" | "risk" | "execution" | "reconciliation" | "feed" | "picks")[];
         };
     };
     responses: never;
@@ -4260,8 +4332,8 @@ export interface operations {
                 availability?: "v1" | "v2";
             };
             header?: {
-                /** @description Only for a user-initiated search with availability=v2 and complete attribution support. Never poll or cache this response. */
-                "X-News-Display"?: "google-search-v1";
+                /** @description Only for a user-initiated search with availability=v2 and complete attribution support. Never poll or cache this response. v2 permits native Google citations with unverified publication dates (null); v1 retains strict dated publisher evidence. */
+                "X-News-Display"?: "google-search-v1" | "google-search-v2";
             };
             path?: never;
             cookie?: never;
@@ -5286,6 +5358,70 @@ export interface operations {
                 };
             };
             /** @description Permission, validation, rate or broker failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getNotifications: {
+        parameters: {
+            query?: {
+                category?: "broker" | "automation" | "risk" | "execution" | "reconciliation" | "feed" | "picks";
+                severity?: "info" | "warning" | "critical";
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current authorized page and unfiltered unread count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            /** @description Unavailable or denied */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateNotifications: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationCommand"];
+            };
+        };
+        responses: {
+            /** @description Current authorized page and unfiltered unread count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            /** @description Unavailable or denied */
             default: {
                 headers: {
                     [name: string]: unknown;

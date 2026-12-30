@@ -1,5 +1,6 @@
 """Run from BitbotUI root. Real React Query and panel, deterministic scoped transport."""
 import json
+import os
 import subprocess
 from playwright.sync_api import sync_playwright, expect
 
@@ -29,7 +30,7 @@ const result=await build({bundle:true,write:false,outfile:"news.js",jsx:"automat
   viewKey:k=>[k,window.scope],
   async getMarketIntelligence(q,signal,display){
    const explicit=!!display;
-   if(explicit)window.requests++;
+   if(explicit){if(display!=="google-search-v2")throw Error("wrong display header");window.requests++;}
    const result={revision:"1",asOf:Date.now(),technicalState:"fresh",
     technical:{classification:"Neutral",observedAt:Date.now(),neutral:5,bullish:0,bearish:0},
     news:{state:"unavailable",items:[]},availability:{news:"no_evidence",ai:window.denied?"permission_denied":null}};
@@ -38,10 +39,10 @@ const result=await build({bundle:true,write:false,outfile:"news.js",jsx:"automat
    if(window.reason)return {...result,availability:{news:window.reason}};
    const link='<a href="https://www.google.com/search?q=Ethereum" target="_blank">Search Ethereum</a>';
    return {...result,revision:window.revision||"1",news:{state:"available",source:"gemini",items:[],observedAt:Date.now(),
-    grounding:{text:answer,suggestionsHtml:window.unsafe?link+'<a href="https://other.invalid/">Other</a>':
+    grounding:{...(window.native?{mode:"native"}:{}),text:answer,suggestionsHtml:window.unsafe?link+'<a href="https://other.invalid/">Other</a>':
      '<style>div{background:url(https://beacon.invalid/a)}</style><div>'+link+'</div>',
-     citations:["First","Second"].map(title=>({title,url:"https://publisher.invalid/"+title,publisher:"publisher.invalid",publishedAt:"2026-01-01T12:00:00Z"})),
-     supports:[{start:0,end:new TextEncoder().encode(answer).length,indices:[0,1]}]}}};
+     citations:["First","Second"].map(title=>window.native?{title,url:"https://vertexaisearch.cloud.google.com/grounding-api-redirect/"+title,publisher:"vertexaisearch.cloud.google.com",publishedAt:null}:({title,url:"https://publisher.invalid/"+title,publisher:"publisher.invalid",publishedAt:"2026-01-01T12:00:00Z"})),
+     supports:[{start:0,end:window.native?8:new TextEncoder().encode(answer).length,indices:[0,1]}]}}};
   }
  };
  window.render=(symbol="ETHUSD",scope="t1",accountId="a")=>{
@@ -54,7 +55,7 @@ console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.
 """))
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+    browser = p.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"), args=["--no-sandbox"])
     for width in (1440, 390):
         page = browser.new_page(viewport={"width": width, "height": 920})
         page.set_default_timeout(4000)
@@ -95,7 +96,13 @@ with sync_playwright() as p:
             expect(frame).to_be_visible()
             page.evaluate("render("+args+")")
             expect(frame).to_have_count(0)
-        page.evaluate("unsafe=true")
+        page.evaluate("native=true")
+        button.click()
+        expect(frame).to_be_visible()
+        expect(page.get_by_text("Publication date unavailable",exact=False)).to_have_count(2)
+        expect(page.get_by_text("AI-generated search overview",exact=False)).to_be_visible()
+        assert page.locator(".ta-grounded a").first.get_attribute("href").startswith("https://vertexaisearch.cloud.google.com/grounding-api-redirect/")
+        page.evaluate("native=false;unsafe=true")
         button.click()
         expect(page.get_by_text("Complete search attribution",exact=False)).to_be_visible()
         page.evaluate("unsafe=false;revision='2'")
