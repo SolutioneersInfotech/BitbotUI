@@ -1,6 +1,6 @@
 import {useEffect,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
-import {Link} from "wouter";
+import {TradeAstraHistory} from "./tradeastra-history";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
@@ -56,6 +56,7 @@ const unavailable={
 export function TradeAstraPicks({workspaceScanner}:{workspaceScanner:boolean}){
     const {workspace}=useSessionFoundation();
     const [history,setHistory]=useState(false),[symbol,setSymbol]=useState(""),[direction,setDirection]=useState("");
+    const [historyRefresh,setHistoryRefresh]=useState(0),[historyBusy,setHistoryBusy]=useState(false);
     const [,tick]=useState(0);
     const query=useQuery({queryKey:workspace.viewKey("tradeastra-intelligence-picks"),
         queryFn:async({signal})=>{const monotonicAt=performance.now();return {...await workspace.tradeAstraPicks(signal),monotonicAt};},
@@ -73,14 +74,11 @@ export function TradeAstraPicks({workspaceScanner}:{workspaceScanner:boolean}){
     const readStale=elapsed>=INTELLIGENCE_READ_TTL_MS;
     const active=board?currentIntelligence(board,readNow):[];
     const filtered=active.filter(p=>p.symbol.toLowerCase().includes(symbol.trim().toLowerCase())&&(!direction||p.direction===direction));
-    const refresh=()=>{if(!history)void query.refetch({cancelRefetch:false});};
+    const refresh=()=>{if(history)setHistoryRefresh(v=>v+1);else void query.refetch({cancelRefetch:false});};
     return <section className="terminal-page expert-picks tradeastra-intelligence" aria-label="TradeAstra consensus picks">
       <header className="picks-heading"><div><h2>TradeAstra Picks</h2><p>In-house consensus on licensed finalized market data. Research only — no execution or guaranteed returns.</p></div>
-        <PickViewControls history={history} toggle={()=>setHistory(v=>!v)} refresh={refresh} pending={history||query.isFetching} historyLabel="History" currentLabel="Current picks" refreshLabel="Refresh TradeAstra Picks"/></header>
-      {history?<DataState state="unavailable">
-        Historical consensus outcomes are not published by this source yet. The current board provides aggregate prospective observation evidence, not an individual-pick history.
-        {workspaceScanner&&<span className="pick-state-copy"><Link href="/expert-picks?view=workspace-scanner&section=history">View separately authorized workspace scanner history</Link> — a different strategy-scanner source.</span>}
-      </DataState>:query.isPending||query.isFetching?<DataState state="loading">Reading verified TradeAstra research board…</DataState>:
+        <PickViewControls history={history} toggle={()=>setHistory(v=>!v)} refresh={refresh} pending={history?historyBusy:query.isFetching} historyLabel="History" currentLabel="Current picks" refreshLabel="Refresh TradeAstra Picks"/></header>
+      {history?<TradeAstraHistory refreshKey={historyRefresh} busyChange={setHistoryBusy} workspaceScanner={workspaceScanner}/>:query.isPending||query.isFetching?<DataState state="loading">Reading verified TradeAstra research board…</DataState>:
       query.isError||!board?<DataState state={code===403||code===404?"unavailable":"error"} retry={refresh}>
         {code===403?"Current workspace membership could not be verified. Review your access and retry.":code===404?"The shared TradeAstra scanner is not yet available on this deployment.":"TradeAstra Picks could not verify the current market evidence. No plans are displayed."}
       </DataState>:<>
