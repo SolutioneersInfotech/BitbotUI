@@ -187,6 +187,7 @@
 
 /* Profit Manager's exact monetary evidence remains readable without widening
    the page; the shared accessible table is the only horizontal scroll region. */
+.command-unrealized {min-height:3em}
 .profit-performance .profit-value {display:flex;flex-direction:column;gap:.2rem;white-space:nowrap}
 .profit-performance .profit-value small {white-space:normal;min-width:9rem;max-width:15rem;font-size:.75rem;color:var(--astra-muted)}
 .profit-performance .profit-history {display:grid;gap:.35rem;padding:.8rem 0;margin-bottom:.8rem;border-bottom:1px solid var(--astra-line)}

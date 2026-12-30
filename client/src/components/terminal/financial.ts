@@ -10,3 +10,13 @@ export function formatDecimal(value: string | number | null | undefined, suffix 
 export function formatLeverage(value: string | null) {
   return formatDecimal(value?.replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1"), "×");
 }
+
+const usdBalance = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "negative"
+});
+
+export function formatUsdBalance(value: string | null | undefined) {
+  // Pass validated decimal text directly to Intl to avoid losing cents in Number().
+  if (value == null || !/^-?\d+(?:\.\d+)?$/.test(value)) return "Unavailable";
+  return usdBalance.format(value as `${number}`);
+}
