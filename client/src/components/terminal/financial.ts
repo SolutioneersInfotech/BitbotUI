@@ -20,3 +20,12 @@ export function formatUsdBalance(value: string | null | undefined) {
   if (value == null || !/^-?\d+(?:\.\d+)?$/.test(value)) return "Unavailable";
   return usdBalance.format(value as `${number}`);
 }
+
+// Preserve authoritative amounts, including zero, even on a flat wallet
+// that has no current mark. Never construct P&L from browser prices.
+export function formatPaperPnl(value: string | null | undefined, valuation?: string, suffix = "") {
+  if (value != null) return formatDecimal(value, suffix);
+  if (valuation === "stale") return "Stale mark";
+  if (valuation === "missing") return "Awaiting mark";
+  return "Not reported";
+}

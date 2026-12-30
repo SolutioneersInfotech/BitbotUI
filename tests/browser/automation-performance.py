@@ -216,7 +216,16 @@ with sync_playwright() as pw:
         count=len(perf_times)
         page.evaluate("window.automationSameDocument = true")
         navigate("Portfolio Intelligence")
-        assert len(perf_times)==count
+        wait_performance(count)
+        assert len(perf_times)==count+1
+        assert wire_times[count]-wire_times[count-1]>=4.9,(wire_times,perf_times)
+        journal=page.get_by_role("region",name="Bot trading journal P&L")
+        expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        expect(journal.get_by_text("0.2 USD",exact=True)).to_be_visible()
+        expect(journal.get_by_text("0 USD",exact=True)).to_have_count(3)
+        expect(journal.get_by_text(tiny,exact=True)).to_have_count(0)
+        expect(page.get_by_role("region",name="TESTNET positions")).to_contain_text("Position P&L not verified")
+        count=len(perf_times)
         state["cut"]=current_cut()
         navigate("Automation Studio")
         wait_performance(count)

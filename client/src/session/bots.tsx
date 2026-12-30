@@ -10,7 +10,7 @@ import {needsBoardRead,paperDisplay} from "./delivery";
 import {useSessionFoundation} from "./provider";
 import {useEffect,useState,useSyncExternalStore} from "react";
 import {Pause,Play,RefreshCw,Square} from "lucide-react";
-import {formatDecimal} from "@/components/terminal/financial";
+import {formatDecimal,formatPaperPnl} from "@/components/terminal/financial";
 import {DataState} from "@/components/terminal/states";
 import {Button,FuturesData,Header,Metrics,Table,percent,sideLabel,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
 import "./futures/terminal.css";
@@ -50,9 +50,9 @@ function Details({bot:b,source}:{bot:Bot;source?:string}){
         <p>{b.variant} · {b.frame} · {b.scenario} · {sideLabel(b.lots)} · {Math.abs(b.lots)} lots · Event {b.cursor}</p>
         <div className="bot-line"><div><small>Equity · {source}</small>
             <strong>{value(b.equity)}</strong>
-            <span className={tint(m.netPnlUSD)}>Net {value(m.netPnlUSD)}</span></div><Curve bot={b}/></div>
+            <span className={tint(m.netPnlUSD)}>Net {formatPaperPnl(m.netPnlUSD,b.valuation)}</span></div><Curve bot={b}/></div>
         <dl className="bot-numbers">{[
-            ["Realized",value(b.realized)],["Unrealized",value(b.unrealized)],[b.contract.kind==="future"?"Stress exposure":"Gross exposure",value(b.exposure)],
+            ["Realized",formatPaperPnl(b.realized)],["Unrealized",formatPaperPnl(b.unrealized,b.valuation)],[b.contract.kind==="future"?"Stress exposure":"Gross exposure",value(b.exposure)],
             ["Commissions",value(m.feesUSD)],["Funding",value(m.fundingUSD)],["Drawdown",ratio(m.drawdown)],
             ["Win rate",ratio(m.winRate)],["Profit factor",value(m.profitFactor)],["Fills",b.fillCount]
         ].map(([label,x])=><div key={label}><dt>{label}</dt><dd>{x}</dd></div>)}</dl>
@@ -182,7 +182,7 @@ function Dashboard({board,fixed,refresh,stale,eligibilityStale,title="Paper bots
         {!manage&&!desk.compact&&visible.length>0&&<div className="b16-summary" aria-label="Wallet overview">
             {visible.map(b=><div key={b.id} className="terminal-panel">
                 <small>{family(board,b.variant)} · {b.id.slice(0,6)} · PAPER</small>
-                <h2>{title==="Risk Guardian"?"Drawdown "+ratio(b.metrics.drawdown):title==="Profit Manager"?"Realized USD "+value(b.realized):"Equity USD "+value(b.equity)}</h2>
+                <h2>{title==="Risk Guardian"?"Drawdown "+ratio(b.metrics.drawdown):title==="Profit Manager"?"Realized USD "+formatPaperPnl(b.realized):"Equity USD "+value(b.equity)}</h2>
                 <Curve bot={b}/>
                 <small>Equity by event · {b.feed} feed · Stop {value(b.stop)}</small>
             </div>)}
@@ -200,7 +200,7 @@ function Dashboard({board,fixed,refresh,stale,eligibilityStale,title="Paper bots
                 <BotSummary id={b.id} instrument={instrument?.label??b.instrument} description={family(board,b.variant)+" · "+b.frame}
                     state={reconcile?"reconciliation_pending":b.state}
                     label={reconcile?"Reconciliation Required":b.state}
-                    inventory={b.lots} fills={b.fillCount} realized={value(b.realized)} unrealized={value(b.unrealized)}
+                    inventory={b.lots} fills={b.fillCount} realized={formatPaperPnl(b.realized)} unrealized={formatPaperPnl(b.unrealized,b.valuation)}
                     note={`USD · ${b.health} · ${stale?"Stale snapshot":b.feed}`}/>
                 {b.lots!==0&&(b.feed!=="fresh"||!b.stop||!["leased","recent"].includes(b.health))&&
                     <p className="loss">Protection degraded. Check the worker, feed and stop.</p>}
@@ -248,7 +248,7 @@ function PaperWorkspace({board,route,title}:{board:Board;route:Destination;title
             </Table></section>}
         {route==="/profit"&&<><section className="ws-panel"><h2>Wallet performance · USD</h2>
             <Table label="PAPER performance" labels={["Wallet","Realized","Unrealized","Net","Fees","Funding","Drawdown","Win rate"]}>
-                {items.map(b=><tr key={b.id}><td>{b.instrument} · {b.id.slice(-8)}</td><td>{value(b.realized)}</td><td>{value(b.unrealized)}</td><td>{value(b.metrics.netPnlUSD)}</td><td>{value(b.metrics.feesUSD)}</td><td>{value(b.metrics.fundingUSD)}</td><td>{ratio(b.metrics.drawdown)}</td><td>{ratio(b.metrics.winRate)}</td></tr>)}
+                {items.map(b=><tr key={b.id}><td>{b.instrument} · {b.id.slice(-8)}</td><td>{formatPaperPnl(b.realized)}</td><td>{formatPaperPnl(b.unrealized,b.valuation)}</td><td>{formatPaperPnl(b.metrics.netPnlUSD,b.valuation)}</td><td>{value(b.metrics.feesUSD)}</td><td>{value(b.metrics.fundingUSD)}</td><td>{ratio(b.metrics.drawdown)}</td><td>{ratio(b.metrics.winRate)}</td></tr>)}
             </Table></section><Ledger fees items={ledger.filter(i=>i.category==="Fill")}/></>}
         {route==="/flight-recorder"&&<Ledger items={ledger}/>}
         {route==="/strategies"&&<Strategies ready mode="paper" items={board.strategies.map(s=>{

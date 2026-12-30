@@ -2,7 +2,7 @@ import {useState} from "react";
 import type {Mode} from "../workspace";
 import {Link} from "wouter";
 import {DataState} from "@/components/terminal/states";
-import {formatDecimal} from "@/components/terminal/financial";
+import {formatDecimal,formatPaperPnl} from "@/components/terminal/financial";
 import {useSessionFoundation} from "../provider";
 import {Records} from "./records";
 import {FuturesData,Header,Metrics,PortfolioFacts,Table,contractLabel,cutLabel,money,percent,sideLabel,useFuturesQuery,type Models} from "./shared";
@@ -12,7 +12,7 @@ function Position({p,contracts}:{p:Models["PortfolioData"];contracts:Models["Con
         <div className="futures-section-title"><h2>Confirmed position</h2><span>{p.valuation} marks</span></div>
         {p.signedLots?<Table label="Confirmed futures position" labels={["Contract","Direction","Lots","Marked exposure","Unrealized P&L"]}>
             <tr><td>{contractLabel(p.contractId,contracts)}</td><td>{sideLabel(p.signedLots)}</td><td>{Math.abs(p.signedLots)}</td>
-                <td>{money(p.markedGrossUSD)}</td><td>{money(p.unrealizedUSD)}</td></tr>
+                <td>{money(p.markedGrossUSD)}</td><td>{formatPaperPnl(p.unrealizedUSD,p.valuation," USD")}</td></tr>
         </Table>:<DataState state="empty">The wallet has no open futures position.</DataState>}
         <p className="futures-caption">Synthetic cut {cutLabel(p.cut)}</p>
     </section>;
@@ -105,7 +105,7 @@ export function Overview({route}:{route:string}) {
             const p=value.projection;
             if(route==="/risk") return <><Margin p={p}/><Protection value={value}/></>;
             if(route==="/profit") return <><Protection value={value}/><section className="futures-panel"><h2>Confirmed accounting</h2>
-                <Metrics items={[{label:"Realized P&L",value:money(p.realizedUSD)},{label:"Unrealized P&L",value:money(p.unrealizedUSD)},
+                <Metrics items={[{label:"Realized P&L",value:money(p.realizedUSD)},{label:"Unrealized P&L",value:formatPaperPnl(p.unrealizedUSD,p.valuation," USD")},
                     {label:"Fees",value:money(p.feeUSD)},{label:"Funding",value:money(p.fundingUSD)}]}/></section></>;
             return <><section className="futures-panel" aria-label="Wallet summary">
                 <div className="futures-section-title"><h2>Wallet summary</h2><span>Synthetic USD</span></div>

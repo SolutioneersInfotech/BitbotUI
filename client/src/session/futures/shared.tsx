@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,type ReactNode,type UIEventHandler} from "reac
 import {useQuery,type UseQueryResult,type UseQueryOptions} from "@tanstack/react-query";
 import type {components} from "@/api/futures.generated";
 import {DataState} from "@/components/terminal/states";
-import {formatDecimal} from "@/components/terminal/financial";
+import {formatDecimal,formatPaperPnl} from "@/components/terminal/financial";
 import {useSessionFoundation} from "../provider";
 import {DemoRequestError,type Mode} from "../workspace";
 import type {futuresApi} from "../futures-api";
@@ -108,7 +108,7 @@ export function PortfolioFacts({portfolio,detail=false}:{portfolio:Models["Portf
         <Metrics items={[
             {label:"Equity",value:money(p.equityUSD)},{label:"Available margin",value:money(p.availableUSD)},
             {label:"Collateral",value:money(p.collateralUSD)},{label:"Reserved",value:money(p.reservedUSD)},
-            {label:"Realized P&L",value:money(p.realizedUSD)},{label:"Unrealized P&L",value:money(p.unrealizedUSD)},
+            {label:"Realized P&L",value:money(p.realizedUSD)},{label:"Unrealized P&L",value:formatPaperPnl(p.unrealizedUSD,p.valuation," USD")},
             {label:"Funding",value:money(p.fundingUSD)},{label:"Fees",value:money(p.feeUSD)},
             ...(detail?[{label:"Marked gross exposure",value:money(p.markedGrossUSD)},{label:"Stressed exposure",value:money(p.stressExposureUSD)},
                 {label:"Mark",value:money(p.mark)},{label:"Index",value:money(p.index)}]:[]),

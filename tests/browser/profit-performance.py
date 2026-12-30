@@ -189,8 +189,19 @@ with sync_playwright() as pw:
         expect(table.get_by_text("A verified current position mark is missing.",exact=True)).to_be_visible(timeout=12000)
         expect(table.get_by_text("0 USD",exact=True)).to_have_count(0)
 
-        # Portfolio, Flight Recorder and Markets never mount the journal read.
-        page.goto(origin+"/portfolio?mode=testnet");expect(page.get_by_role("heading",name="Portfolio Intelligence")).to_be_visible()
+        # Portfolio uses the scoped journal. Reject a cut mismatch and never
+        # substitute a venue position for the missing bot amount.
+        state.update(old_cut=state["cut"],cut=current_cut())
+        page.goto(origin+"/portfolio?mode=testnet")
+        expect(page.get_by_role("heading",name="Portfolio Intelligence")).to_be_visible()
+        expect(page.get_by_role("region",name="Bot attribution")).to_contain_text("Current performance evidence is unavailable or has changed")
+        expect(journal.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+        state["old_cut"]=None
+        page.get_by_role("button",name="Refresh performance").click()
+        expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        expect(journal.get_by_text("0.2 USD",exact=True)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        # Flight Recorder and Markets never mount the journal read.
         count=calls.count("/testnet/performance")
         page.goto(origin+"/flight-recorder?mode=testnet");expect(page.get_by_role("heading",name="Flight Recorder")).to_be_visible()
         page.goto(origin+"/markets?mode=testnet");expect(page.get_by_text("Market screener",exact=True)).to_be_visible()
@@ -209,6 +220,10 @@ with sync_playwright() as pw:
         # but must never expose amounts or read this privileged endpoint.
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         page.wait_for_timeout(500)
+        assert calls.count("/testnet/performance")==count
+        page.goto(origin+"/portfolio?mode=testnet")
+        page.wait_for_timeout(500)
+        expect(page.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
         assert calls.count("/testnet/performance")==count
         assert not errors and not writes,(errors,writes)
         page.close()

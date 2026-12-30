@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatDecimal, formatUsdBalance } from "../client/src/components/terminal/financial.ts";
+import { formatDecimal, formatUsdBalance, formatPaperPnl } from "../client/src/components/terminal/financial.ts";
 
 test("pick formatting distinguishes missing values from actual zero", () => {
   assert.equal(formatDecimal(null), "Unavailable");
@@ -26,4 +26,12 @@ test("Command Center shows exact USD cents without coercing missing balances to 
   assert.equal(formatUsdBalance("-1.555"), "-1.56");
   assert.equal(formatUsdBalance("-0.0001"), "0.00");
   assert.equal(formatUsdBalance("9007199254740993.995"), "9,007,199,254,740,994.00");
+});
+
+test("PAPER values retain precision and distinguish missing or stale marks from zero", () => {
+  assert.equal(formatPaperPnl("0", "missing", " USD"), "0 USD");
+  assert.equal(formatPaperPnl("-0.000000000000000001", "fresh"), "-0.000000000000000001");
+  assert.equal(formatPaperPnl(null, "missing"), "Awaiting mark");
+  assert.equal(formatPaperPnl(null, "stale"), "Stale mark");
+  assert.equal(formatPaperPnl(undefined), "Not reported");
 });

@@ -869,7 +869,9 @@ def portfolio(p,errors):
     expect(chips.first).to_contain_text('USD')
     expect(chips.first).to_contain_text('0.00%')
     expect(p.locator('.broker-context')).to_contain_text('Delta Exchange India · TESTNET')
-    expect(p.locator('.broker-context')).not_to_contain_text('Verified')
+    expect(p.locator('.broker-context .broker-verified')).to_have_text('Verified')
+    expect(p.locator('.broker-context')).not_to_contain_text('Last verified')
+    expect(p.get_by_role('region',name='TESTNET positions')).to_contain_text('0.09 USD')
     expect(p.locator('.broker-sync-strip')).to_have_count(0)
     expect(p.get_by_role('link',name='Broker settings')).to_be_visible()
     expect(p.get_by_role('button',name='Refresh broker')).to_be_visible()
@@ -906,6 +908,8 @@ def portfolio(p,errors):
     broker['positions']=[]
     broker['balances'][1].update(balance='200',available='150',blockedMargin='50')
     p.goto(origin+'/portfolio?mode=testnet')
+    # Wait for the lazy route to mount on shared runners, then keep the exact wallet count.
+    expect(p.get_by_role('heading',name='Portfolio Intelligence',exact=True)).to_be_visible(timeout=15000)
     expect(chips).to_have_count(2)
     expect(chips.last).to_contain_text('25.00%')
     expect(p.locator('.portfolio-empty')).to_contain_text('No open positions or orders in this snapshot.')

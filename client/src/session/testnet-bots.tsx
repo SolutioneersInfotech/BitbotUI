@@ -246,7 +246,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     })))]);
     const visible=filter==="archived"?[]:desk.select(active);
     const account=connected&&displayCurrent&&verifiedSnapshot(brokerStatus)&&brokerStatus?.enrolled&&brokerStatus.state==="connected"&&!brokerStatus.lastError?brokerStatus:null;
-    const performance=useTestnetPerformance(account,route==="/profit"||(manage&&active.length>0&&filter!=="archived")||(route==="/"&&commandNeedsPerformance(account)));
+    const performance=useTestnetPerformance(account,route==="/profit"||(active.length>0&&(route==="/portfolio"||(manage&&filter!=="archived")))||(route==="/"&&commandNeedsPerformance(account)));
     const missingPerformance=!performance.allowed?"Permission required":!account?"Verify broker snapshot":performance.query.isError?
         "Performance read unavailable":performance.query.isFetching?"Reading current evidence":"Current scoped evidence required";
 

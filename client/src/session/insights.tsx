@@ -6,7 +6,7 @@ import {Metrics,Table,type Models} from "./futures/shared";
 import {TestnetProjection} from "./integrations";
 import MarketView from "./market-view";
 import {Activity,events} from "./activity";
-import {CommandUnrealized,TestnetProfitPerformance} from "./profit-performance";
+import {BotAttribution,CommandUnrealized,TestnetProfitPerformance} from "./profit-performance";
 import type {useTestnetPerformance} from "./testnet-performance-query";
 import {openPositionCount} from "./profit-performance-model";
 import {reasonText,type Life} from "./retirement-state";
@@ -132,16 +132,12 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
   {archived.map(r=><p key={r.id}>{r.symbol} · Archived, permanent quarantine remains in force.</p>)}
   {account&&complete&&!problems.length&&!archived.length&&<p>No reported bot exceptions.</p>}
  </section>;
- const financial=<section className="ws-panel"><h2>Bot attribution</h2><p>Reported separately from exchange totals. Do not add these values to the account.</p>
-  {bots.length?<Table label="Bot attribution" labels={["Bot","Instrument","Confirmed inventory · lots","Realized","Unrealized"]}>
-   {bots.map(b=><tr key={b.id}><td>{b.id.slice(-8)}</td><td>{b.symbol}</td><td>{rows.find(r=>r.id===b.id&&r.revision===b.revision&&b.instrumentId===r.instrumentId)?.confirmedLots??"Unavailable"}</td><td>{amount(b.pnl.realized)}</td><td>{amount(b.pnl.unrealized)}</td></tr>)}
-  </Table>:<p>No active bot reports.</p>}</section>;
  switch(route){
   case "/markets":return null;
   case "/strategies":return <Strategies ready={!!account&&complete} mode="testnet" items={board.strategies.map(s=>({...s,frames:board.frames,instruments:account&&complete?eligible.map(i=>i.symbol):[]}))}/>;
   case "/flight-recorder":return <>{!account&&<p>Open orders unavailable until verified. Showing journal evidence only.</p>}<Activity items={ledger}/></>;
   case "/profit":return <><TestnetProfitPerformance account={account} bots={bots} rows={rows} performance={performance}/><Activity fees items={ledger.filter(i=>i.category==="Fill")}/></>;
-  case "/portfolio":return <>{account?<TestnetProjection status={account} portfolioHeader={<WalletMargins balances={account.balances}/>}/>:<p>Account balances and positions unavailable until verified.</p>}{financial}</>;
+  case "/portfolio":return <>{account?<TestnetProjection status={account} portfolioHeader={<WalletMargins balances={account.balances}/>}/>:<p>Account balances and positions unavailable until verified.</p>}<BotAttribution bots={bots} rows={rows} performance={performance} showStatus/></>;
   case "/risk":return <>
     <div className="ws-grid">{alerts}{account&&<Allocation account={account}/>}</div>
     {account&&<section className="ws-panel"><h2>Exchange exposure</h2>
