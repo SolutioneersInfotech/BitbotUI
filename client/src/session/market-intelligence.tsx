@@ -12,6 +12,13 @@ type Evidence = components["schemas"]["MarketIntelligence"];
 const zones = ["Strong Bearish", "Bearish", "Neutral", "Bullish", "Strong Bullish"] as const;
 const utc = (value: string | number) => !Number.isFinite(new Date(value).getTime()) ? "Time unavailable" : new Date(value).toISOString().slice(0, 19).replace("T", " ") + " UTC";
 
+function localObservation(value: number) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleString(undefined, { timeZoneName: "short" })
+    : "Time unavailable";
+}
+
 export function intelligenceRequest(choice: Choice, symbol: string | undefined, frame: Frame) {
   if (choice.mode !== "testnet" || choice.provider !== "delta-india" || !symbol) return;
   return { provider: choice.provider, environment: "india-testnet", symbol, frame } as const;
@@ -189,7 +196,7 @@ export function IntelligencePanels({ data, message, frame, scope, search, contro
       </div>
       {tech ? <>
         <SentimentGauge technical={tech} stale={data?.technicalState === "stale" || Date.now() >= deadline}/>
-        <small>Observed {utc(tech.observedAt)}</small>
+        <small>Observed {localObservation(tech.observedAt)}</small>
       </> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
     </section>
     <NewsPanel key={scope} data={data} message={message} search={search}/>
