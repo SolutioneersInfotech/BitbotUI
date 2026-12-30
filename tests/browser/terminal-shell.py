@@ -92,6 +92,10 @@ def route(r):
                 item['verifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
         if key=='/market/intelligence':
             return r.fulfill(status=503 if calls.count(key)==2 else 403, body='Unavailable')
+        # The focused compiled Discovery/Strategies fixtures prove success; this shell
+        # fixture intentionally models a read outage and retains strict unknown routes.
+        if key in ('/expert-picks/discovery','/strategy-backtests'):
+            return r.fulfill(status=503,json={})
         if key not in data and key in ('/futures/paper/bots','/continuous','/notifications'):
             return r.fulfill(status=503,body='Unavailable')
         if key=='/market' and 'symbol=' in u.query:
