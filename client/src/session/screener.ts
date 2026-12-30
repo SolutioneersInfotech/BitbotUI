@@ -6,7 +6,7 @@ export const assetNames = {
   energy: "Energy", forex: "Forex", other: "Other", unknown: "Unknown",
 } satisfies Record<components["schemas"]["InstrumentClassification"]["assetClass"], string>;
 type Asset = keyof typeof assetNames;
-export type QuoteClass = Pick<components["schemas"]["InstrumentClassification"],
+export type QuoteClass = { underlying?: string | null } & Pick<components["schemas"]["InstrumentClassification"],
   "assetClass" | "exposureClass" | "provider" | "environment" | "contractType">;
 
 export function assetInfo(c?: QuoteClass) {
