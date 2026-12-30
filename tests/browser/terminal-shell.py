@@ -840,6 +840,70 @@ def bot_cards(p,errors):
     assert not errors and not writes,(errors,writes)
     print('PASS bot identities, status, grid, list and details')
 
+def ticker(p,errors):
+    from playwright.sync_api import expect
+    quotes=data['/market']['quotes']
+    for quote,code in zip(quotes,['BTC','ETH','SOL','XRP','DOGE','AVAX','LINK']):
+        quote['classification']=dict(provider='delta-india',environment='india-testnet',contractType='perpetual',
+                                     assetClass='crypto',exposureClass='crypto',underlying=code)
+    quotes[0]['iconUrl']='https://external.invalid/btc.svg'
+    quotes[1]['iconUrl']='/assets/instruments/missing.svg'
+    quotes[2]['at']=1
+    quotes.extend([{**quotes[3],'symbol':'1000SHIBUSD','price':'0.00001234','classification':None},
+                   {**quotes[3],'symbol':'SILVERUSD','price':'40','classification':None,'iconUrl':'/assets/instruments/silver.svg'}])
+    external=[]
+    p.on('request',lambda req:external.append(req.url) if 'external.invalid' in req.url else None)
+    p.goto(origin+'/Automation-page?mode=testnet')
+    track=p.locator('.atlas-track')
+    rows=track.locator('div:first-child > a')
+    expect(rows).to_have_count(len(quotes))
+    expect(rows.first.locator('img')).to_have_attribute('src','/assets/instruments/BTC.svg')
+    expect(rows.nth(1).locator('img')).to_have_attribute('src','/assets/instruments/ETH.svg')
+    expect(rows.last.locator('img')).to_have_attribute('src','/assets/instruments/silver.svg')
+    expect(rows.nth(7).locator('.atlas-instrument')).to_have_text('10')
+    assert 'Delayed' in rows.nth(2).get_attribute('aria-label')
+    p.get_by_role('button',name='Pause ticker').click()
+    expect(track).to_have_css('animation-play-state','paused')
+    p.mouse.move(300,200)
+    track.evaluate('el=>el.getAnimations()[0].currentTime=0')
+    for width in (1920,1440,1280,390):
+        p.set_viewport_size(dict(width=width,height=844))
+        assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        assert track.evaluate("""el=>{
+          const first=el.firstElementChild;
+          const sizes=[...first.children].map(link=>link.getBoundingClientRect().width);
+          return el.parentElement.clientWidth>=Math.max(...sizes) &&
+             Math.min(...sizes)<190 && Math.max(...sizes)>Math.min(...sizes)+20 &&
+             [...first.children].every(link=>link.getBoundingClientRect().right-link.lastElementChild.getBoundingClientRect().right<=11);
+        }""")
+        p.locator('.atlas-header').screenshot(path=output/f'ticker-{width}.png')
+    p.set_viewport_size(dict(width=1920,height=1080))
+    p.evaluate("localStorage.setItem('tradeastra-theme','light')")
+    p.reload()
+    expect(rows.first.locator('img')).to_be_visible()
+    p.get_by_role('button',name='Pause ticker').click()
+    track.evaluate('el=>el.getAnimations()[0].currentTime=0')
+    p.locator('.atlas-header').screenshot(path=output/'ticker-light.png')
+    # A short feed can require several visual copies, with just one set of links for keyboard users.
+    del quotes[2:]
+    p.reload()
+    expect(rows).to_have_count(2)
+    expect(track.get_by_role('link')).to_have_count(2)
+    p.wait_for_function("""()=>{const t=document.querySelector('.atlas-track');
+      return t.offsetWidth-t.firstElementChild.offsetWidth>=t.parentElement.clientWidth}""")
+    p.get_by_role('button',name='Pause ticker').click()
+    p.get_by_role('button',name='Resume ticker').click()
+    p.mouse.move(800,200)
+    expect(track).to_have_css('animation-play-state','running')
+    p.emulate_media(reduced_motion='reduce')
+    expect(track.locator(':scope > div')).to_have_count(1)
+    expect(track).to_have_css('animation-name','none')
+    rows.nth(1).focus()
+    p.keyboard.press('Enter')
+    expect(p).to_have_url(origin+'/analysis?symbol=ETHUSD')
+    assert not external and not errors and not writes,(external,errors,writes)
+    print('PASS adaptive ticker, asset precedence, fallbacks, pause, reduced motion and chart links')
+
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=os.environ.get('TA_CHROMIUM_BIN','/usr/bin/chromium'),args=['--disable-dev-shm-usage'])
     p=b.new_page(service_workers='block')
@@ -847,6 +911,10 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    if '--ticker' in sys.argv:
+        ticker(p,errors)
+        b.close()
+        sys.exit(0)
     if '--bot-cards' in sys.argv:
         bot_cards(p,errors)
         b.close()
@@ -889,7 +957,7 @@ with sync_playwright() as pw:
             assert p.locator('.bot-card').count()==3
             if not baseline:
                 assert p.evaluate('document.documentElement.scrollWidth')<=width
-                assert p.locator('.atlas-header').bounding_box()['height']==46
+                assert p.locator('.atlas-header').bounding_box()['height']==(80 if width<=620 else 46)
             print(theme,width,p.locator('h1').first.bounding_box()['y'])
     if not baseline:
         from playwright.sync_api import expect

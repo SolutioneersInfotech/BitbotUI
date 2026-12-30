@@ -1,6 +1,7 @@
 import {needsMarketRead,overlayQuotes} from "./delivery";
-import {useSyncExternalStore,useEffect,useRef,useState} from "react";
-import {Pause,Play,Clock3} from "lucide-react";
+import {useSyncExternalStore,useEffect,useLayoutEffect,useRef,useState} from "react";
+import {Pause,Play} from "lucide-react";
+import {InstrumentIcon} from "./instrument-icon";
 import {Link} from "wouter";
 import {useQuery} from "@tanstack/react-query";
 import {useSessionFoundation} from "./provider";
@@ -59,8 +60,27 @@ export function Ticker(){
     return ()=>media.removeEventListener("change",update);
   },[]);
   const message=q.isPending?"Loading quotes…":q.isError?"Feed unavailable":!prices.length?"No quotes":"";
-  // Keep constant cell widths and a stable track across price-only refreshes.
-  const count=Math.max(1,Math.ceil(14/Math.max(1,prices.length)));
+  const [copies,setCopies]=useState(2);
+  useLayoutEffect(()=>{
+    const viewport=windowRef.current;
+    const track=viewport?.firstElementChild;
+    const cycle=track?.firstElementChild;
+    if(!viewport||!(track instanceof HTMLElement)||!cycle||reduced)return;
+    // Repeat only enough groups to fill the header. One cycle always moves
+    // by its actual width, at the same speed for short and long quotes.
+    const measure=()=>{
+      const width=cycle.getBoundingClientRect().width;
+      if(!width)return;
+      track.style.setProperty("--ticker-distance",-width+"px");
+      track.style.animationDuration=width/33+"s";
+      setCopies(1+Math.ceil(viewport.clientWidth/width));
+    };
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(cycle);
+    return ()=>observer.disconnect();
+  },[reduced,message]);
   return <div className="atlas-feed" role="region" aria-label="Delta India TESTNET · 24-hour change">
     <span className="atlas-health" data-warning={!!message||delayed}
       title={`Delta India public TESTNET prices · 24h change · ${transport}${!message&&delayed?" · Delayed":""}`}>
@@ -70,8 +90,8 @@ export function Ticker(){
       <div className="atlas-window" ref={windowRef} data-static={reduced}
         onTouchStart={()=>setPaused(true)}
         onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.scrollLeft=0;}}>
-        <div className="atlas-track" data-paused={paused} style={{animationDuration:prices.length*count*7+"s"}}>
-          {Array.from({length:reduced?1:count*2},(_,copy)=><div key={copy} aria-hidden={copy>0}>
+        <div className="atlas-track" data-paused={paused}>
+          {Array.from({length:reduced?1:copies},(_,copy)=><div key={copy} aria-hidden={copy>0}>
             {prices.map(x=>{
               const late=quoteDelayed(x.at,time);
               const stamp=new Date(x.at);
@@ -80,7 +100,7 @@ export function Ticker(){
               return <Link key={x.symbol} href={"/analysis?symbol="+encodeURIComponent(x.symbol)} tabIndex={copy?-1:0}
                 title={x.symbol+" · "+when+(late?" · Delayed":"")}
                 aria-label={x.symbol+" "+x.price+" · 24h "+change+" · "+when+(late?" · Delayed":"")} data-late={late}>
-                {late&&<Clock3 size={12}/>}<strong>{x.symbol}</strong><b>{x.price}</b>
+                <InstrumentIcon quote={x} late={late}/><strong>{x.symbol}</strong><b>{x.price}</b>
                 <span data-sign={change[0]}>{change}</span>
               </Link>;
             })}
