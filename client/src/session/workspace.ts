@@ -98,6 +98,19 @@ export class Workspace {
         }
         return {response,data:response.ok?await response.json():undefined};
     }
+    async askAstra(body:futuresComponents["schemas"]["AstraQuestion"],signal:AbortSignal){
+        if(!standardEnabled||!this.state.session||!picksValidate.AstraQuestion(body))throw new WorkspaceAuthError(403);
+        const generation=this.generation;
+        const result=await this.futuresClient.POST("/copilot/ask",{...this.options(),body,
+            signal:AbortSignal.any([this.controller.signal,signal,AbortSignal.timeout(12000)]),params:{header:this.headers()}});
+        if(generation!==this.generation||signal.aborted)throw Error("Scope changed");
+        if(result.response.status===401)this.dispose();
+        if(!result.response.ok)throw new WorkspaceAuthError(result.response.status);
+        const data=result.data;
+        if(!picksValidate.AstraAnswer(data)||body.mode!==data.mode||
+            (data.source!=="guide"&&data.source!==body.mode))throw Error("Assistant response unavailable");
+        return data;
+    }
     async signInFixture(fixture:"first"|"second"){
         if(!demoEnabled) throw Error("Synthetic demo unavailable.");
         const previous=this.state.session;

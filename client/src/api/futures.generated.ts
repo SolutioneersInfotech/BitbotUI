@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "75a98e4c94321e81fdeea6555df64944e19a8fbf342878128f2cde70d98a775f" as const;
+export const futuresContractDigest = "4b12fc64780b8efdfa6fc47db2a17f491940431da4ed42bef983ae860da3c5e8" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1360,6 +1360,23 @@ export interface paths {
         get: operations["readBreeze"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/copilot/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read-only workspace questions. No trading commands or conversation persistence. Optional AI can classify approved vocabulary only. */
+        post: operations["askAstra"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3577,6 +3594,37 @@ export interface components {
             /** @constant */
             stream: false;
             data: components["schemas"]["DematAccount"];
+        };
+        /** @enum {string} */
+        AstraTopic: "help" | "connect" | "portfolio" | "margin" | "exposure" | "bots" | "running" | "attention" | "reconcile" | "archive" | "orders" | "activity" | "blocked";
+        /** @enum {string} */
+        AstraScope: "paper" | "testnet" | "guide";
+        AstraQuestion: {
+            mode: components["schemas"]["AstraScope"];
+            question: string;
+            provider?: string;
+            /** Format: uuid */
+            accountId?: string;
+            previous?: components["schemas"]["AstraTopic"];
+            symbol?: string;
+            useAI?: boolean;
+        };
+        AstraAnswer: {
+            topic: components["schemas"]["AstraTopic"];
+            mode: components["schemas"]["AstraScope"];
+            /** @enum {string} */
+            source: "guide" | "paper" | "testnet";
+            /** @enum {string} */
+            routing: "local" | "gemini" | "unavailable";
+            summary: string;
+            /** Format: date-time */
+            observedAt: string | null;
+            /** @enum {string} */
+            destination: "automation" | "integrations" | "risk" | "portfolio" | "none";
+            rows: {
+                label: string;
+                value: string;
+            }[];
         };
     };
     responses: never;
@@ -6527,6 +6575,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    askAstra: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["BrokerXCSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AstraQuestion"];
+            };
+        };
+        responses: {
+            /** @description Scoped evidence or guidance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AstraAnswer"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
         };
     };

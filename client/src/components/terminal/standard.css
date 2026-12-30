@@ -1,11 +1,11 @@
-.atlas,.atlas-drawer,.atlas-workspace-dialog{
+.atlas,.atlas-drawer,.atlas-workspace-dialog,.ask-sheet{
  --astra-space:16px;--astra-radius:8px;--rail:230px;
  --astra-bg:#0e1119;--astra-nav:#131721;--astra-panel:#181d28;--astra-raised:#202634;
  --astra-line:#2c3343;--astra-muted:#a8b2c6;--astra-active:#292842;--astra-accent:#bbb2ff;
  --astra-positive:#4edbbb;--astra-negative:#ff888e;
  color:var(--astra-ink);font:13px/1.45 Inter,ui-sans-serif,system-ui,sans-serif;font-variant-numeric:tabular-nums;
 }
-[data-theme=light] :is(.atlas,.atlas-drawer,.atlas-workspace-dialog){
+[data-theme=light] :is(.atlas,.atlas-drawer,.atlas-workspace-dialog,.ask-sheet){
  --astra-bg:#f3f5f9;--astra-nav:#fff;--astra-panel:white;--astra-raised:#f3f5fa;
  --astra-line:#dce1eb;--astra-muted:#515f76;--astra-active:#efedff;--astra-accent:#5540be;
  --astra-positive:#05755c;--astra-negative:#b02840;
