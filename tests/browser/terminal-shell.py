@@ -827,6 +827,8 @@ with sync_playwright() as pw:
         symbol=track.locator('a').nth(1)
         symbol.focus()
         expect(track).to_have_css('animation-play-state','paused')
+        expect(p.locator('.atlas-health')).to_have_text('TESTNET')
+        expect(p.locator('.atlas-health')).to_have_attribute('data-warning','true')
         assert 'Delayed' in track.locator('a').nth(2).get_attribute('aria-label')
         p.keyboard.press('Enter')
         chart=p.get_by_role('combobox',name='Chart instrument')
