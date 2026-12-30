@@ -18,7 +18,7 @@ export function priority(row:Row){
 const fields=["instrument","strategy","broker","state"] as const;
 export function useLayoutSwitch(scope:LayoutScope){
     const [list,select]=useState(()=>readList(scope));
-    const control=<div className="bot-switch" role="group" aria-label={scope==="automation"?"Bot layout":"Strategy layout"}>
+    const control=<div className="bot-switch" role="group" aria-label={scope==="automation"?"Bot layout":scope==="brokers"?"Broker layout":"Strategy layout"}>
         {[false,true].map(value=><button type="button" key={String(value)} className="terminal-button" aria-pressed={value===list}
             onClick={()=>{select(value);saveList(value,scope);}}>{value?<><Rows3 size={15}/>List</>:<><LayoutGrid size={15}/>Grid</>}</button>)}
     </div>;

@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "cbe6c8b09c27ec1e041553267c2809db8864892489aa5378f1dbf9e46cb8ecf4" as const;
+export const futuresContractDigest = "6e30c2d92bab4add8bd11c6f6502e6fd44a42d75555ff8f4a19aef8878f538f8" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -401,6 +401,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["enrollTestnetBroker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/broker/reveal-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicit owner-only read of the Delta India TESTNET API key identifier. No signing secret. Never cache, log or persist the response. */
+        post: operations["revealTestnetKeyIdentifier"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1936,6 +1953,9 @@ export interface components {
             /** @constant */
             profile: "broker-selection-v1";
             brokers: components["schemas"]["PaperBrokerProfile"][];
+        };
+        TestnetKeyIdentifier: {
+            apiKey: string;
         };
         TestnetEnrollRequest: {
             /** @enum {string} */
@@ -3942,6 +3962,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestnetBrokerStatus"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revealTestnetKeyIdentifier: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Empty"];
+            };
+        };
+        responses: {
+            /** @description Authorized TESTNET response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetKeyIdentifier"];
                 };
             };
             /** @description Sanitized problem */

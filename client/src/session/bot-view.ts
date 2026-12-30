@@ -1,4 +1,4 @@
-export type LayoutScope="automation"|"strategies";
+export type LayoutScope="automation"|"strategies"|"brokers";
 export function readList(scope:LayoutScope="automation"){
     try{return localStorage.getItem(`tradeastra.${scope}.view`)==="list";}catch{return false;}
 }
