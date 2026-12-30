@@ -105,6 +105,7 @@ export function MarketPicks(){
                 <label>Strategy<select value={strategy} onChange={e=>choose(e.target.value)}><option value="">All strategies</option>
                     {Object.entries(strategies).map(([id,title])=><option key={id} value={id}>{title}</option>)}</select></label>
                 <label>Direction<select value={direction} onChange={e=>side(e.target.value)}><option value="">Both directions</option><option>BUY</option><option>SELL</option></select></label>
+                <button type="button" className="terminal-button" disabled={!symbol&&!strategy&&!direction} onClick={()=>{search("");choose("");side("");}}>Reset filters</button>
             </div>
             <p className="pick-caption">{history?"Newest outcomes first · Filters apply to this page":"Ranked by heuristic score"} · Checked {when(board.asOf)}</p>
             {filtered.length?<div className="picks-grid">{filtered.map(p=><Card key={p.pickId+":"+p.revision} pick={p} now={now}
