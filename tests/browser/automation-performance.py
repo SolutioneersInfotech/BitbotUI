@@ -1,0 +1,177 @@
+"""Compiled TESTNET Automation Studio: synthetic read-only route acceptance."""
+import datetime as dt
+import os
+import time
+import uuid
+from pathlib import Path
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright, expect
+expect.set_options(timeout=15000)
+
+dist=Path(os.environ["TA_STANDARD_DIST"])
+origin="https://terminal.invalid"
+tenant,user,account,*bot_ids=[str(uuid.uuid4()) for _ in range(6)]
+def stamp():
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
+expiry=(dt.datetime.now(dt.timezone.utc)+dt.timedelta(hours=1)).isoformat(timespec="milliseconds").replace("+00:00","Z")
+strategy=dict(id="TA-001.futures@1",label="Trend Rider")
+symbols=["BTCUSD","ETHUSD","SOLUSD"]
+instruments=[dict(id=str(84+i),symbol=s,kind="perpetual_futures",tick="0.01",lot="0.001",settlementCurrency="USD",
+                  markPrice="94670",maxLeverage="10") for i,s in enumerate(symbols)]
+def known(value):return dict(value=value,reason="available")
+def missing(reason):return dict(value=None,reason=reason)
+history=missing("historical_account_evidence_unavailable")
+huge="12345678901234567890.123456789012345678"
+formatted="12,345,678,901,234,567,890.123456789012345678 INR"
+tiny="-0.000000000000000001 USD"
+
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
+    for width,height in [(1440,900),(390,844)]:
+        page=browser.new_page(viewport=dict(width=width,height=height),service_workers="block")
+        page.set_default_timeout(15000)
+        errors=[];writes=[];calls=[];perf_times=[]
+        page.on("pageerror",lambda e:errors.append(str(e)))
+        state=dict(cut=stamp(),hint="Fixture A",revision="4",perf_revision="4",failure=None,flat=False,stale_cut=False,
+                   allowed=True,old_cut=None,missing=False)
+        bots=[dict(id=bid,revision="4",symbol=s,instrumentId=str(84+i),state="stopped",strategyId=strategy["id"],frame="5m",
+                 positionSize="1",maxPositionSize="4",maxDailyLoss="100",stopLossPct="1",takeProfitPct="2",leverage="1",
+                 lastSignal=None,lastError=None,activity=[],orders=[],fills=[],pnl=dict(realized=None,unrealized=None))
+              for i,(bid,s) in enumerate(zip(bot_ids,symbols))]
+        def fixture(key):
+            if key=="/session":
+                return dict(userId=user,tenantId=tenant,sessionRevision="1",csrfToken="x"*43,expiresAt=expiry,
+                           permissions=["account.read","bot.manage","audit.read"] if state["allowed"] else ["account.read","bot.manage"])
+            if key=="/tenants":return dict(items=[dict(tenantId=tenant,displayName="Profit fixture",state="active")])
+            if key.startswith("/modes/") and key.endswith("/accounts"):
+                mode=key.split("/")[2];return dict(items=[dict(scope=dict(tenantId=tenant,accountId=account,mode=mode),providerId="fixture",
+                   label="Synthetic fixture",baseCurrency="USD",positionMode="netted",state="ready",version="1",permissions=["account.read"])])
+            if key=="/testnet/execution":return dict(armed=False)
+            if key=="/market":return dict(source="DELTA_INDIA_TESTNET",quotes=[dict(symbol="BTCUSD",price="94670",change="0",volume=None,
+                                                                              at=int(dt.datetime.now().timestamp()*1000))])
+            if key=="/testnet/broker":
+                return dict(provider="delta-india",environment="india-testnet",mode="TESTNET",state="connected",enrolled=True,
+                    accountHint=state["hint"],lastVerifiedAt=state["cut"],lastError=None,
+                    balances=[dict(asset="USD",balance="1000",available="950",blockedMargin="50")],
+                    positions=[] if state["flat"] else [dict(productId="84",symbol="BTCUSD",size="2",entryPrice="95000",markPrice="95100",
+                          margin="50",liquidationPrice=None,unrealizedPnl=None)],
+                    orders=[],fills=[],instruments=instruments,pnl=dict(realized=None,unrealized=None,currency="USD"))
+            if key=="/testnet/bots":
+                return dict(mode="TESTNET",brokerState="connected",strategies=[strategy],frames=["5m"],instruments=instruments,
+                    items=[{**b,"revision":state["revision"] if i==0 else "4"} for i,b in enumerate(bots)])
+            if key=="/testnet/bots/lifecycle":
+                return dict(mode="TESTNET",items=[dict(id=b["id"],revision=state["revision"] if i==0 else "4",symbol=b["symbol"],
+                    instrumentId=b["instrumentId"],generation="1",lifecycle="stopped",quarantined=False,archivedAt=None,disposition=None,
+                    confirmedLots=["2","0",None][i],reason=["account_not_flat","flat","incomplete_inventory"][i],actions=[],
+                    snapshotFresh=True,verifiedAt=state["cut"]) for i,b in enumerate(bots)])
+            if key=="/testnet/performance":
+                cut=state["old_cut"] or state["cut"]
+                if state["stale_cut"]:cut="2000-01-01T00:00:00Z"
+                values=[dict(currency="USD",realizedOpen=known("0"),unrealized=known("-0.000000000000000001")),
+                        dict(currency="INR",realizedOpen=known(huge),unrealized=missing("missing_mark"))]
+                if state["flat"]:values=[dict(currency="USD",realizedOpen=known("0"),unrealized=known("0"))]
+                if state["missing"]:values=[dict(currency="USD",realizedOpen=missing("missing_evidence"),unrealized=missing("missing_mark"))]
+                return dict(mode="TESTNET",observedAt=cut,account=dict(state="flat" if state["flat"] else "open_positions",byCurrency=values),
+                    historicalRealized=history,bots=[
+                        dict(id=bot_ids[0],revision=state["perf_revision"],currency="USD",realized=known("-0.05"),
+                             unrealized=known("0.2"),fees=known("0.05")),
+                        dict(id=bot_ids[1],revision="4",currency="USD",realized=known("0"),unrealized=known("0"),fees=known("0")),
+                        dict(id=bot_ids[2],revision="4",currency=None,realized=missing("incomplete_journal"),
+                             unrealized=missing("incomplete_journal"),fees=missing("missing_evidence"))])
+            return None
+        def route(r):
+            u=urlsplit(r.request.url)
+            if u.hostname!="terminal.invalid":return r.abort()
+            if r.request.method!="GET":writes.append(r.request.method);return r.abort()
+            if not u.path.startswith("/api/v1/"):
+                path=dist/u.path.lstrip("/");return r.fulfill(path=path if path.is_file() else dist/"index.html")
+            key=u.path[7:];calls.append(key)
+            if key=="/testnet/performance":
+                perf_times.append(time.monotonic())
+                assert not u.query,"Performance endpoint must be scoped by session, not caller identity"
+                if state["failure"]:return r.fulfill(status=state["failure"],json={})
+            result=fixture(key)
+            return r.fulfill(json=result) if result is not None else r.fulfill(status=503,json={})
+        page.route("**/*",route)
+        def wait_performance(previous):
+            for _ in range(130):
+                if len(perf_times)>previous:return
+                page.wait_for_timeout(100)
+            raise AssertionError("Expected scoped performance request")
+        page.emulate_media(reduced_motion="reduce")
+        target=origin+"/Automation-page?mode=testnet"
+        page.goto(target)
+        expect(page.get_by_role("heading",name="Automation Studio",exact=True)).to_be_visible()
+        cards=page.locator(".bot-card")
+        expect(cards).to_have_count(3)
+        def card(symbol):return cards.filter(has=page.get_by_role("heading",name=symbol,exact=True))
+        btc,eth,sol=map(card,symbols)
+        expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        expect(btc.get_by_text("0.2 USD",exact=True)).to_be_visible()
+        expect(eth.get_by_text("0 USD",exact=True)).to_have_count(2)
+        expect(sol.get_by_text("Journal incomplete",exact=True)).to_have_count(2)
+        expect(sol.get_by_text("Unavailable",exact=True)).to_have_count(2)
+        # Account totals and legacy board P&L must never appear in bot cards.
+        expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
+        expect(page.get_by_text(tiny,exact=True)).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        details=btc.get_by_role("button",name="Details for BTCUSD")
+        details.click()
+        dialog=page.get_by_role("dialog")
+        expect(dialog.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        expect(dialog.get_by_text("0.2 USD",exact=True)).to_be_visible()
+        page.keyboard.press("Escape");expect(details).to_be_focused()
+        button=page.get_by_role("button",name="Refresh performance")
+        button.focus();expect(button).to_be_focused()
+        before=calls.count("/testnet/performance")
+        page.keyboard.press("Enter");wait_performance(before);expect(button).to_be_enabled()
+        stable=len(perf_times);page.wait_for_timeout(3200)
+        assert len(perf_times)==stable,"No journal polling for an unchanged broker cut"
+        for failure in (404,503):
+            state["failure"]=failure;button.click()
+            print("Automation read-failure case",width,failure,flush=True)
+            expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+            expect(btc.get_by_text("Unavailable",exact=True)).to_have_count(2)
+            expect(eth.get_by_text("0 USD",exact=True)).to_have_count(0)
+        state["failure"]=None;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        state["stale_cut"]=True;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+        state["stale_cut"]=False;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        previous=len(perf_times);state.update(old_cut=state["cut"],cut=stamp(),hint="Fixture B")
+        expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0,timeout=12000)
+        wait_performance(previous)
+        assert perf_times[previous]-perf_times[previous-1]>=4.9
+        state["old_cut"]=None;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        state["revision"]="5";expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0,timeout=12000)
+        expect(eth.get_by_text("0 USD",exact=True)).to_have_count(2)
+        state["perf_revision"]="5";button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        # Same-session navigation shares the timing gate across remounts.
+        def navigate(name):
+            if width<=620: page.get_by_role("button",name="Open navigation").click()
+            page.get_by_role("link",name=name,exact=True).click()
+            expect(page.get_by_role("heading",name=name,exact=True)).to_be_visible()
+        count=len(perf_times)
+        page.evaluate("window.automationSameDocument = true")
+        navigate("Portfolio Intelligence")
+        assert len(perf_times)==count
+        state["cut"]=stamp()
+        navigate("Automation Studio")
+        wait_performance(count)
+        assert page.evaluate("window.automationSameDocument === true"),"Navigation should stay in the authenticated document"
+        assert perf_times[count]-perf_times[count-1]>=4.9
+        expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        count=len(perf_times)
+        navigate("Flight Recorder")
+        assert len(perf_times)==count
+        state.update(cut="2000-01-01T00:00:00Z")
+        page.goto(target)
+        page.wait_for_function("document.querySelector('main')?.innerText.includes('Unavailable') || document.querySelector('main')?.innerText.includes('unavailable') || document.querySelector('main')?.innerText.includes('PAPER')")
+        expect(page.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+        assert len(perf_times)==count
+        state.update(cut=stamp(),allowed=False)
+        page.goto(target);page.wait_for_timeout(500)
+        expect(page.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+        assert len(perf_times)==count
+        assert not errors and not writes,(errors,writes)
+        page.close()
+        print("PASS",width,"Automation journal amounts, zero/missing, drawer, retry, stale/revision/account/permission and route isolation")
+    browser.close()

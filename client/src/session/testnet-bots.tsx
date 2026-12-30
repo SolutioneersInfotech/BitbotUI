@@ -14,6 +14,10 @@ import {Eye,OctagonAlert,Pause,Play,RefreshCw,Settings2,Square} from "lucide-rea
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal} from "@/components/terminal/financial";
 import {useSessionFoundation} from "./provider";
+import {useTestnetPerformance} from "./testnet-performance-query";
+import {botPerformanceAt,commandNeedsPerformance} from "./profit-performance-model";
+import {BotPerformanceAmount,type ScopedBotPerformance} from "./automation-performance";
+import "./automation-performance.css";
 import {verifiedSnapshot,refreshDelay,deriveTestnetBotDisplay,isTestnetStopReconciled,testnetCommandIntent} from "./testnet-state";
 import {Button,FuturesData,Header,Metrics,Table,useFuturesAction,useFuturesQuery,type Models} from "./futures/shared";
 import "./futures/terminal.css";
@@ -31,7 +35,7 @@ function BotProblem({message}:{message:string}){
         <p className="ws-problem">{message}</p> : <Problem message={message}/>;
 }
 
-function BotDetails({bot, display,current=false,historical=false}: {current?:boolean;historical?:boolean;bot: Bot; display: ReturnType<typeof deriveTestnetBotDisplay>}) {
+function BotDetails({bot, display,current=false,historical=false,performance,missing}: {current?:boolean;historical?:boolean;bot: Bot; display: ReturnType<typeof deriveTestnetBotDisplay>;performance?:ScopedBotPerformance;missing?:string}) {
     return <div className="bot-details space-y-3">
         <Metrics items={[
             {label: "Status", value: historical?"Pre-archive snapshot":display.label},
@@ -41,8 +45,8 @@ function BotDetails({bot, display,current=false,historical=false}: {current?:boo
             {label: "Stop-loss %", value: bot.stopLossPct + "%"},
             {label: "Take-profit %", value: bot.takeProfitPct + "%"},
             {label: "Leverage", value: bot.leverage + "×"},
-            {label: "Realized P&L", value: bot.pnl.realized ? formatDecimal(bot.pnl.realized) : "—"},
-            {label: "Unrealized P&L", value: bot.pnl.unrealized ? formatDecimal(bot.pnl.unrealized) : "—"},
+            {label: "Realized P&L · net commissions", value: <BotPerformanceAmount value={performance?.realized} currency={performance?.currency} missing={historical?"Historical scope unavailable":missing}/>},
+            {label: "Unrealized P&L · remaining lots", value: <BotPerformanceAmount value={performance?.unrealized} currency={performance?.currency} missing={historical?"Historical scope unavailable":missing}/>},
         ]}/>
         {!historical&&<MarketView bot={bot} fixed={bot.symbol}/>}
         <p role="status">{current||historical?display.evidenceNote:`${bot.fills.length} journal fills · Open orders unavailable until verified`}</p>
@@ -242,6 +246,10 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     })))]);
     const visible=filter==="archived"?[]:desk.select(active);
     const account=connected&&displayCurrent&&verifiedSnapshot(brokerStatus)&&brokerStatus?.enrolled&&brokerStatus.state==="connected"&&!brokerStatus.lastError?brokerStatus:null;
+    const performance=useTestnetPerformance(account,route==="/profit"||(manage&&active.length>0&&filter!=="archived")||(route==="/"&&commandNeedsPerformance(account)));
+    const missingPerformance=!performance.allowed?"Permission required":!account?"Verify broker snapshot":performance.query.isError?
+        "Performance read unavailable":performance.query.isFetching?"Reading current evidence":"Current scoped evidence required";
+
     // Retirement revalidates at the server. A background read alone does not
     // revoke fresh lifecycle evidence. Keep execution on the stricter idle gate.
     const retirementCurrent=retirementVerified&&!!account&&!busy&&!refreshBusy&&lifecycle.isSuccess&&
@@ -298,9 +306,13 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
         </div>}
         {lifecycle.isError&&<p role="alert">{lifecycle.error instanceof LifecycleError?lifecycle.error.message:"Check the deployed TESTNET lifecycle API and retry."} <Button onClick={()=>void lifecycle.refetch()}>Retry</Button></p>}
         {!(adding && manage && connected) && action.problem&&<DataState state="error">{action.problem}</DataState>}
-        {!manage?<Insights route={route} board={{...board,items:active}} account={account} rows={rows} entries={entries} complete={complete} eligible={eligibleInstruments}
+        {!manage?<Insights route={route} board={{...board,items:active}} account={account} rows={rows} entries={entries} complete={complete} eligible={eligibleInstruments} performance={performance}
             emergency={active.filter(b=>rows.some(r=>r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId&&!r.quarantined&&!r.disposition&&r.lifecycle!=="quarantined")).map(b=><Confirm key={b.id} name={"Emergency stop "+b.symbol} disabled={busy}
             description={"Request a TESTNET emergency stop for "+b.symbol+" · "+b.id+". Verify residual positions separately."} run={()=>submit({action:"emergency_stop",id:b.id,revision:b.revision})}/>)}/>:<>
+        {active.length>0&&filter!=="archived"&&<div className="automation-pnl-status"><div><span>Bot journal P&amp;L · Realized net of evidenced commissions; funding and holding costs excluded.</span>
+            {performance.status&&<span role="status">{performance.status}</span>}</div>
+            {performance.allowed&&!!account&&<Button onClick={()=>void performance.query.refetch()} disabled={!performance.ready||performance.query.isFetching}>Refresh performance</Button>}
+        </div>}
         <Counters rows={entries} quarantined={rows.filter(r=>r.lifecycle==="quarantined").length} complete={complete} issues={()=>{setFilter("active");desk.issues();}}/>
         <LifecycleFilters value={filter} change={setFilter}/>
         {dialog&&selected&&manage&&<RetirementDialog exposure={exposure} row={selected} current={retirementCurrent} onArchive={()=>{
@@ -320,6 +332,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             const activate=canActivate(row,bot,!!account)&&brokerStatus?.instruments.some(i=>i.id===bot.instrumentId&&i.symbol===bot.symbol)&&
                 !active.some(b=>b.id!==bot.id&&b.instrumentId===bot.instrumentId&&["running","paused"].includes(b.state))&&
                 !rows.some(r=>(r.quarantined||r.lifecycle==="quarantined")&&(r.symbol===bot.symbol||r.instrumentId===bot.instrumentId));
+            const perf=botPerformanceAt(performance.evidence,bot,rows);
             const expanded = open === bot.id;
             const display = deriveTestnetBotDisplay(bot, board.brokerState, {snapshot:brokerStatus,current:displayCurrent});
             const status = badge(row,display);
@@ -330,7 +343,8 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                 <BotSummary id={bot.id} instrument={bot.symbol} description={strategyLabel(board,bot.strategyId)+" · "+bot.frame}
                     state={state} label={signalOnly?"Running · Signal only":status}
                     inventory={row?.confirmedLots??"—"} fills={bot.fills.length}
-                    realized={formatDecimal(bot.pnl.realized)} unrealized={formatDecimal(bot.pnl.unrealized)}
+                    realized={<BotPerformanceAmount value={perf?.realized} currency={perf?.currency} missing={missingPerformance}/>}
+                    unrealized={<BotPerformanceAmount value={perf?.unrealized} currency={perf?.currency} missing={missingPerformance}/>}
                     note={account&&row&&fresh(row)?"Verified "+verificationTime(Date.parse(row.verifiedAt!)):"Snapshot unverified"}/>
                 {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
                 <div className="futures-actions bot-toolbar">
@@ -348,7 +362,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                             choose={op=>{if(row)chooseRetirement(row,op);}}/>}
                 </div>
                 {!expanded&&bot.lastError && <BotProblem message={bot.lastError}/>}
-                {expanded&&<Drawer opener={opener} title={bot.symbol+" · TESTNET"} close={()=>setOpen("")}>{row&&<p>{reasonText(row.reason)} · Confirmed inventory {row.confirmedLots??"—"} lots · Revision {row.revision}</p>}<BotDetails current={!!account} bot={bot} display={display}/></Drawer>}
+                {expanded&&<Drawer opener={opener} title={bot.symbol+" · TESTNET"} close={()=>setOpen("")}>{row&&<p>{reasonText(row.reason)} · Confirmed inventory {row.confirmedLots??"—"} lots · Revision {row.revision}</p>}<BotDetails current={!!account} bot={bot} display={display} performance={perf} missing={missingPerformance}/></Drawer>}
             </article>;
         })}
         {filter!=="active"&&desk.select(archived).map(row=>{

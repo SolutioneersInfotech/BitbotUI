@@ -37,3 +37,13 @@ export function botPerformanceAt(data:Performance|null,bot:Bot,rows:Life[]){
         lifecycle.quarantined||lifecycle.disposition||lifecycle.lifecycle==="archived"||lifecycle.lifecycle==="quarantined")return undefined;
     return data.bots.find(r=>r.id===bot.id&&r.revision===bot.revision);
 }
+
+// Retain Command Center's verified-flat and exact venue-summary semantics.
+export function openPositionCount(account:Account|null):number|null{
+    return account?.positions.every(p=>/^-?\d+(?:\.\d+)?$/.test(p.size))?
+        account.positions.filter(p=>!/^-?0+(?:\.0+)?$/.test(p.size)).length:null;
+}
+export function commandNeedsPerformance(account:Account|null):boolean{
+    const open=openPositionCount(account);
+    return !!account&&open!==null&&open>0&&!(account.pnl.currency&&account.pnl.unrealized!==null);
+}

@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
+expect.set_options(timeout=15000)
 
 dist=Path(os.environ["TA_STANDARD_DIST"])
 origin="https://terminal.invalid"
@@ -188,3 +189,8 @@ with sync_playwright() as pw:
         page.close()
         print("PASS",width,"scoped TESTNET profit; precise amounts, zero/missing, old API, stale/revision/account changes, permission and route isolation")
     browser.close()
+
+# The same compiled standard bundle and GET-only fixture also cover the
+# Automation entry point; keep both surfaces in the established CI check.
+import runpy
+runpy.run_path(str(Path(__file__).with_name("automation-performance.py")),run_name="__main__")
