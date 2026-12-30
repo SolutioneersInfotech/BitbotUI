@@ -1,12 +1,12 @@
 import {Link} from "wouter";
 import {useState,type ReactNode} from "react";
 import {BacktestControls,StrategyBacktest,type BacktestMarket} from "./strategy-backtests";
-import {formatDecimal as amount} from "@/components/terminal/financial";
+import {formatDecimal as amount,formatUsdBalance} from "@/components/terminal/financial";
 import {Metrics,Table,type Models} from "./futures/shared";
 import {TestnetProjection} from "./integrations";
 import MarketView from "./market-view";
 import {Activity,events} from "./activity";
-import {TestnetProfitPerformance} from "./profit-performance";
+import {CommandUnrealized,TestnetProfitPerformance} from "./profit-performance";
 import {reasonText,type Life} from "./retirement-state";
 import type {Destination} from "./standard-routes";
 import {priority,useLayoutSwitch,type Row} from "./desk";
@@ -118,8 +118,6 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
 }){
  const bots=board.items;
  const ledger=events(bots,account,rows);
- const wallet=account?.balances.find(b=>b.asset==="USD");
- const currency=account?.pnl.currency?" "+account.pnl.currency:"";
  const problems=entries.filter(priority).sort((a,b)=>priority(a)-priority(b));
  const archived=rows.filter(r=>r.quarantined&&r.lifecycle==="archived");
  const alerts=<section className="ws-panel ws-alerts"><h2>Needs attention</h2>
@@ -150,16 +148,22 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
     <Table label="Risk limits" labels={["Instrument","Max contracts","Daily loss limit","SL","TP","Leverage"]}>
      {bots.map(b=><tr key={b.id}><td>{b.symbol} · {b.id.slice(-8)}</td><td>{b.maxPositionSize}</td><td>{b.maxDailyLoss}</td><td>{b.stopLossPct}%</td><td>{b.takeProfitPct}%</td><td>{b.leverage}×</td></tr>)}
     </Table>{emergency}</section></>;
-  case "/":return <>
-   <Metrics items={[{label:"USD balance",value:amount(wallet?.balance)},{label:"Available USD",value:amount(wallet?.available)},
-    {label:"Open positions",value:account?String(account.positions.length):"Unavailable"},{label:"Running bots",value:String(bots.filter(b=>b.state==="running").length)},
-    {label:"Unrealized P&L",value:amount(account?.pnl.unrealized,currency)}]}/>
+  case "/":{
+   const usd=account?.balances.filter(b=>b.asset==="USD");
+   const wallet=usd?.length===1?usd[0]:null;
+   const open=account?.positions.every(p=>/^-?\d+(?:\.\d+)?$/.test(p.size))
+    ?account.positions.filter(p=>!/^-?0+(?:\.0+)?$/.test(p.size)).length:null;
+   return <>
+   <Metrics items={[{label:"USD balance",value:formatUsdBalance(wallet?.balance)},{label:"Available USD",value:formatUsdBalance(wallet?.available)},
+    {label:"Open positions",value:open??"Unavailable"},{label:"Running bots",value:String(bots.filter(b=>b.state==="running").length)},
+    {label:"Unrealized P&L",value:<CommandUnrealized account={account} open={open}/>}]}/>
    <div className="ws-overview"><MarketView/><aside>{alerts}
     <section className="ws-panel"><h2>Automation health</h2>
     <p>{bots.length} active records · {bots.filter(b=>b.state==="paused").length} paused · {bots.filter(b=>b.state==="stopped").length} stopped</p>
     <div className="ws-fields"><Link className="terminal-button futures-primary" href="/Automation-page">Manage automation</Link>
     <Link className="terminal-button" href="/risk">Review risk</Link></div></section></aside></div>
    <Activity items={ledger} recent/></>;
+  }
   default:return null;
  }
 }

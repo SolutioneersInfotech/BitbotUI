@@ -1,8 +1,9 @@
-import {useState,type FormEvent} from "react";
+import {useEffect,useState,type FormEvent} from "react";
 import {useSessionFoundation} from "./provider";
 import {accessError} from "./workspace-team";
 import {adapter,type Profile} from "./broker-read";
 import type {Team} from "./access-model";
+import {BrokerOverlay} from "./broker-overlay";
 
 const names={
  clientId:"App ID / API key",secret:"App secret",token:"Access token",feedToken:"Feed token",
@@ -13,13 +14,18 @@ export function BrokerCredentials({profile,team,refresh}:{profile:Profile;team:T
  const {workspace}=useSessionFoundation();
  const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const [open,setOpen]=useState(false);
+ function changeOpen(next:boolean){setMessage("");setOpen(next);}
  const route=adapter(profile);
+ const saved=team.saved.find(entry=>entry.environment===route?.environment);
+ const permitted=!!route&&team.role!=="viewer"&&team.protectedStorage&&(!!saved||profile.connection==="unavailable"||!profile.enabled.length);
+ // A privilege/storage/connection change immediately unmounts the form and
+ // clears the open flag; a later authorization change must not reopen it.
+ useEffect(()=>{if(!permitted)setOpen(false);},[permitted]);
  if(!route)return null;
  const environment=route.environment;
- const saved=team.saved.find(entry=>entry.environment===environment);
  if(team.role==="viewer")return <p>Viewer access · An analyst role is required to link your own account.</p>;
  if(!team.protectedStorage)return <p>Protected storage is unavailable. No keys can be submitted.</p>;
- if(!saved&&profile.connection!=="unavailable"&&profile.enabled.length)return null;
+ if(!permitted)return null;
  const fields:Field[]=route.oauth?["clientId","secret"]:route.crypto?["token","feedToken"]:
    environment==="angel-read"?["clientId","token","feedToken","localIp","publicIp","mac"]:["token"];
  const idHint=environment==="binance-usdm-demo"?"Account alias":route.crypto?"Account UID":"Broker client ID";
@@ -47,14 +53,14 @@ export function BrokerCredentials({profile,team,refresh}:{profile:Profile;team:T
  async function forget(){
    if(!saved||busy||!window.confirm("Delete these saved credentials and disconnect? Revoke the key separately at the broker."))return;
    setBusy(true);setMessage("");
-   try{await workspace.changeAccess({action:"forget",environment,previous:saved.revision});await refresh();}
+   try{await workspace.changeAccess({action:"forget",environment,previous:saved.revision});setOpen(false);await refresh();setMessage("Credentials removed. Revoke the key at your broker separately.");}
    catch(e){setMessage(accessError(e));}finally{setBusy(false);}
  }
  return <div className="personal-credentials">
-  <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
-   <summary>{saved?"Manage saved credentials":"Set up connection"}</summary>
-   {open&&<form onSubmit={submit} autoComplete="off">
-    <p>{route.crypto?"Use only read-only HMAC credentials for this test environment.":route.oauth?"Register a read-only app with this redirect URL. Sign in at the broker after saving.":"Enter credentials for this account and environment only."}</p>
+  <BrokerOverlay open={open} onOpenChange={changeOpen} disabled={busy}
+   trigger={saved?"Manage saved credentials":"Set up connection"} title={profile.label+" · "+environment}
+   description={route.crypto?"Use only read-only HMAC credentials for this test environment.":route.oauth?"Register a read-only app with this redirect URL. Sign in at the broker after saving.":"Enter credentials for this account and environment only."}>
+   {open&&<form className="broker-credential-form" onSubmit={submit} autoComplete="off">
     {route.oauth&&<code>{location.origin}/api/v1/broker-connections/{profile.provider}/callback</code>}
     <label>{idHint}<input name="accountId" required autoComplete="off" maxLength={route.crypto?48:32}/></label>
     {fields.map(k=><label key={k}>{route.crypto?(k==="token"?"Test API key":"Test API secret"):names[k]}
@@ -62,10 +68,14 @@ export function BrokerCredentials({profile,team,refresh}:{profile:Profile;team:T
     </label>)}
     <label>Access expires · local time (up to 90 days)<input name="expires" type="datetime-local" required/></label>
     <label><input type="checkbox" name="consent" required/> I own this account and authorize encrypted storage, read access, display and retention under my broker’s terms.</label>
-    <button type="submit" disabled={busy}>{saved?"Replace credentials":"Save securely"}</button>
-    {saved&&<button type="button" onClick={forget} disabled={busy}>Remove credentials</button>}
+    {message&&<p role="status">{message}</p>}
+    <div className="broker-overlay-actions">
+     <button type="button" onClick={()=>changeOpen(false)}>Cancel</button>
+     {saved&&<button type="button" onClick={forget} disabled={busy}>Remove credentials</button>}
+     <button type="submit" disabled={busy}>{saved?"Replace credentials":"Save securely"}</button>
+    </div>
    </form>}
-  </details>
-  {message&&<p role="status">{message}</p>}
+  </BrokerOverlay>
+  {!open&&message&&<p role="status">{message}</p>}
  </div>;
 }

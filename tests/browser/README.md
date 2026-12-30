@@ -52,6 +52,7 @@ Build standard and run the compiled, fully isolated GET-only acceptance:
 ```sh
 npm run build:standard -- --outDir /tmp/ta-profit-standard
 TA_STANDARD_DIST=/tmp/ta-profit-standard python3 tests/browser/profit-performance.py
+python3 tests/browser/terminal-shell.py /tmp/ta-profit-standard /tmp/ta-command-check --command-metrics
 ```
 
 The test simulates authorized TESTNET workspace reads and the exact scoped

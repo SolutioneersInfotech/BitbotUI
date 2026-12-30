@@ -8,7 +8,7 @@ import {useMutation} from "@tanstack/react-query";
 import {adapter,connected,readError,type Profile} from "./broker-read";
 import {useSessionFoundation} from "./provider";
 import type {WorkspaceSelection} from "./use-workspace-selection";
-import {BrokerSetup} from "./broker-setup";
+import {BrokerSetup,SetupGuide} from "./broker-setup";
 import {BrokerCredentials} from "./broker-credentials";
 import {TeamPanel,useTeam} from "./workspace-team";
 import Integrations from "./integrations";
@@ -42,9 +42,9 @@ function PaperCard({selection:s}:{selection:WorkspaceSelection}){
           <div className="broker-tools"><button disabled={selectedWallet.id===s.active.id||s.pending}
             onClick={()=>s.select(selectedWallet.id)}>{selectedWallet.id===s.active.id?"Selected":"Use workspace"}</button></div>
         </>}
-        <div className="broker-setup"><details><summary>Setup guide</summary>
+        <div className="broker-setup"><SetupGuide label="Synthetic PAPER">
           <p>Choose an authorized PAPER account here and select Use workspace. Open Automation Studio to configure a simulated bot.</p>
-        </details></div>
+        </SetupGuide></div>
   </article>;
 }
 const initialFilter=(setup?:GuideSetup)=>setup==="paper"?"Simulation":setup==="delta-testnet"?"Crypto":"All";
