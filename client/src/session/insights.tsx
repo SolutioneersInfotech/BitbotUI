@@ -7,7 +7,7 @@ import MarketView from "./market-view";
 import {Activity,events} from "./activity";
 import {reasonText,type Life} from "./retirement-state";
 import type {Destination} from "./standard-routes";
-import {priority,type Row} from "./desk";
+import {priority,useLayoutSwitch,type Row} from "./desk";
 
 type Board=Models["TestnetBotBoard"];
 type Account=Models["TestnetBrokerStatus"];
@@ -25,15 +25,25 @@ const testnetRules:Record<string,string>={
  "TA-004.futures@1":"Mean reversion signal beyond 0.5% either side of the five-bar closing mean."
 };
 export function Strategies({items,mode,ready}:{items:Strategy[];mode:"testnet"|"paper";ready:boolean}){
- return <section><h2>Strategy catalogue</h2><div className="ws-grid">
- {items.map(s=><article key={s.id} className="ws-panel">
-  <small>{s.id}</small><h2>{s.label}</h2>
-  <p>{(mode==="testnet"?testnetRules[s.id]:explanations[s.label.toLowerCase()])??"No strategy description supplied."}</p>
-  <strong>Eligible instruments</strong><p>{s.instruments.join(" · ")||"None verified"}</p>
-  <strong>Timeframes</strong><p>{s.frames.join(" · ")||"Unavailable"}</p>
-  <p>{mode==="testnet"?"Configure contracts, exposure cap, daily loss, leverage and stop / target percentages.":"Configure a virtual wallet, scenario and timeframe. Eligibility varies by instrument."}</p>
-  {ready&&s.frames.length>0&&s.instruments.length>0?<Link className="terminal-button futures-primary" href={"/Automation-page?strategy="+encodeURIComponent(s.id)}>Configure {s.label}</Link>:<small>Refresh eligibility before configuring.</small>}
- </article>)}</div>{!items.length&&<p>No authorized strategies available.</p>}</section>;
+ const {list,control}=useLayoutSwitch("strategies");
+ return <section className="strategy-catalogue">
+  <div className="strategy-toolbar"><h2>Strategy catalogue</h2>{control}</div>
+  {items.length>0?<p>{mode==="testnet"?"Configure contracts, exposure cap, daily loss, leverage and stop / target percentages.":"Configure a virtual wallet, scenario and timeframe. Eligibility varies by instrument."}</p>:<p>No authorized strategies available.</p>}
+  <div className={list?"strategy-list":"ws-grid"}>
+   {items.map(s=><article key={s.id} className="ws-panel">
+    <div>
+     <h2>{s.label}</h2>
+     <p>{(mode==="testnet"?testnetRules[s.id]:explanations[s.label.toLowerCase()])??"No strategy description supplied."}</p>
+    </div>
+    <details>
+     <summary>Eligible instruments {ready&&<span>({s.instruments.length})</span>}</summary>
+     <p>{s.instruments.join(" · ")||"None verified"}</p>
+    </details>
+    <div className="strategy-frames"><strong>Timeframes</strong><p>{s.frames.join(" · ")||"Unavailable"}</p></div>
+    {ready&&s.frames.length>0&&s.instruments.length>0?<Link className="terminal-button futures-primary" href={"/Automation-page?strategy="+encodeURIComponent(s.id)}>Configure {s.label}</Link>:<small>Refresh eligibility before configuring.</small>}
+   </article>)}
+  </div>
+ </section>;
 }
 function Allocation({account}:{account:Account}){
  return <section className="ws-panel"><h2>Blocked margin by wallet</h2>
@@ -84,8 +94,10 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
   case "/profit":return <><section className="ws-panel"><h2>Account performance</h2>{pnl}<p>Settlement and period returns are unavailable. Filtering changes fill evidence only.</p></section>
    {financial}<Activity fees items={ledger.filter(i=>i.category==="Fill")}/></>;
   case "/portfolio":return <>{account?<><Allocation account={account}/><TestnetProjection status={account} portfolio/></>:<p>Account balances and positions unavailable until verified.</p>}{financial}</>;
-  case "/risk":return <>{alerts}{account&&<><Allocation account={account}/><section className="ws-panel"><h2>Exchange exposure</h2>
-    {account.positions.length?account.positions.map(p=><p key={p.productId}>{p.symbol} · {p.size} signed contracts · Margin {amount(p.margin)} · Liquidation estimate {amount(p.liquidationPrice)}</p>):<p>No open positions in the verified snapshot.</p>}</section></>}
+  case "/risk":return <>
+    <div className="ws-grid">{alerts}{account&&<Allocation account={account}/>}</div>
+    {account&&<section className="ws-panel"><h2>Exchange exposure</h2>
+    {account.positions.length?account.positions.map(p=><p key={p.productId}>{p.symbol} · {p.size} signed contracts · Margin {amount(p.margin)} · Liquidation estimate {amount(p.liquidationPrice)}</p>):<p>No open positions in the verified snapshot.</p>}</section>}
     <section className="ws-panel"><h2>Configured limits</h2><p>Stop and target settings do not verify active protective orders. Coverage is unavailable.</p>
     <Table label="Risk limits" labels={["Instrument","Max contracts","Daily loss limit","SL","TP","Leverage"]}>
      {bots.map(b=><tr key={b.id}><td>{b.symbol} · {b.id.slice(-8)}</td><td>{b.maxPositionSize}</td><td>{b.maxDailyLoss}</td><td>{b.stopLossPct}%</td><td>{b.takeProfitPct}%</td><td>{b.leverage}×</td></tr>)}
