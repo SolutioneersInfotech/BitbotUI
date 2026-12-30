@@ -1,14 +1,12 @@
 import type {components,operations} from "../api/futures.generated.ts";
 import {authorizedFrame} from "./pick-chart-state.ts";
+import {pickStrategies,type PickStrategyId} from "./strategy-registry.ts";
 
 export type MarketFilters=NonNullable<operations["marketPickBoard"]["parameters"]["query"]>;
 export type Board=components["schemas"]["MarketPickBoard"];
 export type Pick=components["schemas"]["MarketPick"];
 type Scan=Board["scans"][number];
-export const strategies={
-    "TA-001.futures@1":"Trend Rider","TA-002.futures@1":"Channel Breaker",
-    "TA-003.futures@1":"Volatility Shield","TA-004.futures@1":"Range Master"
-};
+export const strategies=Object.fromEntries(Object.entries(pickStrategies).map(([id,info])=>[id,info.name])) as Record<PickStrategyId,string>;
 const intervals={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"1d":86400000};
 // A slow workstation clock must not freeze a snapshot at the server's as-of time.
 export function evidenceTime(asOf:number,received:number,now=Date.now()){

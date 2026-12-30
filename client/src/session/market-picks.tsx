@@ -1,5 +1,7 @@
 import {Link} from "wouter";
 import {useMarketPickSettings} from "./picks-settings";
+import {PickStrategyGuide,PickStrategySelect,PickViewControls,pickReason} from "./pick-presentation";
+import {strategyName} from "./strategy-registry";
 import {useEffect,useMemo,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Dialog,DialogContent,DialogDescription,DialogTitle,DialogTrigger} from "@/components/ui/dialog";
@@ -14,7 +16,8 @@ function useMarketBoard(filters:MarketFilters){
     return useQuery({
         queryKey:[...workspace.viewKey("market-picks"),filters],
         queryFn:()=>workspace.marketPicks(filters),gcTime:0,retry:false,
-        refetchInterval:15000,refetchIntervalInBackground:false,refetchOnWindowFocus:true
+        enabled:q=>(q.state.error as {status?:number}|null)?.status!==403,
+        refetchInterval:q=>(q.state.error as {status?:number}|null)?.status===403||q.state.data?.available===false?false:15000,refetchIntervalInBackground:false,refetchOnWindowFocus:true
     });
 }
 
@@ -32,24 +35,24 @@ function Evidence({pick,now}:{pick:Pick;now:number}){
 
 function Card({pick:p,rank,now}:{pick:Pick;rank?:number;now:number}){
     return <article className="terminal-panel pick-card">
-        <header><div><p className="pick-eyebrow">{rank&&"#"+rank+" · "}{strategies[p.strategy]} · {p.timeframe}</p>
-            <h2>{p.symbol} <span className={p.direction==="BUY"?"pick-buy":"pick-sell"}>{p.direction}</span></h2>
+        <header><div><p className="pick-eyebrow"><span className="pick-source-pill">DELTA TESTNET</span> {rank&&"#"+rank+" · "}{strategyName(p.strategy)} · {p.timeframe}</p>
+            <h3>{p.symbol} <span className={p.direction==="BUY"?"pick-buy":"pick-sell"}>{p.direction}</span></h3>
             <p className="pick-caption">Hypothetical · {outcome(p)}</p></div>
-            <div className="pick-score"><strong>{p.score.points}</strong><span>Heuristic</span></div>
+            <div className="pick-score"><strong>{p.score.points}/100</strong><span>Heuristic, not probability</span></div>
         </header>
         <dl className="pick-levels">
-            <div><dt>Entry zone</dt><dd>{p.entryRange.low} – {p.entryRange.high}</dd></div>
-            <div><dt>Stop</dt><dd>{p.stop}</dd></div>
-            <div className="pick-entry"><dt>Targets</dt><dd>{p.targets.join(" · ")}</dd></div>
+            <div><dt>Hypothetical entry zone</dt><dd>{p.entryRange.low} – {p.entryRange.high}</dd></div>
+            <div><dt>Hypothetical stop</dt><dd>{p.stop}</dd></div>
+            <div className="pick-entry"><dt>Hypothetical targets</dt><dd>{p.targets.join(" · ")}</dd></div>
         </dl>
         <div className="pick-caption">
             <p>{rank?"Fresh · Published ":"Outcome recorded "}{when(rank?p.publishedAt:p.at)}</p>
             <p>Expiry {when(p.expiresAt)} · Revision {p.revision}</p>
         </div>
         <details><summary>Signal evidence</summary>
-            <p>{p.reason} · Regime eligible {p.score.eligible?"yes":"no"} · Normal volatility {p.score.normalVolatility?"yes":"no"}</p>
+            <p>{pickReason(p.reason)} · Regime eligible {p.score.eligible?"yes":"no"} · Normal volatility {p.score.normalVolatility?"yes":"no"}</p>
             <p>Entry observed {p.entered?"yes":"no"} · Targets observed {p.targetsSeen}</p>
-            <p>{p.strategy} · {p.featureVersion} · Manifest {p.manifestHash}</p>
+            <p>Strategy version {p.strategy} · {p.featureVersion} · Manifest {p.manifestHash}</p>
         </details>
         <Dialog>
             <DialogTrigger className="terminal-button">View {p.symbol} HLC chart</DialogTrigger>
@@ -67,7 +70,7 @@ export function MarketPicks(){
     const [symbol,search]=useState(""),[strategy,choose]=useState(""),[direction,side]=useState("");
     const query=useMarketBoard(history?{view:"history",...(cursor?{cursor}:{})}:{view:"current"});
     const board=query.data;
-    const settings=useMarketPickSettings();
+    const settings=useMarketPickSettings({enabled:!!board&&!board.available,poll:false});
     const [,tick]=useState(0);
     useEffect(()=>{
         const update=()=>{if(!document.hidden)tick(n=>n+1);};
@@ -81,20 +84,18 @@ export function MarketPicks(){
     const ranked=board?opportunities(board,history,now):[];
     const filtered=ranked.filter(p=>p.symbol.toLowerCase().includes(symbol.trim().toLowerCase())&&
         (!strategy||p.strategy===strategy)&&(!direction||p.direction===direction));
-    const retry=()=>void query.refetch({cancelRefetch:false});
+    const retry=()=>{void query.refetch({cancelRefetch:false});if(board&&!board.available)void settings.refetch({cancelRefetch:false});};
     const next=board?.nextCursor;
     return <section className="terminal-page expert-picks market-picks">
-        <header className="picks-heading"><div><h1>Expert Picks</h1>
-            <p>Delta India TESTNET · Hypothetical opportunities and outcomes. Heuristic scores are not probabilities.</p></div>
-            <button className="terminal-button" disabled={query.isFetching} onClick={retry}>Refresh</button>
+        <header className="picks-heading"><div><h2>Market-driven opportunities</h2>
+            <p>Delta India TESTNET · Hypothetical plans and observed outcomes. Heuristic scores are not probabilities.</p></div>
+            <PickViewControls history={history} toggle={()=>{setHistory(v=>!v);setCursor(undefined);}} refresh={retry} pending={query.isFetching}/>
         </header>
-        <div className="pick-actions">
-            <button className="terminal-button" aria-pressed={!history} onClick={()=>{setHistory(false);setCursor(undefined);}}>Current</button>
-            <button className="terminal-button" aria-pressed={history} onClick={()=>{setHistory(true);setCursor(undefined);}}>History</button>
-        </div>
         {query.isPending?<DataState state="loading">Reading authorized scanners…</DataState>:
         query.isError||!board?<DataState state="error" retry={retry}>Market picks request failed. {cursor&&<button className="terminal-button" onClick={()=>setCursor(undefined)}>First page</button>}</DataState>:
-        !available?<DataState state="unavailable">{settings.data?.reason==="no_approved_rights"?"No approved market data rights have been issued for this workspace.":settings.data?.reason==="scanner_disabled"?"Market scanning is disabled by the operator.":"No enabled, currently authorized market scanners are available."} Review <Link href="/expert-picks?view=settings">Scanner settings</Link> or use <Link href="/expert-picks?view=simulation">Simulation</Link>.</DataState>:
+        !available?<DataState state="unavailable"><span className="pick-state-copy">{settings.data?.reason==="no_approved_rights"?"No approved market data rights have been issued for this workspace.":settings.data?.reason==="scanner_disabled"?"Market scanning is disabled by the operator.":"No enabled, currently authorized market scanners are available."}</span>
+            <span className="pick-state-copy">A broker connection does not grant market-data publication rights. No market signals are displayed without verified coverage.</span>
+            <span className="pick-actions"><Link className="terminal-button" href="/expert-picks">Explore simulation discovery</Link><Link href="/expert-picks?view=settings">Scanner settings</Link></span></DataState>:
         <>
             <details className="terminal-panel scan-health">
                 <summary>Scanners · {Array.from(new Set(statuses)).map(s=>s+" "+statuses.filter(x=>x===s).length).join(" · ")}</summary>
@@ -102,11 +103,11 @@ export function MarketPicks(){
             </details>
             <div className="terminal-panel picks-filters">
                 <label>Instrument<input type="search" value={symbol} onChange={e=>search(e.target.value)} placeholder="Search symbols"/></label>
-                <label>Strategy<select value={strategy} onChange={e=>choose(e.target.value)}><option value="">All strategies</option>
-                    {Object.entries(strategies).map(([id,title])=><option key={id} value={id}>{title}</option>)}</select></label>
+                <PickStrategySelect selected={strategy} advertised={board.scans.map(s=>s.strategy)} change={choose}/>
                 <label>Direction<select value={direction} onChange={e=>side(e.target.value)}><option value="">Both directions</option><option>BUY</option><option>SELL</option></select></label>
                 <button type="button" className="terminal-button" disabled={!symbol&&!strategy&&!direction} onClick={()=>{search("");choose("");side("");}}>Reset filters</button>
             </div>
+            {strategy&&<PickStrategyGuide selected={strategy} advertised={board.scans.map(s=>s.strategy)} source="market"/>}
             <p className="pick-caption">{history?"Newest outcomes first · Filters apply to this page":"Ranked by heuristic score"} · Checked {when(board.asOf)}</p>
             {filtered.length?<div className="picks-grid">{filtered.map(p=><Card key={p.pickId+":"+p.revision} pick={p} now={now}
                 rank={history?undefined:ranked.indexOf(p)+1}/>)}</div>:
@@ -116,6 +117,7 @@ export function MarketPicks(){
             statuses.includes("Degraded")?<DataState state="error" retry={retry}>Degraded scanner coverage. Waiting for verified observations.</DataState>:
             statuses.includes("Stale")?<DataState state="stale">Waiting for a fresh finalized candle.</DataState>:
             <DataState state="loading">Warming scanners. Waiting for the first qualified window.</DataState>}
+            {!strategy&&<PickStrategyGuide selected="" advertised={board.scans.map(s=>s.strategy)} source="market"/>}
             {history&&<div className="pick-actions">
                 <button className="terminal-button" disabled={!cursor} onClick={()=>setCursor(undefined)}>First page</button>
                 <button className="terminal-button" disabled={!next||next===cursor||query.isFetching} onClick={()=>setCursor(next??undefined)}>Next page</button>
