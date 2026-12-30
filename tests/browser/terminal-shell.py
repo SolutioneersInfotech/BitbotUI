@@ -871,7 +871,13 @@ def portfolio(p,errors):
     expect(p.locator('.broker-context')).to_contain_text('Delta Exchange India · TESTNET')
     expect(p.locator('.broker-context .broker-verified')).to_have_text('Verified')
     expect(p.locator('.broker-context')).not_to_contain_text('Last verified')
-    expect(p.get_by_role('region',name='TESTNET positions')).to_contain_text('0.09 USD')
+    # Legacy raw amount with a catalog currency is not independent settlement proof.
+    position_table=p.get_by_role('region',name='TESTNET positions')
+    expect(position_table).to_contain_text('Position P&L not verified')
+    expect(position_table).not_to_contain_text('0.09 USD')
+    broker['pnl']=dict(realized=None,unrealized='0.09',currency='USD')
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(position_table).to_contain_text('0.09 USD',timeout=12000)
     expect(p.locator('.broker-sync-strip')).to_have_count(0)
     expect(p.get_by_role('link',name='Broker settings')).to_be_visible()
     expect(p.get_by_role('button',name='Refresh broker')).to_be_visible()
@@ -906,6 +912,7 @@ def portfolio(p,errors):
     select.select_option('SOLUSD')
     expect(p.get_by_text('No matching fills in this snapshot.')).to_be_visible()
     broker['positions']=[]
+    broker['pnl']=dict(realized=None,unrealized=None,currency=None)
     broker['balances'][1].update(balance='200',available='150',blockedMargin='50')
     p.goto(origin+'/portfolio?mode=testnet')
     # Wait for the lazy route to mount on shared runners, then keep the exact wallet count.
