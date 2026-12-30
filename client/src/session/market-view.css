@@ -546,6 +546,16 @@
   line-height: 1.4;
   color: #fff;
 }
+.ta-overview-bracket {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .ta-overview-label[data-label="high"] { background: rgb(239 68 68 / 60%); }
 .ta-overview-label[data-label="medium"] { background: rgb(217 119 6 / 60%); }
 .ta-overview-label[data-label="neutral"] { background: rgb(180 140 0 / 60%); }

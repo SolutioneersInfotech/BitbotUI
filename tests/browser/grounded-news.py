@@ -175,13 +175,13 @@ with sync_playwright() as p:
         badges = feed.locator(".ta-impact")
         # Formatting labels never authorize derivative news cards.
         expect(feed).to_have_count(0)
-        expect(page.locator(".ta-grounded p")).to_have_text(
-            "[Very High] Ethereum network upgrade — Éther\n[High] Ethereum fund flows\n[Medium] Exchange activity\n[Neutral] Routine maintenance\n[Unknown] Legacy item [High]",
-            use_inner_text=True)
+        assert page.locator(".ta-grounded p").text_content() == (
+            "[Very High] Ethereum network upgrade — Éther\n[High] Ethereum fund flows\n[Medium] Exchange activity\n[Neutral] Routine maintenance\n[Unknown] Legacy item [High]")
         expect(page.locator(".ta-grounded ol a")).to_have_count(5)
         expect(page.locator(".ta-overview p span")).to_have_count(5)
         labels=page.locator(".ta-overview-label")
         expect(labels).to_have_text(["[High]","[Medium]","[Neutral]"])
+        assert labels.evaluate_all("nodes=>nodes.every(el=>[...el.querySelectorAll('i')].every(i=>getComputedStyle(i).clipPath==='inset(50%)'&&i.getBoundingClientRect().width===1))")
         expect(page.locator(".ta-overview p span").last).to_have_text("[Unknown] Legacy item [High]")
         expect(page.get_by_role("meter")).to_have_count(3)
         assert page.locator(".ws-grid.ta-intelligence").evaluate("""grid=>{

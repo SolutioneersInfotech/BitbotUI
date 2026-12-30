@@ -72,7 +72,7 @@ function valid(answer: Answer) {
 // Keep the original characters (including brackets and spacing) and attribution.
 function overviewLine(line: string) {
   const match = /^(\[(High|Medium|Neutral)\])(?=\s|$)/.exec(line);
-  return match ? <><strong className="ta-overview-label" data-label={match[2]!.toLowerCase()}>{match[1]}</strong>{line.slice(match[1]!.length)}</> : line;
+  return match ? <><strong className="ta-overview-label" data-label={match[2]!.toLowerCase()}><i className="ta-overview-bracket">[</i>{match[2]}<i className="ta-overview-bracket">]</i></strong>{line.slice(match[1]!.length)}</> : line;
 }
 
 export function GroundedAnswer({ answer }: { answer: Answer }) {
