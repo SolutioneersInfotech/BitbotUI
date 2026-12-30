@@ -904,6 +904,8 @@ def portfolio(p,errors):
     broker['positions']=[]
     broker['balances'][1].update(balance='200',available='150',blockedMargin='50')
     p.goto(origin+'/portfolio?mode=testnet')
+    # Wait for the lazy route to mount on shared runners, then keep the exact wallet count.
+    expect(p.get_by_role('heading',name='Portfolio Intelligence',exact=True)).to_be_visible(timeout=15000)
     expect(chips).to_have_count(2)
     expect(chips.last).to_contain_text('25.00%')
     expect(p.locator('.portfolio-empty')).to_contain_text('No open positions or orders in this snapshot.')
