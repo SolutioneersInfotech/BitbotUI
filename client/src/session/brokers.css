@@ -70,3 +70,32 @@
 .broker-guided-setup{border-color:var(--astra-accent);display:grid;gap:8px;min-width:0}
 .broker-guided-setup h2{font-size:15px;margin:0}
 .broker-guided-setup p{margin:0;line-height:1.5}
+/* Portal overlays are themed independently of the card grid. The trigger
+   stays in the card; expanded form/guide content cannot change card height. */
+.broker-overlay{z-index:82;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;
+ width:min(28rem,calc(100vw - 24px));overflow:hidden;overscroll-behavior:contain;
+ padding:18px;border:1px solid var(--astra-line);border-radius:12px;
+ background:var(--astra-panel);box-shadow:0 18px 60px rgb(0 0 0 / .32);overflow-wrap:anywhere}
+.broker-overlay-desktop{max-height:min(40rem,var(--radix-popover-content-available-height,80dvh))}
+.broker-overlay-mobile{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-height:calc(100dvh - 24px)}
+.broker-overlay-backdrop{position:fixed;inset:0;z-index:81;background:rgb(0 0 0 / .45)}
+.broker-overlay>header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex:none}
+.broker-overlay-body{display:grid;gap:12px;min-height:0;overflow:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;padding-inline-end:3px}
+.broker-overlay h2{font-size:16px;font-weight:650;line-height:1.35;min-width:0}
+.broker-overlay p,.broker-overlay small,.broker-overlay ol{color:var(--astra-muted);font-size:13px;line-height:1.5}
+.broker-overlay ol{list-style:decimal;padding-left:20px}
+.broker-overlay li+li{margin-top:8px}
+.broker-overlay :is(button,input){min-width:0;max-width:100%;border-radius:6px;padding:7px 9px;border:1px solid var(--astra-line);background:var(--astra-nav);color:var(--astra-ink);font-size:13px}
+.broker-overlay :is(button,input):focus-visible{outline:2px solid var(--astra-focus);outline-offset:2px}
+.broker-overlay button:hover:not(:disabled){background:var(--astra-active);color:var(--astra-accent)}
+.broker-overlay button:disabled{opacity:.55}
+.broker-overlay .broker-overlay-close{display:grid;place-items:center;padding:6px;flex:none}
+.broker-overlay .broker-credential-form,.broker-overlay .delta-enroll{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.broker-overlay label{display:block;font-size:13px}
+.broker-overlay label:has(input[type=checkbox]){display:flex;align-items:flex-start;gap:8px}
+.broker-overlay input[type=checkbox]{flex:none;margin-top:4px;accent-color:var(--astra-brand)}
+.broker-overlay input:not([type=checkbox]){display:block;width:100%;margin-top:4px}
+.broker-overlay code{user-select:all;overflow-wrap:anywhere;color:var(--astra-accent);font-size:12px}
+.broker-overlay-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap}
+.broker-overlay button[type=submit]{background:var(--astra-active);color:var(--astra-accent);font-weight:600}
+.broker-hub .broker-overlay-trigger{font-weight:600;color:var(--astra-accent);width:fit-content}

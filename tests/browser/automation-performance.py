@@ -156,6 +156,19 @@ with sync_playwright() as pw:
         state["revision"]="5";expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0,timeout=12000)
         expect(eth.get_by_text("0 USD",exact=True)).to_have_count(2)
         state["perf_revision"]="5";button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        # Same owner, same cut: Active -> Archived -> Active must not bypass
+        # automatic cadence; archived-only views never start journal reads.
+        visibility=page.get_by_role("group",name="TESTNET bot visibility")
+        count=len(perf_times)
+        visibility.get_by_role("button",name="archived",exact=True).click()
+        expect(page.get_by_text("No archived TESTNET bots.",exact=True)).to_be_visible()
+        assert len(perf_times)==count
+        visibility.get_by_role("button",name="active",exact=True).click()
+        expect(cards).to_have_count(3)
+        wait_performance(count)
+        assert len(wire_times)>=count+1
+        assert wire_times[count]-wire_times[count-1]>=4.9,(wire_times,perf_times)
+        expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         # Same-session navigation shares the timing gate across remounts.
         def navigate(name):
             if width<=620: page.get_by_role("button",name="Open navigation").click()
