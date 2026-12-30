@@ -16,7 +16,7 @@ test("TESTNET refresh cycles keep one broker header and retain a stable verified
    },
    load(id){
     if(id==="\0session")return "export const useSessionFoundation=()=>({workspace:{viewKey:k=>[k]},stream:{delivery:{}}})";
-    if(id==="\0queries")return "export const queries={}; export const useQuery=({queryKey})=>queries[queryKey[0]]";
+    if(id==="\0queries")return "export const queries={}; export const useQuery=({queryKey})=>queries[queryKey[0]]??{isSuccess:false,isFetching:false,isError:false}";
    }
   }]});
  try{

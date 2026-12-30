@@ -14,7 +14,7 @@ const result=await build({bundle:true,write:false,outfile:"dashboard.js",jsx:"au
       stream:{delivery:{prioritize(){},snapshot:()=>snapshot,listen:()=>()=>{},requestTestnet(){}}}};
     export const useSessionFoundation=()=>session;
     export class QueryClient {}
-    export const useQuery=({queryKey})=>window.queries[queryKey[0]];
+    export const useQuery=({queryKey})=>window.queries[queryKey[0]]??{isSuccess:false,isFetching:false,isError:false};
   `}));
  }}],
  stdin:{resolveDir:process.cwd(),loader:"jsx",contents:`
