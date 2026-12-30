@@ -21,7 +21,7 @@ type Reason = NonNullable<Evidence["availability"]>["technical"] | NonNullable<E
 function explanation(reason: Reason | undefined, panel: "Technical analysis" | "News" | "AI analysis") {
   switch (reason) {
     case "grounding_display_required": return "Google Search display is not enabled for this workspace.";
-    case "grounding_evidence_missing": return "Google Search returned insufficient verifiable sources or publication dates.";
+    case "grounding_evidence_missing": return "Google Search returned insufficient verifiable sources or attribution evidence.";
     case "permission_denied": return panel + " is outside the approved data rights.";
     case "missing_configuration": return panel + " is not configured for this source.";
     case "insufficient_candles": return "More consecutive closed candles are required for this timeframe.";
@@ -217,7 +217,7 @@ export function MarketIntelligence({ choice, symbol, frame: chart }: { choice: C
       {query.isError && <RetryControl pending={query.isFetching} onClick={() => void query.refetch()}/>}
     </div>
     <IntelligencePanels control={{ chart, value, change }} scope={JSON.stringify([queryKey, query.data?.revision, blocked])}
-      search={!blocked && query.data ? signal => workspace.getMarketIntelligence(request, signal, "google-search-v1") : undefined}
+      search={!blocked && query.data ? signal => workspace.getMarketIntelligence(request, signal, "google-search-v2") : undefined}
       frame={frame} data={query.isError ? undefined : query.data}
       message={query.isError ? failure(query.error) : query.isPending ? "Loading evidence…" : undefined}/>
   </section>;

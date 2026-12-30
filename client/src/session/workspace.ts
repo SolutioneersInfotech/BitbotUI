@@ -149,7 +149,7 @@ export class Workspace {
         if(signal.aborted||!connected(profile)||!matchesRead(profile,query,result))throw Error("Broker scope changed");
         return result;
     }
-    async getMarketIntelligence(query:operations["getMarketIntelligence"]["parameters"]["query"],signal:AbortSignal,display?:"google-search-v1"){
+    async getMarketIntelligence(query:operations["getMarketIntelligence"]["parameters"]["query"],signal:AbortSignal,display?:"google-search-v1"|"google-search-v2"){
         if(!this.state.session?.permissions.includes("account.read"))throw new WorkspaceAuthError(403);
         // A missing news/analysis grant denies this resource only. Session and scope fences still apply.
         const data=await this.checked(this.futuresClient.GET("/market/intelligence",{...this.options(),
@@ -159,7 +159,9 @@ export class Workspace {
             }}),picksValidate.MarketIntelligence,true,true);
         // Reject an unexpected display payload before a background query can cache it.
         if(data.news.grounding&&(!display||data.news.source!=="gemini"||data.news.state!=="available"||
-            data.news.items.length||data.availability?.news))throw Error("Unexpected grounding response");
+            data.news.items.length||data.availability?.news||
+            (data.news.grounding.mode==="native"&&display!=="google-search-v2")||
+            (data.news.grounding.mode!=="native"&&data.news.grounding.citations.some(c=>c.publishedAt===null))))throw Error("Unexpected grounding response");
         if(signal.aborted||data.provider!==query.provider||data.environment!==query.environment||
             data.symbol!==query.symbol||data.frame!==query.frame)throw Error("Unexpected intelligence scope");
         return data;

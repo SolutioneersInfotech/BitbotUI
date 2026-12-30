@@ -158,3 +158,27 @@ test("only explicit display requests opt into v2 and scope resets discard pendin
  await assert.rejects(late,/Scope changed/);
  assert.equal(w.queries.getQueryCache().getAll().length,0);
 });
+
+test("native Google overview requires explicit v2 display and never enters cached data",async t=>{
+ const session={userId:randomUUID(),tenantId:randomUUID(),permissions:["account.read"],sessionRevision:"1",
+  expiresAt:new Date(Date.now()+60000).toISOString(),csrfToken:randomUUID()};
+ const native={...evidence,news:{...evidence.news,items:[],source:"gemini",grounding:{
+  mode:"native",text:"BTC context",suggestionsHtml:"<div>Fixture</div>",citations:[{title:"publisher.invalid",
+   publisher:"vertexaisearch.cloud.google.com",url:"https://vertexaisearch.cloud.google.com/grounding-api-redirect/opaque",publishedAt:null}],
+  supports:[{start:0,end:3,indices:[0]}]}}};
+ assert.ok(MarketIntelligence(native));
+ const requests=[];
+ const w=new Workspace("https://example.invalid",async req=>{
+  if(new URL(req.url).pathname==="/api/v1/session")return Response.json(session);
+  requests.push(req.headers.get("X-News-Display"));
+  return Response.json(native);
+ });
+ t.after(()=>w.dispose());
+ await w.refresh();
+ const signal=new AbortController().signal;
+ await assert.rejects(w.getMarketIntelligence(query,signal),/Unexpected grounding/);
+ await assert.rejects(w.getMarketIntelligence(query,signal,"google-search-v1"),/Unexpected grounding/);
+ assert.deepEqual(await w.getMarketIntelligence(query,signal,"google-search-v2"),native);
+ assert.deepEqual(requests,[null,"google-search-v1","google-search-v2"]);
+ assert.equal(w.queries.getQueryCache().getAll().length,0);
+});

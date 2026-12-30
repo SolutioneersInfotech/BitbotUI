@@ -39,19 +39,24 @@ function valid(answer: Answer) {
   const bytes = new TextEncoder().encode(answer.text);
   const used = new Set<number>();
   let covered = 0;
+  const native = answer.mode === "native";
   for (const { start, end, indices } of answer.supports) {
     if (start >= end || end > bytes.length ||
         (bytes[start]! & 192) === 128 || (bytes[end]! & 192) === 128 ||
-        new TextDecoder().decode(bytes.subarray(covered, start)).trim()) return false;
+        (!native && new TextDecoder().decode(bytes.subarray(covered, start)).trim())) return false;
     covered = Math.max(covered, end);
     for (const index of indices) used.add(index);
   }
-  if (new TextDecoder().decode(bytes.subarray(covered)).trim() || used.size !== answer.citations.length) return false;
-  return answer.citations.every(({ url, publisher }, index) => {
+  if ((!native && new TextDecoder().decode(bytes.subarray(covered)).trim()) || used.size !== answer.citations.length) return false;
+  return answer.citations.every(({ url, publisher, publishedAt }, index) => {
     try {
       const target = new URL(url);
       return used.has(index) && target.protocol === "https:" && !target.username && !target.password &&
-        !target.port && target.hostname === publisher;
+        !target.port && target.hostname === publisher &&
+        (native || publishedAt !== null) &&
+        (!target.pathname.startsWith("/grounding-api-redirect/") ||
+          (native && target.origin === "https://vertexaisearch.cloud.google.com" &&
+            /^\/grounding-api-redirect\/[A-Za-z0-9_=%.-]+$/.test(target.pathname) && !target.search && !target.hash));
     } catch { return false; }
   });
 }
@@ -59,12 +64,13 @@ function valid(answer: Answer) {
 export function GroundedAnswer({ answer }: { answer: Answer }) {
   if (!canDisplaySearch() || !valid(answer) || !validSuggestions(answer.suggestionsHtml)) return <p role="status">Complete search attribution could not be verified.</p>;
   return <div className="ta-grounded">
+    {answer.mode === "native" && <small>AI-generated search overview. Publication dates and individual claims are not independently verified; review the cited sources.</small>}
     <p>{answer.text}</p>
     <ol aria-label="Cited sources">
       {answer.citations.map(({ title, url, publisher, publishedAt }, i) =>
         <li key={i}>
           <a className="ws-link" href={url} target="_blank" rel="noopener noreferrer">{title}</a>
-          <small>{publisher} · <time dateTime={publishedAt}>{publishedAt}</time></small>
+          <small>{publisher === "vertexaisearch.cloud.google.com" ? "Source via Google Search" : publisher} · {publishedAt === null ? "Publication date unavailable" : <time dateTime={publishedAt}>{publishedAt}</time>}</small>
         </li>)}
     </ol>
     <iframe title="Google Search Suggestions" referrerPolicy="no-referrer"
