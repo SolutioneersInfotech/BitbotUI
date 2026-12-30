@@ -71,6 +71,10 @@ def route(r):
         calls.append(key)
         if key=='/testnet/broker' and not data[key]['lastVerifiedAt'].startswith('2000-'):
             data[key]['lastVerifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
+            if '--portfolio' in sys.argv:
+                assert u.query=='positionPnlEvidence=v1'
+                for row in data[key]['positions']:
+                    if 'unrealizedPnlEvidence' in row:row['unrealizedPnlEvidence']['observedAt']=data[key]['lastVerifiedAt']
         if key=='/testnet/performance' and key in data:
             return r.fulfill(json=dict(data[key],observedAt=data['/testnet/broker']['lastVerifiedAt']))
         if key=='/testnet/performance':
@@ -891,7 +895,13 @@ def portfolio(p,errors):
     expect(position_table).not_to_contain_text('0.09 USD')
     broker['pnl']=dict(realized=None,unrealized='0.09',currency='USD')
     p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(position_table).to_contain_text('Position P&L not verified',timeout=12000)
+    broker['positions'][0]['unrealizedPnlEvidence']=dict(revision='verified-position-pnl.1',productId='86',size='1',amount='0.09',
+        currency='USD',method='linear_mark',observedAt=stamp)
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     expect(position_table).to_contain_text('0.09 USD',timeout=12000)
+    expect(position_table).to_contain_text('Verified linear mark')
+    expect(position_table.get_by_role("columnheader",name="Unrealized P&L")).to_be_visible()
     expect(p.locator('.broker-sync-strip')).to_have_count(0)
     expect(p.get_by_role('link',name='Broker settings')).to_be_visible()
     expect(p.get_by_role('button',name='Refresh broker')).to_be_visible()
@@ -905,6 +915,7 @@ def portfolio(p,errors):
         else:
             assert left['y']+left['height']<right['y']
         assert p.locator('#terminal-content').evaluate('el=>el.scrollWidth<=el.clientWidth')
+        assert position_table.get_by_role("columnheader",name="Unrealized P&L").evaluate("el=>{const r=el.getBoundingClientRect(),p=el.closest('.futures-table-scroll').getBoundingClientRect();return r.left>=p.left&&r.right<=p.right+1}")
         assert table.evaluate('el=>el.clientHeight<=384 && el.scrollHeight>el.clientHeight')
         p.get_by_role('heading',name='Portfolio Intelligence').scroll_into_view_if_needed()
         p.screenshot(path=output/f'portfolio-{width}.png')

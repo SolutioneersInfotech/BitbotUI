@@ -36,7 +36,7 @@ with sync_playwright() as pw:
             if urlsplit(e["request"]["url"]).path=="/api/v1/testnet/performance" else None)
         page.on("pageerror",lambda e:errors.append(str(e)))
         state=dict(cut=stamp(),hint="Fixture A",revision="4",perf_revision="4",failure=None,flat=False,stale_cut=False,
-                   allowed=True,old_cut=None,missing=False)
+                   allowed=True,old_cut=None,missing=False,position_proof_mode=None)
         # Time-controlled synthetic evidence avoids fixture expiry while testing
         # long UI sequences; CDP still measures real monotonic wire cadence.
         epoch=dt.datetime.now(dt.timezone.utc)
@@ -62,12 +62,27 @@ with sync_playwright() as pw:
             if key=="/market":return dict(source="DELTA_INDIA_TESTNET",quotes=[dict(symbol="BTCUSD",price="94670",change="0",volume=None,
                                                                               at=int(dt.datetime.now().timestamp()*1000))])
             if key=="/testnet/broker":
+                positions=[] if state["flat"] else [dict(productId="84",symbol="BTCUSD",size="2",entryPrice="95000",markPrice="95100",
+                          margin="50",liquidationPrice=None,unrealizedPnl=None)]
+                mode=state["position_proof_mode"]
+                if mode:
+                    positions=[dict(productId="84",symbol="BTCUSD",size="2",entryPrice="95000",markPrice="95100",
+                       margin="50",liquidationPrice=None,unrealizedPnl="0.11"),
+                       dict(productId="85",symbol="ETHUSD",size="-1",entryPrice="3400",markPrice="3400",
+                       margin="50",liquidationPrice=None,unrealizedPnl="0")]
+                    if mode!="legacy":
+                        for pos,method in zip(positions,["linear_mark","venue_reported"]):
+                            pos["unrealizedPnlEvidence"]=dict(revision="verified-position-pnl.1",productId=pos["productId"],size=pos["size"],
+                                amount=pos["unrealizedPnl"],currency="USD",method=method,observedAt=state["cut"])
+                    if mode=="mismatch":
+                        positions[0]["unrealizedPnlEvidence"]["observedAt"]="2000-01-01T00:00:00.000Z"
+                    if mode=="foreign":
+                        positions[0]["unrealizedPnlEvidence"]["productId"]="85"
                 return dict(provider="delta-india",environment="india-testnet",mode="TESTNET",state="connected",enrolled=True,
                     accountHint=state["hint"],lastVerifiedAt=state["cut"],lastError=None,
                     balances=[dict(asset="USD",balance="1000",available="950",blockedMargin="50")],
-                    positions=[] if state["flat"] else [dict(productId="84",symbol="BTCUSD",size="2",entryPrice="95000",markPrice="95100",
-                          margin="50",liquidationPrice=None,unrealizedPnl=None)],
-                    orders=[],fills=[],instruments=instruments,pnl=dict(realized=None,unrealized=None,currency="USD"))
+                    positions=positions,orders=[],fills=[],instruments=instruments,pnl=dict(realized=None,
+                    unrealized="0.11" if mode else None,currency="USD"))
             if key=="/testnet/bots":
                 return dict(mode="TESTNET",brokerState="connected",strategies=[strategy],frames=["5m"],instruments=instruments,
                     items=[{**b,"revision":state["revision"] if i==0 else "4"} for i,b in enumerate(bots)])
@@ -98,6 +113,9 @@ with sync_playwright() as pw:
             if not u.path.startswith("/api/v1/"):
                 path=dist/u.path.lstrip("/");return r.fulfill(path=path if path.is_file() else dist/"index.html")
             key=u.path[7:];calls.append(key)
+            if key=="/testnet/broker":
+                assert u.query=="positionPnlEvidence=v1","existing scoped read opts in; no additional request"
+                if not state["allowed"]:return r.fulfill(status=403,json={})
             if key=="/testnet/performance":
                 perf_times.append(time.monotonic())
                 assert not u.query,"Performance endpoint must be scoped by session, not caller identity"
@@ -201,6 +219,33 @@ with sync_playwright() as pw:
         expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         expect(journal.get_by_text("0.2 USD",exact=True)).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        # Explicit row proof: multiple positions qualify independently,
+        # zero is distinct from unavailable, and legacy aggregate cannot substitute.
+        state.update(position_proof_mode="valid",cut=current_cut())
+        position_table=page.get_by_role("region",name="TESTNET positions")
+        btc=position_table.get_by_role("row").filter(has_text="BTCUSD")
+        eth=position_table.get_by_role("row").filter(has_text="ETHUSD")
+        expect(btc).to_contain_text("0.11 USD",timeout=12000)
+        expect(btc).to_contain_text("Verified linear mark")
+        expect(eth.get_by_text("0 USD",exact=True)).to_be_visible()
+        expect(eth).to_contain_text("Venue-reported")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        # Row proof is not bot-attribution evidence.
+        expect(journal.get_by_text("0.2 USD",exact=True)).to_be_visible()
+        for mode in ["mismatch","foreign","legacy"]:
+            state.update(position_proof_mode=mode,cut=current_cut())
+            # A repeated unavailable label alone is not evidence that this
+            # different observation was received. Await the same scoped read.
+            with page.expect_response(lambda r:urlsplit(r.url).path=="/api/v1/testnet/broker"):
+                page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(btc).to_contain_text("Position P&L not verified",timeout=12000)
+            expect(btc.get_by_text("0.11 USD",exact=True)).to_have_count(0)
+            if mode=="legacy":expect(eth).to_contain_text("Position P&L not verified")
+            else:expect(eth.get_by_text("0 USD",exact=True)).to_be_visible()
+        state.update(position_proof_mode="valid",cut=current_cut())
+        expect(btc.get_by_text("0.11 USD",exact=True)).to_be_visible(timeout=12000)
+        # Stored selection and per-row proof must not qualify a stale account.
+        state["position_proof_mode"]=None
         # Flight Recorder and Markets never mount the journal read.
         count=calls.count("/testnet/performance")
         page.goto(origin+"/flight-recorder?mode=testnet");expect(page.get_by_role("heading",name="Flight Recorder")).to_be_visible()
@@ -214,6 +259,10 @@ with sync_playwright() as pw:
         page.wait_for_function("document.querySelector('main')?.innerText.includes('Unavailable') || document.querySelector('main')?.innerText.includes('unavailable') || document.querySelector('main')?.innerText.includes('PAPER')")
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         assert calls.count("/testnet/performance")==count
+        state["position_proof_mode"]="valid"
+        page.goto(origin+"/portfolio?mode=testnet")
+        expect(page.get_by_text("0.11 USD",exact=True)).to_have_count(0)
+        assert calls.count("/testnet/performance")==count
         state.update(cut=current_cut(),allowed=False)
         page.goto(origin+"/profit?mode=testnet")
         # The existing workspace/authorization guard may replace the route,
@@ -221,9 +270,11 @@ with sync_playwright() as pw:
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         page.wait_for_timeout(500)
         assert calls.count("/testnet/performance")==count
+        state["position_proof_mode"]="valid"
         page.goto(origin+"/portfolio?mode=testnet")
         page.wait_for_timeout(500)
         expect(page.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+        expect(page.get_by_text("0.11 USD",exact=True)).to_have_count(0)
         assert calls.count("/testnet/performance")==count
         assert not errors and not writes,(errors,writes)
         page.close()
