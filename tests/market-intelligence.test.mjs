@@ -21,7 +21,7 @@ const evidence={...query,revision:"1",underlying:"BTC",asOf:now,algorithm:"TA.st
  items:[{...article,title:"Z first",url:"https://publisher.invalid/z",score:120},
  {...article,title:"A second",url:"https://publisher.invalid/a",score:90}]}};
 
-test("news navigation is specific to the requesting session, workspace and Delta connection",()=>{
+test("news navigation is specific to the requesting session and selected workspace, including PAPER public reference",()=>{
  const session={userId:"user",tenantId:"tenant",sessionRevision:"1",expiresAt:"expiry",permissions:["account.read"]};
  const choice={mode:"testnet",provider:"delta-india",id:"delta",accountId:"a"};
  const key=marketNewsScope({session},choice);
@@ -29,7 +29,7 @@ test("news navigation is specific to the requesting session, workspace and Delta
  for(const change of [{userId:"b"},{tenantId:"b"},{sessionRevision:"2"},{expiresAt:"new"},{permissions:[]}]){
   assert.notEqual(marketNewsScope({session:{...session,...change}},choice),key);
  }
- for(const change of [{mode:"paper"},{provider:"other"},{accountId:"b"}]){
+ for(const change of [{mode:"paper"},{mode:"read"},{provider:"other"},{accountId:"b"}]){
   assert.notEqual(marketNewsScope({session},{...choice,...change}),key);
  }
 });
@@ -46,7 +46,11 @@ test("automatic search follows a member and workspace across sign-ins only",()=>
  assert.equal(marketNewsPreferenceKey({},choice),undefined);
  assert.notEqual(marketNewsPreferenceKey({session,scope:{mode:"PAPER",accountId:"other"}},choice),key);
  assert.notEqual(marketNewsPreferenceKey({session},{...choice,accountId:"other"}),key);
- for(const change of [{mode:"paper"},{provider:"other"}]){
+ const paper={...choice,mode:"paper",provider:"paper-sim",id:"paper-a"};
+ assert.ok(marketNewsPreferenceKey({session},paper));
+ assert.notEqual(marketNewsPreferenceKey({session},paper),key);
+ assert.notEqual(marketNewsPreferenceKey({session},{...paper,accountId:"other"}),marketNewsPreferenceKey({session},paper));
+ for(const change of [{mode:"read"},{provider:"other"}]){
   assert.equal(marketNewsPreferenceKey({session},{...choice,...change}),undefined);
  }
 });
@@ -100,7 +104,9 @@ test("five gauge zones, actual counts, independent news ordering and unsupported
  for(const error of [null,{status:429},{status:503}])assert.equal(accessDenied(error),false);
  const mode={mode:"testnet",provider:"delta-india"};
  assert.deepEqual(intelligenceRequest(mode,"BTCUSD","5m"),query);
- for(const change of [{mode:"paper"},{provider:"other"}])assert.equal(intelligenceRequest({...mode,...change},"BTCUSD","5m"),undefined);
+ for(const paper of [{mode:"paper",provider:"synthetic-v1"},{mode:"paper"},{mode:"research"}])assert.deepEqual(intelligenceRequest(paper,"BTCUSD","5m"),query);
+ for(const change of [{mode:"read"},{provider:"other"}])assert.equal(intelligenceRequest({...mode,...change},"BTCUSD","5m"),undefined);
+ assert.equal(intelligenceRequest({mode:"paper",provider:"synthetic-v1"},undefined,"5m"),undefined);
  const render=data=>renderToStaticMarkup(createElement(IntelligencePanels,{data,frame:"5m"}));
  assert.ok(MarketIntelligence(evidence),JSON.stringify(MarketIntelligence.errors));
  const html=render(evidence);

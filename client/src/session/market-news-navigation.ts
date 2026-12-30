@@ -1,12 +1,22 @@
 import type { Workspace } from "./workspace";
 import type { Choice } from "./workspace-selection";
 
+// MarketView reads the existing public Delta India TESTNET reference feed.
+// PAPER/research broker selection never determines the market-data provider.
+// Connected read-only broker views keep their own source and rights.
+export function publicMarketSource(choice?: Choice) {
+  if (choice?.mode === "paper" || choice?.mode === "research" ||
+      (choice?.mode === "testnet" && choice.provider === "delta-india")) {
+    return { provider: "delta-india", environment: "india-testnet" } as const;
+  }
+}
+
 // Browser history survives reloads, unlike the query client's local generation.
 // This is navigation intent only. Every read still requires workspace authorization.
 export function marketNewsScope({session, scope}: ReturnType<Workspace["snapshot"]>, choice?: Choice) {
-  if (!session?.permissions.includes("account.read") || choice?.mode !== "testnet" || choice.provider !== "delta-india") return;
+  if (!session?.permissions.includes("account.read") || !choice || !publicMarketSource(choice)) return;
   return JSON.stringify([session.userId, session.tenantId, session.sessionRevision, session.expiresAt,
-    scope?.mode, scope?.accountId, choice.id, choice.accountId]);
+    scope?.mode, scope?.accountId, choice.mode, choice.provider, choice.id, choice.accountId]);
 }
 
 // Only the preference survives a sign-in. No session identifiers, answers,

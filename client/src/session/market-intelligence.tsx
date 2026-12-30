@@ -1,6 +1,6 @@
 import { SentimentGauges } from "./sentiment-gauges";
 import { MarketSettings } from "./market-settings";
-import { markOpened, requestedNews, sentimentFrameKey, type NewsOpening } from "./market-news-navigation";
+import { markOpened, publicMarketSource, requestedNews, sentimentFrameKey, type NewsOpening } from "./market-news-navigation";
 import { NewsCards } from "./news-cards";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ChevronDown, Clock3, RefreshCw } from "lucide-react";
@@ -23,8 +23,9 @@ function localObservation(value: number) {
 }
 
 export function intelligenceRequest(choice: Choice, symbol: string | undefined, frame: Frame) {
-  if (choice.mode !== "testnet" || choice.provider !== "delta-india" || !symbol) return;
-  return { provider: choice.provider, environment: "india-testnet", symbol, frame } as const;
+  const source = publicMarketSource(choice);
+  if (!source || !symbol) return;
+  return { ...source, symbol, frame } as const;
 }
 
 type Reason = NonNullable<Evidence["availability"]>["technical"] | NonNullable<Evidence["availability"]>["news"];
@@ -48,7 +49,7 @@ export function accessDenied(error: unknown) {
 
 function failure(error: unknown) {
   switch ((error as {status?: number})?.status) {
-    case 403: return "Access denied. Check this workspace’s data permissions for the instrument and timeframe.";
+    case 403: return "Access denied. Approved market intelligence rights are not available for this workspace, instrument or timeframe. The public chart is still available. Ask your workspace administrator about coverage.";
     case 422: return "Unsupported selection. Choose another instrument or timeframe.";
     case 429: return "Request limit reached. Please wait before retrying.";
     case 503: return "Market data provider or service temporarily unavailable.";
@@ -269,7 +270,7 @@ function ScopedIntelligence({ choice, symbol, frame: chart, newsOpening, frameKe
   // clear a mounted view while the normal refresh schedule is running.
   const rechecking = useMemo(() => query.isFetchedAfterMount === false && !reusableFeed(query.data, query.dataUpdatedAt),
     [query.isFetchedAfterMount, query.data, query.dataUpdatedAt]);
-  if (!request) return <p className="ta-intelligence">Select a supported Delta India TESTNET instrument for intelligence.</p>;
+  if (!request) return <p className="ta-intelligence">Select an instrument from the public Delta India TESTNET feed for intelligence.</p>;
   const data = query.isError || rechecking ? undefined : query.data;
   const blocked = query.isError || data?.availability?.news === "permission_denied" ||
     data?.availability?.ai === "permission_denied";
@@ -280,7 +281,7 @@ function ScopedIntelligence({ choice, symbol, frame: chart, newsOpening, frameKe
       <h2>{symbol} · Delta India TESTNET</h2>
       <div className="ta-intelligence-actions">
         {query.isError && <RetryControl pending={query.isFetching} onClick={() => void query.refetch()}/>}
-        {newsOpening && <MarketSettings key={newsOpening.scope} preferenceKey={newsOpening.preferenceKey}
+        {newsOpening && !accessDenied(query.error) && <MarketSettings key={newsOpening.scope} preferenceKey={newsOpening.preferenceKey}
           open={settingsOpen} setOpen={open => setSettingsFor(open ? newsOpening : undefined)}
           onEnable={enabled => setEnabledFor(enabled ? newsOpening : undefined)}/>}
       </div>

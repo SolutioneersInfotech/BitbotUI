@@ -203,3 +203,7 @@ with sync_playwright() as pw:
         print("PASS",width,"Expert Picks focused drawers, clipboard fallback, scoped simulation preview, actual inbox handoff, source/permission/empty states")
         page.close()
     browser.close()
+
+# New default PAPER public-market acceptance uses the same compiled fixture.
+import subprocess,sys
+subprocess.run([sys.executable,str(Path(__file__).with_name("paper-public-markets.py"))],check=True)
