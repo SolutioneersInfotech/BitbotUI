@@ -100,7 +100,7 @@ export function Activity({items,recent=false,fees=false,ledger}:{items:EventRow[
   <button className="terminal-button" onClick={()=>{set({});day("");search("");}}>Clear</button>
  </div>}
  {!ordered.length&&!ledger?<p>No matching observations in this window.</p>:
-  <ActivityTable key={JSON.stringify([text,date,filter,fees])} ordered={ordered} fees={fees} recent={recent} emptyMessage={ledger?.emptyMessage} explicitPaging={!!ledger}
+  <ActivityTable key={JSON.stringify([text,date,filter,fees])} ordered={ordered} fees={fees} recent={recent} emptyMessage={ledger?.emptyMessage} fillViewport={!!ledger}
    open={(button,row)=>{setOpener(button);show(row);}}/>}
  <small>Available window only. Undated records appear last and are excluded by date filters.</small>
  {ledger?.footer}
@@ -109,19 +109,16 @@ export function Activity({items,recent=false,fees=false,ledger}:{items:EventRow[
  </Drawer>}</section>;
 }
 
-function ActivityTable({ordered,fees,recent,open,emptyMessage,explicitPaging}:{
- ordered:EventRow[];fees:boolean;recent:boolean;emptyMessage?:string;explicitPaging:boolean;open:(button:HTMLButtonElement,row:EventRow)=>void;
+function ActivityTable({ordered,fees,recent,open,emptyMessage,fillViewport}:{
+ ordered:EventRow[];fees:boolean;recent:boolean;emptyMessage?:string;fillViewport:boolean;open:(button:HTMLButtonElement,row:EventRow)=>void;
 }){
- const {shown,onScroll,loadMore}=useTableWindow(ordered.length);
+ const {shown,onScroll,scrollRef}=useTableWindow(ordered.length);
  return <>
- <Table onScroll={recent?undefined:onScroll} label="Activity evidence" labels={["Time · UTC","Instrument","Source","Category",fees?"Fee evidence":"Outcome"]}>
+ <Table scrollRef={fillViewport?scrollRef:undefined} onScroll={recent?undefined:onScroll} label="Activity evidence" labels={["Time · UTC","Instrument","Source","Category",fees?"Fee evidence":"Outcome"]}>
  {ordered.slice(0,recent?5:shown).map((r,i)=><tr key={i}>
   <td>{r.at?.replace("T"," ").slice(0,19)??"Undated"}</td><td>{r.symbol}</td><td>{r.bot?r.bot.slice(-8):"Account"}</td>
   <td>{r.category}</td><td><button key={JSON.stringify(r)} className="ws-link" onClick={e=>open(e.currentTarget,r)}>{fees?r.detail:r.summary}</button></td>
  </tr>)}{!ordered.length&&<tr><td colSpan={5}>{emptyMessage??"No matching observations in this window."}</td></tr>}</Table>
- {!recent&&(explicitPaging?<div className="flight-ledger-paging">
-  <small role="status">{shown} of {ordered.length} matching records</small>
-  <button type="button" className="terminal-button" disabled={shown>=ordered.length} onClick={loadMore}>Load more events</button>
- </div>:<small role="status">{shown} of {ordered.length} matching records</small>)}
+ {!recent&&<small role="status">{shown} of {ordered.length} matching records</small>}
  </>;
 }

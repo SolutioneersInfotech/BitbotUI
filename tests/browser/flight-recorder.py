@@ -86,18 +86,16 @@ with sync_playwright() as pw:
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         if os.environ.get("TA_LEDGER_SCREENSHOTS"):
             page.screenshot(path=Path(os.environ["TA_LEDGER_SCREENSHOTS"])/f"ledger-{width}.png",animations="disabled")
-        # Tall desktop: the first page can fit without overflow; keyboard paging
-        # must still expose the next batch, independently of scroll events.
+        expect(ledger.get_by_role("button",name="Load more events")).to_have_count(0)
+        expect(footer).not_to_contain_text("REST fallback")
+        # Automatically fill tall viewports until keyboard scrolling is possible.
         if width==1920:
             page.set_viewport_size({"width":1920,"height":2000})
-            assert table.evaluate("el=>el.scrollHeight<=el.clientHeight+1")
-            expect(table.locator("tbody tr")).to_have_count(25)
-            more=ledger.get_by_role("button",name="Load more events")
-            more.focus();expect(more).to_be_focused();page.keyboard.press("Enter")
             expect(table.locator("tbody tr")).to_have_count(50)
+            assert table.evaluate("el=>el.scrollHeight>el.clientHeight")
+            page.set_viewport_size({"width":width,"height":height})
             ledger.get_by_role("searchbox",name="Search events").fill("fixture event")
             ledger.get_by_role("button",name="Clear").click()
-            page.set_viewport_size({"width":width,"height":height})
         # Windowed rows: table scrolls without losing its sticky header and can be focused by keyboard.
         expect(table.locator("tbody tr")).to_have_count(25)
         table.focus();expect(table).to_be_focused()

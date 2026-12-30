@@ -36,7 +36,7 @@ export function FlightRecorder({query,status,displayCurrent,streaming,refreshing
    emptyMessage:reading?"Reading authorized ledger evidence…":boardError?"Ledger data unavailable. Retry below.":undefined,
    footer:<footer className="flight-ledger-footer">
     <div role="status" className="flight-ledger-verification">
-     <span>{streaming?"Streaming":"REST fallback"}</span>
+     {streaming&&<span>Streaming</span>}
      {!board&&!status&&!failed?<span>Checking verification… · Last verified unavailable</span>:
       <BrokerVerification status={status} connected={board?connected:status?.state==="connected"} current={displayCurrent&&(board?connected:status?.state==="connected")} refreshing={refreshing} failed={failed}/>}
     </div>
