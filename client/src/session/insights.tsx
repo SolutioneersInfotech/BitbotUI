@@ -98,7 +98,7 @@ export function WalletMargins({balances}:{balances:Account["balances"]}){
  </div>;
 }
 function Allocation({account}:{account:Account}){
- return <section className="ws-panel"><h2>Blocked margin by wallet</h2>
+ return <section className="ws-panel risk-allocation"><h2>Blocked margin by wallet</h2>
  {account.balances.map(b=>{
   const ratio=usage(b.blockedMargin,b.balance);
   return <div key={b.asset}><p>{b.asset} · {amount(b.blockedMargin)} / {amount(b.balance)} · {ratio??"Ratio unavailable"}</p>
@@ -149,7 +149,13 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
     <section className="ws-panel"><h2>Configured limits</h2><p>Stop and target settings do not verify active protective orders. Coverage is unavailable.</p>
     <Table label="Risk limits" labels={["Instrument","Max contracts","Daily loss limit","SL","TP","Leverage"]}>
      {bots.map(b=><tr key={b.id}><td>{b.symbol} · {b.id.slice(-8)}</td><td>{b.maxPositionSize}</td><td>{b.maxDailyLoss}</td><td>{b.stopLossPct}%</td><td>{b.takeProfitPct}%</td><td>{b.leverage}×</td></tr>)}
-    </Table>{emergency}</section></>;
+    </Table>
+    <div className="risk-emergency" role="group" aria-label="Individual emergency stops">
+      <h3>Individual emergency stops</h3>
+      <p>Request an emergency stop for a specific TESTNET bot. Verify residual positions separately.</p>
+      {Array.isArray(emergency)&&emergency.length===0?<p>No current bot is eligible for an individual stop action.</p>:
+        <div className="risk-emergency-actions">{emergency}</div>}
+    </div></section></>;
   case "/":{
    const usd=account?.balances.filter(b=>b.asset==="USD");
    const wallet=usd?.length===1?usd[0]:null;

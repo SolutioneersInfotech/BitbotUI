@@ -25,6 +25,50 @@ const names={archive:"Archive",delete:"Delete",preview:"Reconcile"};
 export function RetirementActions({row,exposure,current,displayCurrent=current,choose,refresh,refreshBusy}:{
     row?:Life;exposure?:string;current:boolean;displayCurrent?:boolean;choose:(op:Operation)=>void;refresh:()=>void;refreshBusy?:boolean;
 }){
+    const disclosure=useRef<HTMLDetailsElement>(null);
+    const menu=useRef<HTMLDivElement>(null);
+    const [open,setOpen]=useState(false);
+    useEffect(()=>{
+        if(!open)return;
+        const details=disclosure.current,panel=menu.current;
+        if(!details||!panel){setOpen(false);return;}
+        const place=()=>{
+            if(!details.open)return;
+            const anchor=details.getBoundingClientRect();
+            const viewport=window.visualViewport;
+            const left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0;
+            const width=viewport?.width??window.innerWidth,height=viewport?.height??window.innerHeight;
+            const gap=8,padding=12;
+            // Dismiss when the anchor leaves the visual viewport rather than
+            // floating an orphaned action panel over a different card.
+            if(anchor.bottom<=top||anchor.top>=top+height||anchor.right<=left||anchor.left>=left+width){details.open=false;return;}
+            const menuWidth=Math.min(384,width-padding*2);
+            const above=Math.max(0,anchor.top-top-gap-padding);
+            const below=Math.max(0,top+height-anchor.bottom-gap-padding);
+            const up=below<Math.min(panel.scrollHeight,280)&&above>below;
+            const x=Math.max(left+padding,Math.min(anchor.right-menuWidth,left+width-menuWidth-padding));
+            panel.style.width=menuWidth+"px";
+            panel.style.left=x-anchor.left+"px";
+            panel.style.maxHeight=Math.max(0,up?above:below)+"px";
+            panel.dataset.side=up?"top":"bottom";
+        };
+        place();
+        const dismiss=(event:PointerEvent)=>{
+            if(!details.contains(event.target as Node))details.open=false;
+        };
+        document.addEventListener("pointerdown",dismiss,true);
+        window.addEventListener("resize",place);
+        window.addEventListener("scroll",place,true);
+        window.visualViewport?.addEventListener("resize",place);
+        window.visualViewport?.addEventListener("scroll",place);
+        return ()=>{
+            document.removeEventListener("pointerdown",dismiss,true);
+            window.removeEventListener("resize",place);
+            window.removeEventListener("scroll",place,true);
+            window.visualViewport?.removeEventListener("resize",place);
+            window.visualViewport?.removeEventListener("scroll",place);
+        };
+    },[open,row?.lifecycle,row?.archivedAt]);
     if(row?.archivedAt||row?.lifecycle==="archived")return null;
     if(row?.lifecycle==="quarantined"){
         const block=exposure||retirementBlock(row,displayCurrent,"archive");
@@ -33,11 +77,13 @@ export function RetirementActions({row,exposure,current,displayCurrent=current,c
                 <Button primary disabled={!current} onClick={()=>{if(!retirementBlock(row,current,"archive"))choose("archive");}}>Archive bot</Button>}
         </div>;
     }
-    return <details className="bot-secondary" onKeyDown={e=>{
+    return <details ref={disclosure} className="bot-secondary" onToggle={e=>setOpen(e.currentTarget.open)} onBlur={e=>{
+        if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false;
+    }} onKeyDown={e=>{
         if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus();}
     }}>
         <summary className="terminal-button" title="More actions"><Ellipsis size={16} aria-hidden="true"/>More actions ▾</summary>
-        <div>
+        <div ref={menu} className="bot-secondary-menu">
             {exposure&&<small>{exposure}</small>}
             {(!displayCurrent||!row||!fresh(row)||!row.generation)&&<Button disabled={refreshBusy} onClick={refresh}>
                 {refreshBusy?"Refreshing…":"Refresh broker"}
@@ -45,7 +91,7 @@ export function RetirementActions({row,exposure,current,displayCurrent=current,c
             {(["archive","delete","preview"] as const).map(op=>{
                 const block=retirementBlock(row,displayCurrent,op);
                 return <div key={op}>
-                    <Button disabled={!current||!!block||!!exposure} onClick={()=>{if(!exposure&&!retirementBlock(row,current,op))choose(op);}}>{names[op]}</Button>
+                    <Button disabled={!current||!!block||!!exposure} onClick={()=>{if(!exposure&&!retirementBlock(row,current,op)){if(disclosure.current){disclosure.current.open=false;disclosure.current.querySelector("summary")?.focus();}choose(op);}}}>{names[op]}</Button>
                     {block&&(!exposure||!exposure.startsWith(block))&&<small>{block}</small>}
                 </div>;
             })}
@@ -54,6 +100,9 @@ export function RetirementActions({row,exposure,current,displayCurrent=current,c
 }
 export function RetirementDialog({row,op,close,current,onArchive,exposure}:{exposure?:string;onArchive:()=>void;row:Life;op:Operation;close:()=>void;current:boolean}){
     const action=useFuturesAction();
+    // This controlled dialog has no Radix trigger element. Remember the
+    // actual initiating control so Cancel/Escape restores keyboard context.
+    const returnFocus=useRef<HTMLElement|null>(typeof document!=="undefined"&&document.activeElement instanceof HTMLElement?document.activeElement:null);
     const [order,setOrder]=useState("");
     const [quarantine,setQuarantine]=useState(false);
     const [approved,setApproved]=useState(false);
@@ -106,7 +155,9 @@ export function RetirementDialog({row,op,close,current,onArchive,exposure}:{expo
         });
     }
     return <Dialog open onOpenChange={v=>{if(!v&&!action.busy)close();}}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto w-[94vw]">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto w-[94vw]" onCloseAutoFocus={event=>{
+            if(returnFocus.current?.isConnected){event.preventDefault();returnFocus.current.focus();}
+        }}>
             <DialogHeader><DialogTitle>{names[op]} {row.symbol} · TESTNET</DialogTitle>
                 <DialogDescription className="break-all">{label(row)} · {row.id} · Revision {row.revision}</DialogDescription>
             </DialogHeader>

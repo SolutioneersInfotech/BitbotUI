@@ -1,6 +1,7 @@
 """Compiled TESTNET Automation Studio: synthetic read-only route acceptance."""
 import datetime as dt
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -128,6 +129,24 @@ with sync_playwright() as pw:
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         expect(page.get_by_text(tiny,exact=True)).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        # Anchored action menu must be independent of the card/grid, including
+        # narrow mobile layouts. Opening, Escape and outside dismissal are read-only.
+        more=btc.locator(".bot-secondary summary")
+        panel=btc.locator(".bot-secondary-menu")
+        more.scroll_into_view_if_needed()
+        geometry_js="cards=>cards.map(c=>{const r=c.getBoundingClientRect(),g=c.parentElement.getBoundingClientRect();return [r.width,r.height,r.top-g.top,r.left-g.left].map(v=>Math.round(v*10)/10)})"
+        geometry=cards.evaluate_all(geometry_js)
+        more.click()
+        expect(panel).to_be_visible()
+        expect(panel).to_have_attribute("data-side",re.compile("top|bottom"))
+        assert panel.evaluate("e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}")
+        assert cards.evaluate_all(geometry_js)==geometry
+        page.keyboard.press("Escape")
+        expect(more).to_be_focused();expect(panel).to_be_hidden()
+        more.click();expect(panel).to_be_visible()
+        page.get_by_role("heading",name="Automation Studio",exact=True).click()
+        expect(panel).to_be_hidden()
+        assert cards.evaluate_all(geometry_js)==geometry
         details=btc.get_by_role("button",name="Details for BTCUSD")
         details.click()
         dialog=page.get_by_role("dialog")
@@ -195,6 +214,20 @@ with sync_playwright() as pw:
         expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         count=len(perf_times)
         navigate("Flight Recorder")
+        assert len(perf_times)==count
+        navigate("Risk Guardian")
+        group=page.get_by_role("group",name="Individual emergency stops")
+        expect(group).to_contain_text("Verify residual positions separately.")
+        stop=group.get_by_role("button",name="Emergency stop BTCUSD",exact=True)
+        expect(stop).to_be_enabled()
+        assert stop.evaluate("e=>{const p=e.parentElement.getBoundingClientRect(),r=e.getBoundingClientRect();return r.width<p.width&&r.width>0}")
+        stop.click()
+        confirmation=page.get_by_role("dialog")
+        expect(confirmation).to_contain_text("Emergency stop BTCUSD?")
+        expect(confirmation).to_contain_text(bot_ids[0])
+        expect(confirmation).to_contain_text("TESTNET")
+        confirmation.get_by_role("button",name="Cancel").click()
+        expect(confirmation).to_be_hidden()
         assert len(perf_times)==count
         state.update(cut="2000-01-01T00:00:00Z")
         page.goto(target)

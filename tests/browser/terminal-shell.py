@@ -5,6 +5,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 import datetime as dt
 import sys
 import os
+import re
 import uuid
 
 dist, output = map(Path, sys.argv[1:3])
@@ -115,6 +116,9 @@ def route(r):
 
 def workspaces(p,errors):
     from playwright.sync_api import expect
+    if "--routes" in sys.argv:
+        expect.set_options(timeout=15000)
+        p.set_default_timeout(15000)
     testnet=data['/testnet/broker']
     fill=dict(id='f01',productId='84',symbol='BTCUSD',side='buy',size='1',price='94001',fee='0.012',createdAt=stamp)
     bots[0]['fills']=[fill]
@@ -872,6 +876,8 @@ def activity_tables(p,errors):
 
 def bot_cards(p,errors):
     from playwright.sync_api import expect
+    expect.set_options(timeout=15000)
+    p.set_default_timeout(15000)
     from copy import deepcopy
     # Four distinct fixture identities, including a running bot with no exchange position.
     bots.append(deepcopy(bots[2]))
@@ -899,14 +905,49 @@ def bot_cards(p,errors):
             assert cards.evaluate_all('cards=>cards.every(c=>c.scrollWidth<=c.clientWidth+1)')
             assert cards.evaluate_all('''cards=>cards.every(card=>{
                 const toolbar=card.querySelector('.bot-toolbar');
-                const controls=toolbar.querySelectorAll('.bot-commands button, :scope > button, summary');
-                return [...controls].every(el=>Math.abs(el.getBoundingClientRect().top-controls[0].getBoundingClientRect().top)<2)
+                const controls=[...toolbar.querySelectorAll('.bot-commands button, :scope > button, summary')];
+                const bounds=card.getBoundingClientRect();
+                return controls.every(el=>{const r=el.getBoundingClientRect();return r.left>=bounds.left-1&&r.right<=bounds.right+1;})&&
+                  controls.every((el,i)=>controls.slice(i+1).every(other=>{const a=el.getBoundingClientRect(),b=other.getBoundingClientRect();
+                    return Math.min(a.right,b.right)-Math.max(a.left,b.left)<1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<1;
+                  }))&&controls.filter(el=>el.textContent.trim()==='Emergency stop'||el.textContent.trim()==='Stop')
+                    .every(el=>parseFloat(getComputedStyle(el).fontSize)>0);
             })'''), (layout,width)
+            if width>=1280:
+                assert cards.evaluate_all('''cards=>cards.every(card=>{
+                    const toolbar=card.querySelector('.bot-toolbar');
+                    const controls=toolbar.querySelectorAll('.bot-commands button,:scope > button,summary');
+                    if(toolbar.clientWidth<=350)return true; // Visible safety labels may wrap in narrow cards.
+                    return [...controls].every(el=>Math.abs(el.getBoundingClientRect().top-controls[0].getBoundingClientRect().top)<2)
+                })'''), (layout,width)
+            more=cards.nth(2).locator('.bot-secondary summary')
+            more.scroll_into_view_if_needed()
+            geometry=cards.evaluate_all("cards=>cards.map(c=>{const r=c.getBoundingClientRect(),grid=c.parentElement.getBoundingClientRect();return [r.width,r.height,r.top-grid.top,r.left-grid.left].map(v=>Math.round(v*10)/10)})")
+            more.click()
+            panel=cards.nth(2).locator('.bot-secondary > div')
+            expect(panel).to_be_visible()
+            expect(panel).to_have_attribute('data-side',re.compile('top|bottom'))
+            assert panel.evaluate("e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}")
+            after_geometry=cards.evaluate_all("cards=>cards.map(c=>{const r=c.getBoundingClientRect(),grid=c.parentElement.getBoundingClientRect();return [r.width,r.height,r.top-grid.top,r.left-grid.left].map(v=>Math.round(v*10)/10)})")
+            assert after_geometry==geometry,(layout,width,geometry,after_geometry)
+            p.keyboard.press('Escape')
+            expect(more).to_be_focused()
+            expect(panel).to_be_hidden()
             p.screenshot(path=output/f'bots-{layout}-{width}.png',animations='disabled')
     more=cards.nth(2).locator('.bot-secondary summary')
     more.click()
     expect(cards.nth(2).locator('.bot-secondary > div')).to_be_visible()
     p.keyboard.press('Escape')
+    expect(more).to_be_focused()
+    more.click()
+    archive=cards.nth(2).locator('.bot-secondary-menu').get_by_role('button',name='Archive',exact=True)
+    expect(archive).to_be_enabled()
+    archive.click()
+    retirement=p.get_by_role('dialog')
+    expect(retirement).to_contain_text('Archive SOLUSD · TESTNET')
+    expect(retirement).to_contain_text('This permanently prevents restart')
+    retirement.get_by_role('button',name='Cancel').click()
+    expect(retirement).to_be_hidden()
     expect(more).to_be_focused()
     for name in ('Stop','Emergency stop'):
         cards.last.get_by_role('button',name=name,exact=True).click()

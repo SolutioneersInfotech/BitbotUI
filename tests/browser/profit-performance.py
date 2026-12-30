@@ -119,6 +119,11 @@ with sync_playwright() as pw:
         expect(table.get_by_text(formatted,exact=True)).to_be_visible()
         expect(table.get_by_text(tiny,exact=True)).to_be_visible()
         expect(table.get_by_text("A verified current position mark is missing.",exact=True)).to_be_visible()
+        # Keep the unavailable reason visually attached to the value, with
+        # full explanation preserved and no horizontal page overflow.
+        reason=table.get_by_text("A verified current position mark is missing.",exact=True)
+        assert reason.evaluate("""e=>{const value=e.parentElement.getBoundingClientRect(),r=e.getBoundingClientRect();
+            return getComputedStyle(e).textAlign==='right'&&Math.abs(value.right-r.right)<2}""")
         expect(panel.get_by_text("Historical account realized P&L",exact=True)).to_be_visible()
         expect(panel.locator(".profit-history")).to_contain_text("Unavailable")
         expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()

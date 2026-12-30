@@ -29,7 +29,8 @@
 .bot-switch{display:inline-flex;justify-self:start;gap:3px;background:var(--astra-bg);padding:3px;border:1px solid var(--astra-line);border-radius:10px}
 .bot-switch .terminal-button[aria-pressed=true]{background:var(--astra-active);color:var(--astra-accent);border-color:var(--astra-accent)}
 .studio-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.studio-cards:has(details[open]) { align-items: start; }
+.studio-cards:has(details[open]:not(.bot-secondary)) { align-items: start; }
+.studio-cards .bot-card:has(.bot-secondary[open]) {position:relative;z-index:5;}
 .studio-cards .bot-card { container-type: inline-size; }
 .studio-cards:not(.studio-list) .bot-card { display: flex; flex-direction: column; }
 .studio-cards:not(.studio-list) .bot-card > .futures-actions { margin-top: auto; padding-top: 12px; }
@@ -91,9 +92,7 @@
 .terminal-shell.atlas .bot-card .bot-toolbar :is(.bot-commands button, button[aria-expanded], summary) { white-space:nowrap; padding-inline:4px; min-width:30px; font-size:var(--bot-action-size,12px); }
 .bot-toolbar .bot-commands button { flex:1 0 auto; }
 .bot-toolbar > button svg, .bot-toolbar summary svg { display:none; }
-.bot-toolbar .bot-secondary { display:contents; }
-.bot-toolbar .bot-secondary::details-content { flex-basis:100%; min-width:0; }
-.bot-toolbar .bot-secondary > div { flex-basis:100%; min-width:0; }
+.bot-toolbar .bot-secondary { display:block; position:relative; flex:0 0 auto; }
 @container bot-actions (max-width:390px) {
  .bot-toolbar .terminal-button { --bot-action-size:11px; }
 }
@@ -106,17 +105,23 @@
  .bot-toolbar > button svg, .bot-toolbar summary svg { display:block; }
 }
 @container bot-actions (max-width:350px) {
- .bot-toolbar .bot-commands button.terminal-button { --bot-action-size:0; gap:0; min-width:30px; }
+ .bot-toolbar .bot-commands button.terminal-button { --bot-action-size:11px; min-width:30px; flex:0 0 auto; }
+ .bot-toolbar .bot-commands button:has(.bot-emergency) { flex:1 0 auto; }
 }
 .bot-commands .bot-emergency { color:var(--astra-negative); }
 .bot-commands + button { margin-right:auto; }
 .bot-secondary{min-width:0}
 .bot-secondary summary{cursor:pointer}
 .bot-secondary summary:focus-visible{outline:2px solid var(--astra-focus)}
-.bot-secondary[open]{flex-basis:100%}
-.bot-secondary[open]>div{display:grid;gap:8px;padding:10px;background:var(--astra-bg);border-radius:8px;margin-top:6px}
-.bot-secondary[open]>div>div{display:flex;gap:8px;align-items:center}
-.bot-secondary[open] button{min-width:88px;justify-self:start}
+.terminal-shell .bot-secondary[open]>summary{margin-bottom:0}
+.bot-secondary[open]>.bot-secondary-menu{
+ position:absolute;top:calc(100% + 8px);right:0;z-index:6;width:min(24rem,100cqi);
+ display:grid;gap:10px;padding:12px;background:var(--astra-panel);border:1px solid var(--astra-line);
+ border-radius:8px;box-shadow:0 10px 30px rgb(0 0 0 / 25%);overflow:auto;overscroll-behavior:contain;
+}
+.bot-secondary[open]>.bot-secondary-menu[data-side="top"]{top:auto;bottom:calc(100% + 8px)}
+.bot-secondary[open]>.bot-secondary-menu>div{display:flex;gap:8px;align-items:center}
+.bot-secondary[open] button{min-width:88px;justify-self:start;flex:none}
 @container bot-desk (min-width:600px){.studio-cards:not(.studio-list){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container bot-desk (min-width:950px){.studio-cards:not(.studio-list){grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container bot-desk (min-width:1300px){.studio-cards:not(.studio-list){grid-template-columns:repeat(4,minmax(0,1fr))}}
