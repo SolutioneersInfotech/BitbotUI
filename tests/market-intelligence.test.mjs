@@ -5,7 +5,7 @@ import {createServer} from "vite";
 import {resolve} from "node:path";
 import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {marketNewsScope} from "../client/src/session/market-news-navigation.ts";
+import {marketNewsScope,marketNewsPreferenceKey} from "../client/src/session/market-news-navigation.ts";
 import {Workspace} from "../client/src/session/workspace.ts";
 import {formatLeverage} from "../client/src/components/terminal/financial.ts";
 import {MarketIntelligence} from "../client/src/api/futures-validated.generated.js";
@@ -31,6 +31,23 @@ test("news navigation is specific to the requesting session, workspace and Delta
  }
  for(const change of [{mode:"paper"},{provider:"other"},{accountId:"b"}]){
   assert.notEqual(marketNewsScope({session},{...choice,...change}),key);
+ }
+});
+
+test("automatic search follows a member and workspace across sign-ins only",()=>{
+ const session={userId:"member",tenantId:"tenant",sessionRevision:"1",expiresAt:"expiry",permissions:["account.read"]};
+ const choice={mode:"testnet",provider:"delta-india",id:"delta",accountId:"a"};
+ const key=marketNewsPreferenceKey({session},choice);
+ assert.ok(key);
+ assert.equal(marketNewsPreferenceKey({session:{...session,sessionRevision:"2",expiresAt:"later"}},choice),key);
+ for(const change of [{userId:"other"},{tenantId:"other"},{permissions:[]}]){
+  assert.notEqual(marketNewsPreferenceKey({session:{...session,...change}},choice),key);
+ }
+ assert.equal(marketNewsPreferenceKey({},choice),undefined);
+ assert.notEqual(marketNewsPreferenceKey({session,scope:{mode:"PAPER",accountId:"other"}},choice),key);
+ assert.notEqual(marketNewsPreferenceKey({session},{...choice,accountId:"other"}),key);
+ for(const change of [{mode:"paper"},{provider:"other"}]){
+  assert.equal(marketNewsPreferenceKey({session},{...choice,...change}),undefined);
  }
 });
 

@@ -27,7 +27,7 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
  import "./client/src/session/market-view.css";
  import {TerminalShell} from "./client/src/components/terminal/shell";
  import MarketView from "./client/src/session/market-view";
- import {marketNewsScope} from "./client/src/session/market-news-navigation";
+ import {marketNewsScope,marketNewsPreferenceKey,newsPreference} from "./client/src/session/market-news-navigation";
  import {useLocation} from "wouter";
  import {MarketIntelligence} from "./client/src/session/market-intelligence";
  const root=createRoot(document.querySelector("main"));
@@ -39,7 +39,7 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
  window.cached=()=>JSON.stringify(client.getQueryCache().getAll().map(q=>q.state.data));
  const answer="Ethereum · first line.\\nSecond line <b>plain</b>.";
  window.workspace={
-  snapshot:()=>({session:{userId:"member",tenantId:"t1",sessionRevision:2,expiresAt:"fixture",permissions:["account.read"]}}),
+  snapshot:()=>({session:{userId:window.member||"member",tenantId:window.tenant||"t1",sessionRevision:window.revisionId||2,expiresAt:"fixture",permissions:["account.read"]}}),
   marketBars:async()=>({bars:[]}),
   viewKey:k=>[k,window.scope],
   async getMarketIntelligence(q,signal,display){
@@ -73,7 +73,10 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
  };
  window.render=(symbol="ETHUSD",scope="t1",accountId="a")=>{
   window.scope=scope;
-  root.render(<QueryClientProvider client={client}><MarketIntelligence newsScope={JSON.stringify([scope,accountId])} choice={{mode:"testnet",provider:"delta-india",id:"delta",accountId}} symbol={symbol} frame="5m"/></QueryClientProvider>);
+  const choice={mode:"testnet",provider:"delta-india",id:"delta",accountId};
+  const preferenceKey=marketNewsPreferenceKey(window.workspace.snapshot(),choice);
+  const opening={scope:JSON.stringify([scope,accountId]),preferenceKey,modeAtArrival:newsPreference(preferenceKey)};
+  root.render(<QueryClientProvider client={client}><MarketIntelligence newsOpening={opening} choice={choice} symbol={symbol} frame="5m"/></QueryClientProvider>);
  };
  function Navigation(){
   const [path]=useLocation();
@@ -91,7 +94,8 @@ console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"), args=["--no-sandbox"])
     for width in (1440, 390):
-        page = browser.new_page(viewport={"width": width, "height": 920})
+        context = browser.new_context(viewport={"width": width, "height": 920})
+        page = context.new_page()
         page.set_default_timeout(4000)
         loads = []
         def respond(route):
@@ -238,6 +242,87 @@ with sync_playwright() as p:
             expect(button).to_be_visible()
             page.evaluate("refresh()")
             assert page.evaluate("requests") == 3
-        page.close()
+        # A saved choice works even on a fresh URL with no navigation history.
+        auto = page.get_by_role("combobox", name="Automatically load market news")
+        def fresh_visit(**flags):
+            page.goto("https://terminal.invalid/markets?symbol=ETHUSD")
+            page.evaluate("flags=>{history.replaceState(null,''); Object.assign(window,flags)}", flags)
+            page.add_style_tag(content=bundle["css"])
+            page.evaluate(bundle["js"])
+
+        fresh_visit()
+        expect(auto).to_have_value("navigation")
+        assert page.evaluate("requests") == 0
+        other = page.context.new_page()
+        other.route("**/*", respond)
+        other.goto("https://terminal.invalid/markets")
+        other.evaluate(bundle["js"])
+        other_control = other.get_by_role("combobox", name="Automatically load market news")
+        expect(other_control).to_have_value("navigation")
+        page.bring_to_front()
+        auto.focus()
+        page.keyboard.press("Home")
+        expect(frame).to_be_visible()
+        expect(auto).to_have_value("on")
+        assert page.evaluate("requests") == 1
+        assert page.evaluate("Object.entries(localStorage).filter(([k])=>k.includes('ta.market-news.')).map(([,v])=>v)") == ["on"]
+        assert page.evaluate("!JSON.stringify(localStorage).includes('Ethereum')")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        expect(other_control).to_have_value("on")
+        other.bring_to_front()
+        other.evaluate("refresh()")
+        assert other.evaluate("requests") == 0
+        other.close()
+        page.bring_to_front()
+        for flags in ({}, {"revisionId": 3}):
+            fresh_visit(**flags)
+            expect(auto).to_have_value("on")
+            expect(frame).to_be_visible()
+            for _ in range(3):
+                page.evaluate("refresh()")
+            assert page.evaluate("requests") == 1
+        for flags in ({"member": "other"}, {"tenant": "other"}):
+            fresh_visit(**flags)
+            expect(auto).to_have_value("navigation")
+            assert page.evaluate("requests") == 0
+        fresh_visit(denied=True)
+        expect(page.get_by_text("Technical sentiment",exact=True)).to_be_visible()
+        expect(auto).to_have_value("on")
+        expect(button).to_have_count(0)
+        assert page.evaluate("requests") == 0
+        fresh_visit(articles=True)
+        expect(feed.locator("article").first).to_contain_text("Article 0")
+        expect(auto).to_have_value("on")
+        assert page.evaluate("requests") == 0
+        # A fullscreen chart hides the panel. Defer search until it is visible.
+        page.goto("https://terminal.invalid/markets?symbol=ETHUSD")
+        page.evaluate("document.querySelector('main').hidden=true")
+        page.evaluate(bundle["js"])
+        page.wait_for_function("reads === 1")
+        page.evaluate("refresh()")
+        assert page.evaluate("requests") == 0
+        page.evaluate("document.querySelector('main').hidden=false;document.dispatchEvent(new Event('fullscreenchange'))")
+        expect(frame).to_be_visible()
+        auto.select_option("off")
+        page.reload()
+        page.evaluate(bundle["js"])
+        expect(auto).to_have_value("off")
+        expect(button).to_be_visible()
+        assert page.evaluate("requests") == 0
+        # Even with a matching history entry, another tab cannot start a search.
+        other = context.new_page()
+        other.route("**/*", respond)
+        other.goto("https://terminal.invalid/markets")
+        other.evaluate(bundle["js"])
+        other.get_by_role("combobox", name="Automatically load market news").select_option("on")
+        expect(auto).to_have_value("on")
+        page.bring_to_front()
+        page.evaluate("refresh()")
+        assert page.evaluate("requests") == 0
+        auto.select_option("off")
+        button.click()
+        expect(frame).to_be_visible()
+        expect(auto).to_have_value("off")
+        context.close()
         print(width, "passed")
     browser.close()

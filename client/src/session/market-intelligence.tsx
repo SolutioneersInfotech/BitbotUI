@@ -1,4 +1,4 @@
-import { markOpened, requestedNews } from "./market-news-navigation";
+import { markOpened, newsPreference, requestedNews, type NewsOpening, type NewsPreference } from "./market-news-navigation";
 import { NewsCards } from "./news-cards";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ChevronDown, Clock3, RefreshCw } from "lucide-react";
@@ -75,9 +75,37 @@ function RetryControl({ pending, onClick, newsLabel }: { pending: boolean; onCli
 type NewsEvidence = Pick<Evidence, "availability" | "news" | "asOf" | "revision">;
 type Search = (signal: AbortSignal) => Promise<NewsEvidence>;
 
-function NewsPanel({ data, message, search, opening }: { data?: Evidence; message?: string; search?: Search; opening?: string }) {
+function NewsPanel({ data, message, search, opening }: { data?: Evidence; message?: string; search?: Search; opening?: NewsOpening }) {
   // This is transient display state. Never give the search answer to QueryClient.
   const active = useRef<AbortController>();
+  const panel = useRef<HTMLElement>(null);
+  const enabledHere = useRef(false);
+  const preferenceKey = opening?.preferenceKey;
+  const [automatic, setAutomatic] = useState(() => preferenceKey ? newsPreference(preferenceKey) : undefined);
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => {
+    if (!preferenceKey) return;
+    const sync = (event: StorageEvent) => {
+      if (event.key === preferenceKey || event.key === null) {
+        enabledHere.current = false;
+        setAutomatic(newsPreference(preferenceKey));
+      }
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [preferenceKey]);
+
+  function choosePreference(value: NewsPreference) {
+    if (!preferenceKey) return;
+    try {
+      localStorage.setItem(preferenceKey, value);
+      enabledHere.current = value === "on";
+      setAutomatic(value);
+      setSaveFailed(false);
+    } catch {
+      setSaveFailed(true);
+    }
+  }
   const [result, show] = useState<NewsEvidence>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -114,10 +142,11 @@ function NewsPanel({ data, message, search, opening }: { data?: Evidence; messag
     }
   }
   useEffect(() => {
-    if (!opening || !requestedNews(opening)) return;
+    if (!opening || !requestedNews(opening, enabledHere.current)) return;
     const start = () => {
-      if (document.visibilityState !== "visible" || !requestedNews(opening)) return;
-      markOpened(opening);
+      if (document.visibilityState !== "visible" || !panel.current?.getClientRects().length ||
+          !requestedNews(opening, enabledHere.current)) return;
+      markOpened(opening.scope);
       if (data?.availability?.news === "grounding_display_required" && data.news.state === "unavailable" && search) {
         void requestNews();
       }
@@ -125,24 +154,40 @@ function NewsPanel({ data, message, search, opening }: { data?: Evidence; messag
     // Defer until mounted so development StrictMode cleanup can cancel the first pass.
     const timer = window.setTimeout(start, 0);
     document.addEventListener("visibilitychange", start);
+    document.addEventListener("fullscreenchange", start);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", start);
+      document.removeEventListener("fullscreenchange", start);
     };
-  }, [opening, data, search]);
+  }, [opening, data, search, automatic]);
 
   const newerFeed = data && result && data.asOf > result.asOf && data.news.state !== "unavailable";
   const evidence = !result?.news.grounding && newerFeed ? data : result ?? data;
   const news = evidence?.news;
-  return <section className="ws-panel" aria-busy={pending}>
+  return <section ref={panel} className="ws-panel" aria-busy={pending}>
     <div className="ta-intelligence-heading">
       <h2>Market news</h2>
       {search && <RetryControl pending={pending} onClick={() => {
-        if (opening) markOpened(opening);
+        if (opening) markOpened(opening.scope);
         void requestNews();
       }}
         newsLabel={pending ? "Searching…" : error || result?.news.state === "unavailable" ? "Retry news" : "Search news"}/>}
     </div>
+    {preferenceKey && <div className="ta-news-preference">
+      <label>
+        Automatically load market news
+        <select value={automatic} onChange={event => choosePreference(event.target.value as NewsPreference)}>
+          <option value="on">Every visit and reload</option>
+          <option value="navigation">Markets &amp; news navigation</option>
+          <option value="off">Manual only</option>
+        </select>
+      </label>
+      <small>{automatic === "on" ? "Includes fresh links and future sign-ins on this browser." :
+        automatic === "off" ? "Only Search news starts a Google search." :
+        "Search when opening Markets & news, choosing an instrument or reloading a requested view."} Google Search uses the workspace AI budget.</small>
+      {saveFailed && <small role="status">Couldn’t save this preference. Check browser storage settings.</small>}
+    </div>}
     {error && <p role="status">{error}</p>}
     {pending && news?.state === "unavailable" ? <p role="status">Searching for recent news…</p> : news?.grounding ? <>
       <small>Gemini · Google Search · Observed {news.observedAt === null ? "time unavailable" : utc(news.observedAt)}</small>
@@ -190,7 +235,7 @@ function SentimentGauge({ technical, stale }: { technical: NonNullable<Evidence[
 }
 
 export function IntelligencePanels({ data, message, frame, scope, search, control, opening }: {
-  data?: Evidence; message?: string; frame: Frame; scope?: string; search?: Search; control?: FrameControl; opening?: string;
+  data?: Evidence; message?: string; frame: Frame; scope?: string; search?: Search; control?: FrameControl; opening?: NewsOpening;
 }) {
   const tech = data?.technicalState !== "unavailable" && data?.technical;
   const deadline = tech ? tech.observedAt + frames[frame] * 1000 + 2000 : 0;
@@ -238,7 +283,7 @@ export function reusableFeed(data: Evidence | undefined, updated: number, now = 
     });
 }
 
-export function MarketIntelligence({ choice, symbol, frame: chart, newsScope }: { choice: Choice; symbol?: string; frame: Frame; newsScope?: string }) {
+export function MarketIntelligence({ choice, symbol, frame: chart, newsOpening }: { choice: Choice; symbol?: string; frame: Frame; newsOpening?: NewsOpening }) {
   const { workspace } = useSessionFoundation();
   const [value, change] = useState<Timeframe>("chart");
   const frame = value === "chart" ? chart : value;
@@ -261,13 +306,13 @@ export function MarketIntelligence({ choice, symbol, frame: chart, newsScope }: 
   const data = query.isError || rechecking ? undefined : query.data;
   const blocked = query.isError || data?.availability?.news === "permission_denied" ||
     data?.availability?.ai === "permission_denied";
-  const opening = data || query.isError ? newsScope : undefined;
+  const opening = data || query.isError ? newsOpening : undefined;
   return <section className="ta-intelligence">
     <div className="ta-intelligence-heading">
       <h2>{symbol} · Delta India TESTNET</h2>
       {query.isError && <RetryControl pending={query.isFetching} onClick={() => void query.refetch()}/>}
     </div>
-    <IntelligencePanels control={{ chart, value, change }} scope={JSON.stringify([queryKey, data?.revision, blocked])} opening={opening}
+    <IntelligencePanels control={{ chart, value, change }} scope={JSON.stringify([queryKey, data?.revision, blocked, opening?.scope])} opening={opening}
       search={!blocked && data ? signal => workspace.getMarketIntelligence(request, signal, "google-search-v2") : undefined}
       frame={frame} data={data}
       message={query.isError ? failure(query.error) : query.isPending || rechecking ? "Loading evidence…" : undefined}/>
