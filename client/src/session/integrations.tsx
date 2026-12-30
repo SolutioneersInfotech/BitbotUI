@@ -1,8 +1,9 @@
 import {TestnetSync,useTestnetBroker} from "./testnet-sync";
 import {DeltaKey} from "./delta-key";
 import {BrokerSetup} from "./broker-setup";
+import {BrokerOverlay} from "./broker-overlay";
 import {Confirm} from "./desk";
-import {useState, type ReactNode} from "react";
+import {useEffect,useState, type ReactNode} from "react";
 import {ArrowLeftRight, ChartNoAxesCombined, ListFilter, Wallet} from "lucide-react";
 import {Link} from "wouter";
 import {DataState} from "@/components/terminal/states";
@@ -153,16 +154,18 @@ function DeltaTestnetIntegration({active,selectDelta}:{active:boolean;selectDelt
     const {query,status:verifiedStatus,displayCurrent}=useTestnetBroker();
     const action=useFuturesAction();
     const [editing,setEditing]=useState(false);
-    const [apiKey,setApiKey]=useState("");
-    const [apiSecret,setApiSecret]=useState("");
-    const [accountId,setAccountId]=useState("");
+    const [validKey,setValidKey]=useState(false),[validSecret,setValidSecret]=useState(false),[validId,setValidId]=useState(true);
+    function changeEditing(next:boolean){
+        setValidKey(false);setValidSecret(false);setValidId(true);setEditing(next);
+    }
+    useEffect(()=>{if(query.isError||verifiedStatus?.enrolled&&verifiedStatus.state==="connected")changeEditing(false);},[query.isError,verifiedStatus?.enrolled,verifiedStatus?.state]);
 
     const key=workspace.viewKey("futures:PAPER:testnet-broker");
     const run=(kind:string,fn:(api:Awaited<ReturnType<typeof workspace.futures>>)=>Promise<Models["TestnetBrokerStatus"]>)=>{
         action.run(kind,async(api,signal)=>{
             const next=await fn(api);
             signal.throwIfAborted();
-            if(next.enrolled&&next.state==="connected")setEditing(false);
+            if(next.enrolled&&next.state==="connected")changeEditing(false);
             workspace.queries.setQueryData(key,next);
             void workspace.queries.invalidateQueries({queryKey:workspace.viewKey("futures:PAPER:testnet-bots")});
         });
@@ -179,7 +182,7 @@ function DeltaTestnetIntegration({active,selectDelta}:{active:boolean;selectDelt
                 </div>
                 <TestnetSync status={verifiedStatus} current={displayCurrent}/>
                 <FuturesData query={query}>{status=><>
-                {action.problem&&<DataState state="error">{action.problem}</DataState>}
+                {!editing&&action.problem&&<DataState state="error">{action.problem}</DataState>}
                 {!status.enrolled&&<p>Connect your Delta India demo account. Credentials are verified and encrypted on the server.</p>}
                 {!status.enrolled&&status.lastError&&<p role="alert">{status.lastError}</p>}
                 {status.enrolled&&<>
@@ -195,30 +198,31 @@ function DeltaTestnetIntegration({active,selectDelta}:{active:boolean;selectDelt
                         <Link href="/portfolio">Portfolio</Link><Link href="/Automation-page">Automation Studio</Link>
                     </div>}
                 </>}
-                {(!status.enrolled||status.state!=="connected")&&<>
-                <div className="broker-tools">
-                    <button type="button" className="delta-connect" aria-expanded={editing} disabled={!!action.busy}
-                        onClick={()=>{setApiKey("");setApiSecret("");setAccountId("");setEditing(!editing);}}>
-                        {editing?"Cancel":status.enrolled?"Update TESTNET credentials":"Connect TESTNET"}
-                    </button>
-                </div>
-                {editing&&<form className="delta-enroll" onSubmit={e=>{
+                {(!status.enrolled||status.state!=="connected")&&<BrokerOverlay open={editing} onOpenChange={changeEditing}
+                    disabled={!!action.busy} triggerClassName="delta-connect"
+                    trigger={status.enrolled?"Update TESTNET credentials":"Connect TESTNET"} title="Delta Exchange India · TESTNET"
+                    description="Use only India TESTNET keys. Credentials are verified and encrypted on the server.">
+                {editing&&<form className="delta-enroll" autoComplete="off" onSubmit={e=>{
                     e.preventDefault();
-                    const k=apiKey.trim(), s=apiSecret.trim(), a=accountId.trim();
+                    const form=e.currentTarget,data=new FormData(form);
+                    const value=(name:string)=>String(data.get(name)??"").trim();
+                    const k=value("apiKey"),s=value("apiSecret"),a=value("accountId");
                     if(k.length<8||s.length<8||action.busy||(a&&!/^\d+$/.test(a)))return;
-                    setApiKey("");setApiSecret("");setAccountId("");
+                    form.reset();setValidKey(false);setValidSecret(false);setValidId(true);
                     run("enroll",api=>api.testnetEnroll({provider:"delta-india",environment:"india-testnet",apiKey:k,apiSecret:s,...(a?{accountId:a}:{})}));
                 }}>
-                    <label>TESTNET API Key<input className="terminal-button" type="password" autoComplete="off" required minLength={8} value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label>
-                    <label>TESTNET API Secret<input className="terminal-button" type="password" autoComplete="off" required minLength={8} value={apiSecret} onChange={e=>setApiSecret(e.target.value)}/></label>
-                    <label>Numeric TESTNET user ID (optional)<input className="terminal-button" type="text" inputMode="numeric" pattern="[0-9]+" title="Digits only" autoComplete="off" value={accountId} onChange={e=>setAccountId(e.target.value)}/></label>
-                    <small>Use only India TESTNET keys. Sensitive fields clear on submission.</small>
-                    {accountId&&!/^\d+$/.test(accountId)&&<p role="alert">Use digits only for the optional user ID.</p>}
-                    <button className="terminal-button futures-primary" type="submit" disabled={Boolean(action.busy)||apiKey.trim().length<8||apiSecret.trim().length<8}>
+                    <label>TESTNET API Key<input name="apiKey" type="password" autoComplete="off" required minLength={8} spellCheck={false} onChange={e=>setValidKey(e.target.value.trim().length>=8)}/></label>
+                    <label>TESTNET API Secret<input name="apiSecret" type="password" autoComplete="off" required minLength={8} spellCheck={false} onChange={e=>setValidSecret(e.target.value.trim().length>=8)}/></label>
+                    <label>Numeric TESTNET user ID (optional)<input name="accountId" type="text" inputMode="numeric" pattern="[0-9]+" title="Digits only" autoComplete="off" onChange={e=>setValidId(!e.target.value.trim()||/^\d+$/.test(e.target.value.trim()))}/></label>
+                    <small>Sensitive fields clear on submission or close.</small>
+                    {!validId&&<p role="alert">Use digits only for the optional user ID.</p>}
+                    {action.problem&&<DataState state="error">{action.problem}</DataState>}
+                    <div className="broker-overlay-actions"><button type="button" onClick={()=>changeEditing(false)}>Cancel</button>
+                    <button type="submit" disabled={Boolean(action.busy)||!validKey||!validSecret||!validId}>
                         {action.busy==="enroll"?"Verifying…":"Verify & connect TESTNET"}
-                    </button>
+                    </button></div>
                 </form>}
-                </>}
+                </BrokerOverlay>}
                 </>}</FuturesData>
                 <BrokerSetup id="india-testnet" label="Delta India TESTNET"/>
             </section>

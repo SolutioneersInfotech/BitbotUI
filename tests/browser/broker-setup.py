@@ -1,5 +1,7 @@
 """Exercise the real Integrations cards with local discovery and no external requests."""
 import json
+import os
+import re
 import subprocess
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
@@ -79,7 +81,7 @@ hosts = {
     "Synthetic PAPER": [],
 }
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+    browser = p.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"), args=["--no-sandbox"])
     for width in (1440, 390):
         page = browser.new_page(viewport={"width": width, "height": 920})
         page.set_default_timeout(5000)
@@ -116,24 +118,33 @@ with sync_playwright() as p:
             assert set(link.get_attribute("rel").split()) == {"noopener", "noreferrer"}
         expect(card("kite-read").get_by_role("button", name="Connect")).to_be_enabled()
         up = card("upstox-read")
-        expect(up.get_by_role("button", name="Connect")).to_have_count(0)
-        up.locator(".broker-setup summary").press("Enter")
-        expect(up.get_by_text("Developer apps, create", exact=False)).to_be_visible()
-        up.locator(".personal-credentials summary").press("Enter")
-        expect(up.locator("code")).to_have_text("https://terminal.invalid/api/v1/broker-connections/upstox/callback")
-        up.locator("input[name=secret]").fill("discard-this")
+        expect(up.get_by_role("button", name=re.compile(r"^Connect(?: ↗)?$"))).to_have_count(0)
+        guide_trigger=up.get_by_role("button",name="Setup guide for upstox-read")
+        guide_trigger.press("Enter")
+        overlay=page.get_by_role("dialog")
+        expect(overlay.get_by_text("Developer apps, create", exact=False)).to_be_visible()
+        overlay.get_by_role("button",name="Close").click()
+        expect(overlay).to_have_count(0)
+        expect(guide_trigger).to_be_focused()
+        trigger=up.get_by_role("button",name="Set up connection")
+        trigger.press("Enter")
+        expect(overlay.locator("code")).to_have_text("https://terminal.invalid/api/v1/broker-connections/upstox/callback")
+        overlay.locator("input[name=secret]").fill("discard-this")
+        overlay.get_by_role("button",name="Cancel").click()
+        expect(overlay).to_have_count(0)
+        expect(trigger).to_be_focused()
         up.get_by_role("button", name="Sandbox").click()
         expect(up.locator(".personal-credentials")).to_have_count(0)
         up.get_by_role("button", name="Live · Read only").click()
-        up.locator(".personal-credentials summary").click()
-        expect(up.locator("input[name=secret]")).to_have_value("")
+        trigger.click()
+        expect(overlay.locator("input[name=secret]")).to_have_value("")
         for field in ("accountId", "clientId", "secret"):
-            up.locator(f"input[name={field}]").fill("SAMPLE12345")
-        up.locator("input[name=expires]").fill(page.evaluate("new Date(Date.now()+86400000).toISOString().slice(0,16)"))
-        up.get_by_role("checkbox").check()
-        up.get_by_role("button", name="Save securely").click()
+            overlay.locator(f"input[name={field}]").fill("SAMPLE12345")
+        overlay.locator("input[name=expires]").fill(page.evaluate("new Date(Date.now()+86400000).toISOString().slice(0,16)"))
+        overlay.get_by_role("checkbox").check()
+        overlay.get_by_role("button", name="Save securely").click()
         expect(up.get_by_text("Manage saved credentials")).to_be_visible()
-        expect(up.locator("input[name=secret]")).to_have_count(0)
+        expect(page.locator("input[name=secret]")).to_have_count(0)
         page.locator(".team-access summary").click()
         page.get_by_role("button", name="Create invite link").click()
         expect(page.get_by_role("link", name="Share by email")).to_be_visible()
@@ -143,17 +154,19 @@ with sync_playwright() as p:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.get_by_role("button", name="Crypto", exact=True).click()
         expect(up).to_have_count(0)
-        delta.locator("summary").press("Space")
-        expect(delta.get_by_text("Never enter production keys", exact=False)).to_be_visible()
-        delta.get_by_role("button", name="Connect TESTNET",exact=True).click()
-        expect(delta.get_by_role("button", name="Verify & connect TESTNET")).to_be_disabled()
+        delta.get_by_role("button",name="Setup guide for Delta India TESTNET").press("Space")
+        expect(overlay.get_by_text("Never enter production keys", exact=False)).to_be_visible()
+        overlay.get_by_role("button",name="Close").click()
+        expect(overlay).to_have_count(0)
         assert delta.evaluate("e=>e.closest('article').parentNode.classList.contains('broker-cards')")
-        delta.get_by_label("TESTNET API Key").fill("fixture-identifier")
-        delta.get_by_label("TESTNET API Secret").fill("fixture-signing")
-        delta.get_by_role("button", name="Verify & connect TESTNET").click()
+        delta.get_by_role("button", name="Connect TESTNET",exact=True).click()
+        expect(overlay.get_by_role("button", name="Verify & connect TESTNET")).to_be_disabled()
+        overlay.get_by_label("TESTNET API Key").fill("fixture-identifier")
+        overlay.get_by_label("TESTNET API Secret").fill("fixture-signing")
+        overlay.get_by_role("button", name="Verify & connect TESTNET").click()
         show = delta.get_by_role("button", name="Show API key", exact=False)
         expect(show).to_be_visible()
-        expect(delta.locator('input[type="password"]')).to_have_count(0)
+        expect(page.locator('input[type="password"]')).to_have_count(0)
         assert page.evaluate("window.reveals") == 0
         key = delta.locator(".broker-key code:visible")
         expect(key).to_contain_text("••••")
@@ -202,8 +215,9 @@ with sync_playwright() as p:
         expect(page.locator('input[type="password"]')).to_have_count(0)
         limited = card("Delta Exchange India · TESTNET")
         expect(limited.locator(".broker-setup a")).to_have_count(2)
-        limited.locator("summary").press("Enter")
-        expect(limited.get_by_text("This session cannot link", exact=False)).to_be_visible()
+        limited.get_by_role("button",name="Setup guide for Delta India TESTNET").press("Enter")
+        expect(overlay.get_by_text("This session cannot link", exact=False)).to_be_visible()
+        overlay.get_by_role("button",name="Close").click()
         assert page.evaluate("window.commands") == []
         print(f"{width}px passed")
         page.close()
