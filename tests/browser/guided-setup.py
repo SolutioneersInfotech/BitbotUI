@@ -147,8 +147,12 @@ with sync_playwright() as pw:
         expect(wizard).to_contain_text("Second wallet")
         expect(page.locator(".atlas-mode")).to_contain_text("Second wallet")
         # Traverse the existing draft only; never submit or start a bot.
-        for _ in range(5):wizard.get_by_role("button",name="Continue",exact=True).click()
-        expect(wizard.get_by_role("button",name="Create stopped bot",exact=True)).to_be_visible()
+        for _ in range(3):wizard.get_by_role("button",name="Continue",exact=True).click()
+        # Existing PAPER validator requires at least four whole digits even
+        # when the synthetic fixture advertises a lower floor.
+        wizard.get_by_label("Virtual capital · USD",exact=True).fill("1000")
+        for _ in range(2):wizard.get_by_role("button",name="Continue",exact=True).click()
+        expect(wizard.get_by_role("button",name="Create stopped bot",exact=True)).to_be_enabled()
         expect(wizard).to_contain_text("Second wallet")
         assert posts==[],posts
         wizard.get_by_role("button",name="Close bot setup").click()
