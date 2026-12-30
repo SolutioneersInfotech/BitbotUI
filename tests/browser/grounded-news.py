@@ -294,6 +294,8 @@ with sync_playwright() as p:
             trigger.click()
             dialog = tab.get_by_role("dialog", name="Market settings")
             expect(dialog).to_be_visible()
+            # Wait for Radix autofocus, which establishes the active modal and keyboard scope.
+            expect(dialog.get_by_role("button",name="Close market settings")).to_be_focused()
             expect(dialog.get_by_role("group",name="Automatically load market news")).to_be_visible()
             expect(dialog.locator(f'input[value="{selected}"]')).to_be_checked()
             assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth")
@@ -307,9 +309,22 @@ with sync_playwright() as p:
         def fresh_visit(**flags):
             page.goto("https://terminal.invalid/markets?symbol=ETHUSD")
             page.evaluate("flags=>{history.replaceState(null,''); Object.assign(window,flags)}", flags)
+            if flags.get("withoutDocumentEscape"):
+                # Simulate a newly reopened Radix layer missing its document capture callback.
+                # React's dialog-local keyboard event still follows normal browser propagation.
+                page.evaluate("""() => {
+                    const add = document.addEventListener.bind(document);
+                    document.addEventListener = (type, listener, options) => {
+                        if (type === "keydown" && (options === true || options?.capture)) return;
+                        add(type, listener, options);
+                    };
+                }""")
             page.add_style_tag(content=bundle["css"])
             page.evaluate(bundle["js"])
 
+        fresh_visit(withoutDocumentEscape=True)
+        settings(page, "navigation")
+        assert page.evaluate("requests") == 0
         fresh_visit()
         selector = page.get_by_label("Sentiment timeframe")
         selector.select_option("1h")
@@ -338,6 +353,8 @@ with sync_playwright() as p:
         page.get_by_role("button", name="Market settings").click()
         page.get_by_role("radio", name="Every visit and reload").check()
         page.get_by_role("button", name="Cancel").click()
+        expect(page.get_by_role("dialog",name="Market settings")).to_have_count(0)
+        expect(page.get_by_role("button",name="Market settings")).to_be_focused()
         settings(page, "navigation")
         assert page.evaluate("requests") == 0
         other = page.context.new_page()
