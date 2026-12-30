@@ -126,11 +126,22 @@ export function useTableWindow(total:number) {
     const onScroll:UIEventHandler<HTMLDivElement>=({currentTarget:table})=>{
         if(table.scrollHeight-table.clientHeight-table.scrollTop<=100)loadMore();
     };
-    return {shown,onScroll,loadMore};
+    const scrollRef=useRef<HTMLDivElement>(null);
+    useEffect(()=>{
+        const table=scrollRef.current;
+        if(!table||shown>=total)return;
+        // Tall ledgers may fit an entire batch without ever firing a scroll event.
+        const observer=new ResizeObserver(()=>{
+            if(table.clientHeight && table.scrollHeight<=table.clientHeight)setLimit(shown+rowBatch);
+        });
+        observer.observe(table);
+        return ()=>observer.disconnect();
+    },[shown,total]);
+    return {shown,onScroll,scrollRef};
 }
 
-export function Table({labels,children,label,onScroll}:{labels:string[];children:ReactNode;label:string;onScroll?:UIEventHandler<HTMLDivElement>}) {
-    return <div className="futures-table-scroll" onScroll={onScroll} tabIndex={0} role="region" aria-label={label}>
+export function Table({labels,children,label,onScroll,scrollRef}:{scrollRef?:React.Ref<HTMLDivElement>;labels:string[];children:ReactNode;label:string;onScroll?:UIEventHandler<HTMLDivElement>}) {
+    return <div ref={scrollRef} className="futures-table-scroll" onScroll={onScroll} tabIndex={0} role="region" aria-label={label}>
         <table className="futures-table"><thead><tr>{labels.map(title=><th scope="col" key={title}>{title}</th>)}</tr></thead>
         <tbody>{children}</tbody></table>
     </div>;
