@@ -21,7 +21,7 @@ test("scoped read receipts refresh both inboxes and cursor pages, failed writes 
         if(pathname==="/api/v1/session")return Response.json(session);
         if(pathname==="/api/v1/notifications"){
             if(request.method==="POST"){assert.deepEqual(await request.json(),{action:"read",id:inboxNotice.id});read=true;}
-            return Response.json({...inboxPage,items:[{...inboxNotice,read}],unreadCount:read?40:41});
+            return Response.json({...inboxPage,items:[{...inboxNotice,source:"synthetic",category:"picks",type:"PICK_NEW",hypothetical:true,read}],unreadCount:read?40:41});
         }
         assert.equal(pathname,"/api/v1/expert-picks");
         assert.equal(request.headers.get("X-CSRF-Token"),session.csrfToken);
@@ -114,7 +114,8 @@ test("operational member need not have picks; authoritative unread and opaque fi
 
 test("malformed/cross-filter inbox projections never become successful state",async t=>{
  let output=inboxPage;
- const workspace=new Workspace("https://workspace.invalid",async req=>new URL(req.url).pathname.endsWith("/session")?Response.json(operational()):Response.json(output));
+ let session=operational();
+ const workspace=new Workspace("https://workspace.invalid",async req=>new URL(req.url).pathname.endsWith("/session")?Response.json(session):Response.json(output));
  t.after(()=>workspace.dispose());await workspace.refresh();
  for(const bad of [{...inboxPage,unreadCount:0},{...inboxPage,muted:["risk"]},{...inboxPage,items:[inboxNotice,inboxNotice]},
      {...inboxPage,items:[{...inboxNotice,environment:"india-testnet"}]},{...inboxPage,items:[{...inboxNotice,hypothetical:true}]},
@@ -122,6 +123,11 @@ test("malformed/cross-filter inbox projections never become successful state",as
      output=bad;await assert.rejects(workspace.notifications());
  }
  output=inboxPage;await assert.rejects(workspace.notifications({category:"broker"}));await assert.rejects(workspace.notifications({cursor}));
+ const synthetic={...inboxNotice,source:"synthetic",category:"picks",type:"PICK_NEW",hypothetical:true};
+ output={...inboxPage,items:[synthetic]};await assert.rejects(workspace.notifications());
+ const legacy={...inboxNotice,source:"legacy"};output={...inboxPage,items:[legacy]};assert.equal((await workspace.notifications()).items[0].source,"legacy");
+ session={...session,permissions:["account.read","picks.read"]};await workspace.refresh();
+ await assert.rejects(workspace.notifications());output={...inboxPage,items:[synthetic]};assert.equal((await workspace.notifications()).items[0].source,"synthetic");
 });
 
 test("bell uses global unread even when current page contains no unread, and grants/provenance are scoped",async t=>{

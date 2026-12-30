@@ -67,8 +67,11 @@ export function NotificationCentre({workspace,delivery}:{workspace:Workspace;del
         enabled:eligible&&open&&filtered,staleTime:15000,refetchInterval:60000,refetchIntervalInBackground:false,retry:false});
     const query=filtered?filteredQuery:base;
     // Never present cached data as current after a failed or denied read.
-    const board=base.isSuccess&&query.isSuccess?query.data:undefined;
     const root=base.isSuccess?base.data:undefined;
+    // A cross-tab or streamed preference update can arrive before the current
+    // filtered page. Suppress its old rows until both views agree.
+    const preferencesAgree=!!root&&!!query.data&&signature(root.muted)===signature(query.data.muted);
+    const board=base.isSuccess&&query.isSuccess&&preferencesAgree?query.data:undefined;
     const unread=root?.unreadCount;
     const muted=root?.muted??[];
     const mutedKey=signature(muted);
@@ -158,7 +161,7 @@ export function NotificationCentre({workspace,delivery}:{workspace:Workspace;del
                 </select></label>
             </div>
             {failed&&<p role="alert">Could not confirm the inbox change. Refresh and try again.</p>}
-            {(base.isPending||query.isPending)?<p role="status">Loading notifications…</p>:!board?
+            {(base.isPending||query.isPending||root&&query.isSuccess&&!preferencesAgree&&query.isFetching)?<p role="status">Loading notifications…</p>:!board?
                 <p role="alert">Notifications unavailable. Refresh the inbox{filter.cursor?" or return to the first page":""}.</p>:
                 !board.items.length?<p role="status">No notifications on this page.</p>:
                 <ul>{board.items.map(n=>{

@@ -323,7 +323,7 @@ export class Workspace {
             await this.checked(this.futuresClient.POST("/notifications",{...this.options(),params:{header:this.headers()},body:command}),picksValidate.NotificationPage,true,true):
             await this.checked(this.futuresClient.GET("/notifications",{...this.options(),params:{query:filters}}),picksValidate.NotificationPage,true,true);
         if(generation!==this.generation)throw Error("Scope changed");
-        if(!coherentNotificationPage(result,command?{}:filters))throw Error("Invalid inbox response");
+        if(!coherentNotificationPage(result,command?{}:filters,session.permissions))throw Error("Invalid inbox response");
         if(command){
             // The mutation returns the authorized unfiltered page; old pick
             // history shares its read flags, not the new mute preferences.

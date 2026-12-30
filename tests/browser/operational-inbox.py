@@ -27,7 +27,7 @@ with sync_playwright() as pw:
             items=[item(i) for i in range(20)]+[item(20,"testnet","execution","ORDER_UNCERTAIN",False),
                 item(21,"testnet","execution","PARTIAL_FILL",False),item(22,"paper","risk","RISK_HALT",False)],
             muted=[],deny=False,fail=False)
-        calls=[];mutations=[];external=[];errors=[];watches=[]
+        calls=[];mutations=[];external=[];errors=[];watches=[];held=[]
         page.on("pageerror",lambda e:errors.append(str(e)))
         def scope():return dict(tenantId=state["tenant"],accountId=state["account"],mode="PAPER")
         def inbox(q):
@@ -61,6 +61,7 @@ with sync_playwright() as pw:
                     else:raise AssertionError(cmd)
                     return r.fulfill(json=inbox({}))
                 assert req.method=="GET" and set(q)<=set(["category","severity","cursor"])
+                if state.get("hold_filtered") and "category" in q:held.append((r,q));return
                 return r.fulfill(json=inbox(q))
             if key=="/ws-tickets":
                 assert req.method=="POST";return r.fulfill(json=dict(ticket=uid(),expiresAt=expiry,path="/ws/v1"))
@@ -148,6 +149,21 @@ with sync_playwright() as pw:
         drawer.get_by_label("Category",exact=True).select_option("execution")
         expect(drawer.get_by_text("Partial fill observed")).to_be_visible()
         expect(drawer.get_by_text("Review bot protection after a worker warning")).to_have_count(0)
+        # Another tab changes authoritative muted categories. Hold the filtered
+        # reply while the digest updates the base page; its cached rows must vanish.
+        state["muted"]=["execution"];state["hold_filtered"]=True;change_digest("c")
+        expect(drawer.get_by_text("Notification preferences · 1 muted")).to_be_visible()
+        expect(drawer.get_by_text("Partial fill observed")).to_have_count(0)
+        for _ in range(100):
+            if held:break
+            page.wait_for_timeout(50)
+        assert held,"The filtered page refresh must still be pending"
+        state["hold_filtered"]=False
+        for response,query in held:response.fulfill(json=inbox(query))
+        held.clear()
+        expect(drawer.get_by_text("No notifications on this page.")).to_be_visible()
+        state["muted"]=[];change_digest("d")
+        expect(drawer.get_by_text("Partial fill observed")).to_be_visible()
         for _ in range(8):
             page.keyboard.press("Tab");assert drawer.evaluate("e=>e.contains(document.activeElement)"),width
         # Change authenticated tenant and permissions while drawer open; the old page must vanish.
