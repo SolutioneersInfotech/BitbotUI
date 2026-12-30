@@ -150,10 +150,10 @@ export function NotificationCentre({workspace,delivery}:{workspace:Workspace;del
                 {draft&&!draftCurrent&&pending!=="preferences"&&<p role="status">Preferences changed. Review the current categories before saving.</p>}
             </details>}
             <div className="notice-filters">
-                <label>Category<select value={filter.category??""} onChange={event=>setFilter({...filter,category:event.target.value as Category||undefined,cursor:undefined})}>
+                <label>Category<select aria-label="Category" value={filter.category??""} onChange={event=>setFilter({...filter,category:event.target.value as Category||undefined,cursor:undefined})}>
                     <option value="">All categories</option>{(Object.keys(categories) as Category[]).map(c=><option key={c} value={c}>{categories[c]}</option>)}
                 </select></label>
-                <label>Severity<select value={filter.severity??""} onChange={event=>setFilter({...filter,severity:event.target.value as Notice["severity"]||undefined,cursor:undefined})}>
+                <label>Severity<select aria-label="Severity" value={filter.severity??""} onChange={event=>setFilter({...filter,severity:event.target.value as Notice["severity"]||undefined,cursor:undefined})}>
                     <option value="">All severities</option><option value="info">Info</option><option value="warning">Warning</option><option value="critical">Critical</option>
                 </select></label>
             </div>
