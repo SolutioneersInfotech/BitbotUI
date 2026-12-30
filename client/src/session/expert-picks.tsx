@@ -2,6 +2,7 @@ import {categoryName,PickRefresh,PickStrategyGuide,PickStrategySelect,pickReason
 import {strategyName} from "./strategy-registry";
 import {MarketScannerSettings} from "./picks-settings";
 import {MarketPicks} from "./market-picks";
+import {TradeAstraPicks} from "./tradeastra-picks";
 import {standardEnabled} from "./demo-gate";
 import PickChart from "./pick-chart-comparison";
 import {authorizedFrame} from "./pick-chart-state";
@@ -68,14 +69,14 @@ function Opportunity({pick,busy,onAlert,onPreview,archiveOnly=false}:{pick:Exper
 
 function LockedSource({kind}:{kind:"market"|"private"|"settings"}){
     const description={
-        market:"TradeAstra Picks requires Expert Picks read permission and qualified market data rights. Ask your workspace administrator to review access. No broker connection is required.",
+        market:"The workspace scanner requires Expert Picks read permission and qualified market data rights. Ask your workspace administrator to review access. No broker connection is required.",
         private:"Historical synthetic records and notifications require Expert Picks read permission.",
         settings:"Scanner settings require Expert Picks read permission and separately approved scanner rights.",
     }[kind];
-    return <section className="terminal-page expert-picks"><header className="picks-heading"><div><h2>{kind==="market"?"TradeAstra Picks":kind==="settings"?"Scanner settings":"Historical records"}</h2>
+    return <section className="terminal-page expert-picks"><header className="picks-heading"><div><h2>{kind==="market"?"Workspace scanner":kind==="settings"?"Scanner settings":"Historical records"}</h2>
         <p>{kind==="market"?"In-house strategy research · qualified market data only":"Workspace-authorized tools"}</p></div></header>
         <div className="terminal-panel pick-source-summary"><div>
-        <span className="pick-source-pill">Access pending</span><strong>{kind==="market"?"Market picks not authorized for this workspace":"Source unavailable"}</strong>
+        <span className="pick-source-pill">Access pending</span><strong>{kind==="market"?"Workspace scanner not authorized for this workspace":"Source unavailable"}</strong>
         <p>{description}</p><p>No unverified signals, estimated prices or invented opportunities are shown.</p>
         <div className="pick-actions">{kind!=="market"&&<Link href="/expert-picks" className="terminal-button">TradeAstra Picks</Link>}<Link href="/settings" className="terminal-button">Workspace settings</Link></div></div>
     </div></section>;
@@ -87,6 +88,7 @@ export default function ExpertPicks(){
     const picks=permissions.includes("picks.read"),alerts=permissions.includes("notifications.manageOwn");
     const params=new URLSearchParams(useSearch());
     const hasPick=params.has("pickId"),settings=params.get("view")==="settings"&&!hasPick;
+    const scopedScanner=(params.get("view")==="workspace-scanner"||params.get("view")==="market")&&!hasPick;
     // Explicit legacy bookmarks and notification handoff continue to open
     // authorized synthetic history, not a user-facing discovery source tab.
     const archiveOnly=hasPick||params.get("view")==="archive"||params.get("view")==="simulation"||params.get("section")==="inbox";
@@ -96,16 +98,18 @@ export default function ExpertPicks(){
       <header className="terminal-page picks-discovery-header">
         <div><h1>Expert Picks</h1><p>Strategy-generated opportunities on qualified market data. Hypothetical plans, not investment recommendations or execution instructions.</p></div>
         <nav className="pick-source-nav" aria-label="Expert Picks source">
-          <Link className="pick-source-tab" href="/expert-picks" aria-label="TradeAstra Picks" aria-current={!settings&&!archive?"page":undefined}><strong>TradeAstra Picks</strong><small>In-house scanner · qualified data only</small></Link>
+          <Link className="pick-source-tab" href="/expert-picks" aria-label="TradeAstra Picks" aria-current={!settings&&!archive&&!scopedScanner?"page":undefined}><strong>TradeAstra Picks</strong><small>In-house scanner · qualified data only</small></Link>
         </nav>
         {picks&&<nav className="pick-secondary-nav" aria-label="Workspace picks tools">
           {alerts&&<Link href="/expert-picks?view=archive&section=inbox" aria-current={archive?"page":undefined}>Historical inbox &amp; preferences</Link>}
-          <Link href="/expert-picks?view=settings" aria-current={settings?"page":undefined}>Scanner settings</Link>
+          <Link href="/expert-picks?view=workspace-scanner" aria-current={scopedScanner?"page":undefined}>Workspace scanner</Link>
+          <Link href="/expert-picks?view=settings" aria-current={settings?"page":undefined}>Workspace scanner settings</Link>
         </nav>}
       </header>
       {settings?(picks?<MarketScannerSettings/>:<LockedSource kind="settings"/>):
         archive?(picks?<Simulation archiveOnly={archiveOnly}/>:<LockedSource kind="private"/>):
-        picks?<MarketPicks/>:<LockedSource kind="market"/>}
+        scopedScanner?(picks?<MarketPicks initialHistory={params.get("section")==="history"}/>:<LockedSource kind="market"/>):
+        <TradeAstraPicks workspaceScanner={picks}/>}
     </>;
 }
 

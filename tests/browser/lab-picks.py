@@ -19,7 +19,8 @@ def handle(route):
     if key=="/session":return route.fulfill(json=dict(tenantId=tenant,userId=member,sessionRevision="1",expiresAt=expiry,csrfToken="a"*43,permissions=["catalog.read","account.read","picks.read"]))
     if key in ("/expert-picks/lab","/expert-picks/discovery"):
         raise AssertionError("Retired user-facing source was read: "+key)
-    if key=="/expert-picks/market-data":return route.fulfill(json=dict(available=False,asOf=int(datetime.now(timezone.utc).timestamp()*1000),scans=[],items=[],nextCursor=None,chart=None))
+    if key=="/expert-picks/intelligence":return route.fulfill(json=dict(source="tradeastra",status="unavailable",reason="licensed_source_required",sourceCount=0,healthyCount=0,asOf=None,items=[]))
+    if key=="/expert-picks/market-data":raise AssertionError("Workspace scanner called from shared default")
     if key=="/expert-picks/settings":return route.fulfill(json=dict(featureEnabled=True,reason="no_approved_rights",scans=[]))
     if key=="/expert-picks":return route.fulfill(json=dict(items=[],notifications=[],subscribed=False,nextCursor=None,origin="SIMULATED",capabilities=dict(preview=False,externalDelivery=False),count=0))
     if key=="/tenants":return route.fulfill(json=dict(items=[dict(tenantId=tenant,displayName="Market workspace",state="active")]))
@@ -38,16 +39,17 @@ with sync_playwright() as pw:
         expect(page.get_by_role("heading",name="Expert Picks",exact=True).or_(tour).first).to_be_visible()
         if tour.count():tour.get_by_role("checkbox",name="Don't show again").check();tour.get_by_role("button",name="Skip tour").click()
         expect(page.get_by_role("link",name="TradeAstra Picks",exact=True)).to_have_attribute("aria-current","page")
-        expect(page.get_by_text("No approved market data rights",exact=False)).to_be_visible()
+        expect(page.get_by_text("No licensed market-data source is configured",exact=False)).to_be_visible()
         assert page.get_by_role("navigation",name="Expert Picks source").get_by_role("link").count()==1
         expect(page.get_by_role("link",name="LAB replay",exact=False)).to_have_count(0)
         expect(page.get_by_role("link",name="Simulation discovery",exact=False)).to_have_count(0)
         expect(page.locator(".pick-card")).to_have_count(0)
     page.set_viewport_size({"width":390,"height":844});assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-    assert "/expert-picks/market-data" in calls and not any(k in ("/expert-picks/lab","/expert-picks/discovery") for k in calls),calls
+    assert "/expert-picks/intelligence" in calls and not any(k in ("/expert-picks/lab","/expert-picks/discovery","/expert-picks/market-data") for k in calls),calls
     assert not posts and not errors and not external,(posts,errors,external);browser.close()
 print("PASS retired LAB/discovery aliases resolve to real in-house Picks, no synthetic source calls or fabricated broker tab, no rights state")
 
 # Existing hosted entry keeps all independent intelligence/Strategies regressions.
 subprocess.run([sys.executable,str(Path(__file__).with_name("intelligence-ux.py"))],check=True)
+subprocess.run([sys.executable,str(Path(__file__).with_name("tradeastra-intelligence.py"))],check=True)
 subprocess.run([sys.executable,str(Path(__file__).with_name("strategy-backtests.py"))],check=True)

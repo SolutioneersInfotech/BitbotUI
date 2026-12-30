@@ -1,0 +1,14 @@
+.tradeastra-intelligence .intelligence-source {display:grid;gap:.5rem;padding:.85rem 1rem;min-width:0}
+.tradeastra-intelligence .intelligence-source strong {font-size:1rem}
+.tradeastra-intelligence .intelligence-source p {font-size:.8rem;line-height:1.45;color:var(--astra-muted);overflow-wrap:anywhere}
+.intelligence-pick {gap:.8rem}
+.intelligence-pick .intelligence-confidence {display:grid;gap:.35rem;border:1px solid var(--astra-line);background:var(--astra-raised);border-radius:8px;padding:.65rem;min-width:0}
+.intelligence-confidence strong {font-size:.95rem}
+.intelligence-confidence p,.intelligence-availability p,.intelligence-votes {font-size:.8rem;line-height:1.5;overflow-wrap:anywhere}
+.intelligence-confidence p,.intelligence-availability p {color:var(--astra-muted)}
+.intelligence-availability {display:grid;gap:.35rem}
+.intelligence-votes {display:grid;gap:.5rem;margin:.5rem 0}
+.intelligence-votes li {display:grid;gap:.15rem}
+.intelligence-votes li span {color:var(--astra-muted)}
+.tradeastra-intelligence .picks-filters input {background:var(--astra-panel);border:1px solid var(--astra-line);color:var(--astra-ink);padding:.45rem;border-radius:6px;min-width:0}
+@media(max-width:520px){.intelligence-pick .pick-levels{grid-template-columns:1fr}}

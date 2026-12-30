@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "4b12fc64780b8efdfa6fc47db2a17f491940431da4ed42bef983ae860da3c5e8" as const;
+export const futuresContractDigest = "ecb93d600ade7ec4ef5b1f32f2ea2563a8a16a8c2211d96c7393f57a6b5f3c5b" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1377,6 +1377,26 @@ export interface paths {
         put?: never;
         /** @description Read-only workspace questions. No trading commands or conversation persistence. Optional AI can classify approved vocabulary only. */
         post: operations["askAstra"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expert-picks/intelligence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read shared licensed real-source TradeAstra research picks for active authenticated memberships
+         * @description Shared read-only, licensed real-source TradeAstra research board. No private broker account, synthetic fallback, or execution authority.
+         */
+        get: operations["getTradeAstraPicks"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3625,6 +3645,71 @@ export interface components {
                 label: string;
                 value: string;
             }[];
+        };
+        TradeAstraPickBoard: {
+            /** @enum {string} */
+            source: "tradeastra";
+            /** @enum {string} */
+            status: "unavailable" | "warming" | "ready" | "degraded";
+            reason: ("licensed_source_required" | "scanner_disabled" | "source_degraded" | "source_warming" | "capacity_configuration_invalid") | null;
+            sourceCount: number;
+            healthyCount: number;
+            asOf: number | null;
+            items: components["schemas"]["TradeAstraPick"][];
+        };
+        TradeAstraPick: {
+            id: string;
+            /** @enum {string} */
+            model: "tradeastra-consensus.1";
+            provider: string;
+            environment: string;
+            instrumentKey: string;
+            productRevision: string;
+            symbol: string;
+            /** @enum {string} */
+            quoteCurrency: "USD";
+            /** @enum {string} */
+            timeframe: "5m" | "15m" | "30m" | "1h" | "1d";
+            cut: number;
+            publishedAt: number;
+            expiresAt: number;
+            /** @enum {string} */
+            direction: "BUY" | "SELL";
+            votes: {
+                /** @enum {string} */
+                strategy: "TA-001.futures@1" | "TA-002.futures@1" | "TA-003.futures@1" | "TA-004.futures@1";
+                /** @enum {string} */
+                direction: "BUY" | "SELL" | "NONE";
+                reason: string;
+            }[];
+            entryRange: {
+                low: string;
+                high: string;
+            };
+            stop: string;
+            targets: string[];
+            costPerUnit: string;
+            confidence: components["schemas"]["TradeAstraPickConfidence"];
+            leverageSuggestion: null;
+            /** @enum {string} */
+            leverageReason: "venue_margin_and_liquidation_model_required";
+            /** @enum {string} */
+            llmValidation: "disabled";
+            /** @constant */
+            hypothetical: true;
+            /** @enum {string} */
+            executionAuthority: "NONE";
+        };
+        TradeAstraPickConfidence: {
+            /** @enum {string} */
+            kind: "prospective_net_directional_frequency";
+            samples: number;
+            successes: number;
+            missing: number;
+            ratePct: number | null;
+            confidencePct: number | null;
+            intervalPct: number[] | null;
+            reason: ("insufficient_prospective_samples" | "insufficient_observation_coverage") | null;
         };
     };
     responses: never;
@@ -6610,6 +6695,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                 };
+            };
+        };
+    };
+    getTradeAstraPicks: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Licensed research board or explicit unavailable state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeAstraPickBoard"];
+                };
+            };
+            /** @description Unavailable, denied or invalid request */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

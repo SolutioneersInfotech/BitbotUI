@@ -94,7 +94,7 @@ export function guideSteps(permissions: readonly string[]): GuideStep[] {
       bullets: [
         ...(accountRead?["Technical Analysis shows available price charts and instrument information."]:[]),
         ...(access.research?["Research views help you inspect supported strategy configurations; backtest runs require additional permission."]:[]),
-        "TradeAstra Picks shows in-house strategy research only where market data rights and workspace access are verified. A broker connection does not itself grant publication rights; signals do not guarantee returns.",
+        "TradeAstra Picks shows in-house research only from licensed, qualified market data. No broker connection is required; any separately authorized workspace scanner has its own data rights. Signals do not guarantee returns.",
         "Missing or unavailable features require an authorized workspace, not a change to your sign-in."
       ],
       links: marketLinks,
