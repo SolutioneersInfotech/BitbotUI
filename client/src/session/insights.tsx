@@ -6,6 +6,7 @@ import {Metrics,Table,type Models} from "./futures/shared";
 import {TestnetProjection} from "./integrations";
 import MarketView from "./market-view";
 import {Activity,events} from "./activity";
+import {TestnetProfitPerformance} from "./profit-performance";
 import {reasonText,type Life} from "./retirement-state";
 import type {Destination} from "./standard-routes";
 import {priority,useLayoutSwitch,type Row} from "./desk";
@@ -119,7 +120,6 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
  const ledger=events(bots,account,rows);
  const wallet=account?.balances.find(b=>b.asset==="USD");
  const currency=account?.pnl.currency?" "+account.pnl.currency:"";
- const pnl=<Metrics items={[{label:"Realized P&L",value:amount(account?.pnl.realized,currency)},{label:"Unrealized P&L",value:amount(account?.pnl.unrealized,currency)}]}/>;
  const problems=entries.filter(priority).sort((a,b)=>priority(a)-priority(b));
  const archived=rows.filter(r=>r.quarantined&&r.lifecycle==="archived");
  const alerts=<section className="ws-panel ws-alerts"><h2>Needs attention</h2>
@@ -140,8 +140,7 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
   case "/markets":return null;
   case "/strategies":return <Strategies ready={!!account&&complete} mode="testnet" items={board.strategies.map(s=>({...s,frames:board.frames,instruments:account&&complete?eligible.map(i=>i.symbol):[]}))}/>;
   case "/flight-recorder":return <>{!account&&<p>Open orders unavailable until verified. Showing journal evidence only.</p>}<Activity items={ledger}/></>;
-  case "/profit":return <><section className="ws-panel"><h2>Account performance</h2>{pnl}<p>Settlement and period returns are unavailable. Filtering changes fill evidence only.</p></section>
-   {financial}<Activity fees items={ledger.filter(i=>i.category==="Fill")}/></>;
+  case "/profit":return <><TestnetProfitPerformance account={account} bots={bots} rows={rows}/><Activity fees items={ledger.filter(i=>i.category==="Fill")}/></>;
   case "/portfolio":return <>{account?<TestnetProjection status={account} portfolioHeader={<WalletMargins balances={account.balances}/>}/>:<p>Account balances and positions unavailable until verified.</p>}{financial}</>;
   case "/risk":return <>
     <div className="ws-grid">{alerts}{account&&<Allocation account={account}/>}</div>

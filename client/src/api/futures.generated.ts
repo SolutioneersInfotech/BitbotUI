@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "5c560a3f21e7029614d46057ea8faa0b4c53a0c1941ea1f70f86489dd5cb8bef" as const;
+export const futuresContractDigest = "5ca7a934ef910d47538346c902b0e6efadb0028ffbe3651c871217e9fe1e3652" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1161,6 +1161,22 @@ export interface paths {
         };
         /** Read the current finite hypothetical LAB replay or its history; never real market data */
         get: operations["labReplayPicks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/testnet/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTestnetPerformance"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3156,6 +3172,44 @@ export interface components {
             count: number;
             items: components["schemas"]["ExpertPick"][];
             nextCursor: string | null;
+        };
+        TestnetPerformanceValue: {
+            value: string;
+            /** @constant */
+            reason: "available";
+        } | {
+            value: null;
+            /** @enum {string} */
+            reason: "snapshot_unavailable" | "missing_evidence" | "unverified_currency" | "missing_mark" | "inventory_mismatch" | "incomplete_journal";
+        };
+        TestnetPerformance: {
+            /** @constant */
+            mode: "TESTNET";
+            /** Format: date-time */
+            observedAt: string | null;
+            account: {
+                /** @enum {string} */
+                state: "unavailable" | "unverified_currency" | "flat" | "open_positions";
+                byCurrency: {
+                    currency: string;
+                    realizedOpen: components["schemas"]["TestnetPerformanceValue"];
+                    unrealized: components["schemas"]["TestnetPerformanceValue"];
+                }[];
+            };
+            historicalRealized: {
+                value: null;
+                /** @constant */
+                reason: "historical_account_evidence_unavailable";
+            };
+            bots: {
+                /** Format: uuid */
+                id: string;
+                revision: string;
+                currency: string | null;
+                realized: components["schemas"]["TestnetPerformanceValue"];
+                unrealized: components["schemas"]["TestnetPerformanceValue"];
+                fees: components["schemas"]["TestnetPerformanceValue"];
+            }[];
         };
     };
     responses: never;
@@ -5734,6 +5788,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getTestnetPerformance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped TESTNET performance derived from verified snapshot and confirmed fills */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestnetPerformance"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
         };
     };
