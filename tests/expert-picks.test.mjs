@@ -8,7 +8,7 @@ import {ExpertPickBoard} from "../client/src/api/futures-validated.generated.js"
 const board={items:[],notifications:[],subscribed:false,nextCursor:null,origin:"SIMULATED",
     capabilities:{preview:false,externalDelivery:false},count:0};
 const session=()=>({userId:randomUUID(),tenantId:randomUUID(),expiresAt:new Date(Date.now()+60000).toISOString(),
-    sessionRevision:"1",csrfToken:randomUUID(),permissions:["account.read","audit.read"]});
+    sessionRevision:"1",csrfToken:randomUUID(),permissions:["account.read","picks.read","notifications.manageOwn"]});
 test("picks generated validation rejects missing origin and invalid hypothetical levels",()=>{
     assert.equal(ExpertPickBoard(board),true);
     assert.equal(ExpertPickBoard({...board,origin:"LIVE"}),false);
@@ -78,4 +78,14 @@ test("a card alert carries only that pick filter and global preferences explicit
     await workspace.expertPicks({},pickAlertCommand(pickId));
     await workspace.expertPicks({},pickAlertCommand(null));
     assert.equal(commandIndex,2);
+});
+
+test("picks.read grants read without audit and never implies notification writes", async t=>{
+    let active={...session(),permissions:["picks.read"]},calls=0;
+    const w=new Workspace("https://workspace.invalid",async req=>{
+      if(new URL(req.url).pathname==="/api/v1/session")return Response.json(active);
+      calls++;assert.equal(req.method,"GET");return Response.json(board);
+    });t.after(()=>w.dispose());await w.refresh();assert.equal((await w.expertPicks()).origin,"SIMULATED");
+    await assert.rejects(w.expertPicks({},{action:"subscribe",enabled:true}));assert.equal(calls,1);
+    active={...session(),permissions:["audit.read"]};await w.refresh();await assert.rejects(w.expertPicks());assert.equal(calls,1);
 });

@@ -19,6 +19,7 @@ test('permission discovery avoids forbidden background research and bot requests
  assert.deepEqual(workspaceAccess(['research.read']),{research:true,bots:false,picks:false});
  assert.deepEqual(workspaceAccess(['bot.manage','audit.read']),{research:false,bots:true,picks:false});
  assert.equal(workspaceAccess(['picks.read','audit.read']).picks,true);
+ assert.deepEqual(workspaceAccess(['picks.read']),{research:false,bots:false,picks:true});
  assert.deepEqual(workspaceAccess(),{research:false,bots:false,picks:false});
 });
 

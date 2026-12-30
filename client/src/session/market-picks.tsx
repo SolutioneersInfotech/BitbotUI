@@ -1,3 +1,5 @@
+import {Link} from "wouter";
+import {useMarketPickSettings} from "./picks-settings";
 import {useEffect,useMemo,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Dialog,DialogContent,DialogDescription,DialogTitle,DialogTrigger} from "@/components/ui/dialog";
@@ -65,6 +67,7 @@ export function MarketPicks(){
     const [symbol,search]=useState(""),[strategy,choose]=useState(""),[direction,side]=useState("");
     const query=useMarketBoard(history?{view:"history",...(cursor?{cursor}:{})}:{view:"current"});
     const board=query.data;
+    const settings=useMarketPickSettings();
     const [,tick]=useState(0);
     useEffect(()=>{
         const update=()=>{if(!document.hidden)tick(n=>n+1);};
@@ -91,7 +94,7 @@ export function MarketPicks(){
         </div>
         {query.isPending?<DataState state="loading">Reading authorized scanners…</DataState>:
         query.isError||!board?<DataState state="error" retry={retry}>Market picks request failed. {cursor&&<button className="terminal-button" onClick={()=>setCursor(undefined)}>First page</button>}</DataState>:
-        !available?<DataState state="unavailable">Market picks are disabled or no current publication grant is available in this workspace.</DataState>:
+        !available?<DataState state="unavailable">{settings.data?.reason==="no_approved_rights"?"No approved market data rights have been issued for this workspace.":settings.data?.reason==="scanner_disabled"?"Market scanning is disabled by the operator.":"No enabled, currently authorized market scanners are available."} Review <Link href="/expert-picks?view=settings">Scanner settings</Link> or use <Link href="/expert-picks?view=simulation">Simulation</Link>.</DataState>:
         <>
             <details className="terminal-panel scan-health">
                 <summary>Scanners · {Array.from(new Set(statuses)).map(s=>s+" "+statuses.filter(x=>x===s).length).join(" · ")}</summary>

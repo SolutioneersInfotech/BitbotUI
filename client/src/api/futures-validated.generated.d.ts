@@ -13,6 +13,9 @@ export function MarketIntelligence(value: unknown): value is components["schemas
 export function BrokerBotBoard(value: unknown): value is components["schemas"]["BrokerBotBoard"];
 export function ExpertPickBoard(value: unknown): value is components["schemas"]["ExpertPickBoard"];
 export function MarketPickBoard(value: unknown): value is components["schemas"]["MarketPickBoard"];
+export function MarketPickSettings(value: unknown): value is components["schemas"]["MarketPickSettings"];
+export function WorkspaceProfileSettings(value: unknown): value is components["schemas"]["WorkspaceProfileSettings"];
+export function WorkspaceProfileResult(value: unknown): value is components["schemas"]["WorkspaceProfileResult"];
 export function ExpertPickCommand(value: unknown): value is components["schemas"]["ExpertPickCommand"];
 export function BotBoard(value: unknown): value is components["schemas"]["BotBoard"];
 export function MultiMarketBotBoard(value: unknown): value is components["schemas"]["MultiMarketBotBoard"];

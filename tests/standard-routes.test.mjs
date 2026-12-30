@@ -11,6 +11,9 @@ test('bot-only onboarding can use standard financial pages without research gran
  assert.equal(standardRoute('/Automation-page',['research.read']),'unavailable');
  assert.equal(standardRoute('/alpha-lab',['research.read']),'research-denied');
  assert.equal(standardRoute('/analysis',['picks.read','audit.read'],true),'pick-chart');
+ assert.equal(standardRoute('/expert-picks',['picks.read']),'picks');
+ assert.equal(standardRoute('/analysis',['picks.read'],true),'pick-chart');
+ assert.equal(standardRoute('/expert-picks',['audit.read']),'picks-denied');
 });
 test('password recovery uses verified hosted portal with no browser credentials or invented provider paths',()=>{
  assert.equal(recoveryLink(),'https://auth.solutioneers.in/portal/forgot-password');

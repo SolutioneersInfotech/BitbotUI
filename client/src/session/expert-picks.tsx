@@ -1,3 +1,4 @@
+import {MarketScannerSettings} from "./picks-settings";
 import {MarketPicks} from "./market-picks";
 import {standardEnabled} from "./demo-gate";
 import PickChart from "./pick-chart-comparison";
@@ -63,14 +64,16 @@ function Opportunity({pick,busy,onAlert,onPreview}:{pick:ExpertPick;busy:boolean
 
 export default function ExpertPicks(){
     const params=new URLSearchParams(useSearch());
-    const simulation=params.get("view")==="simulation"||params.has("pickId");
+    const scannerSettings=params.get("view")==="settings"&&!params.has("pickId");
+    const simulation=params.get("view")!=="market"&&!scannerSettings||params.has("pickId");
     if(!standardEnabled)return <Simulation/>;
     return <>
         <nav className="terminal-page pick-actions" aria-label="Expert Picks source">
-            <Link className="terminal-button" href="/expert-picks" aria-current={!simulation?"page":undefined}>Delta TESTNET</Link>
+            <Link className="terminal-button" href="/expert-picks?view=market" aria-current={!simulation&&!scannerSettings?"page":undefined}>Delta TESTNET</Link>
             <Link className="terminal-button" href="/expert-picks?view=simulation" aria-current={simulation?"page":undefined}>Simulation · Inbox &amp; preferences</Link>
+            <Link className="terminal-button" href="/expert-picks?view=settings" aria-current={scannerSettings?"page":undefined}>Scanner settings</Link>
         </nav>
-        {simulation?<Simulation/>:<MarketPicks/>}
+        {scannerSettings?<MarketScannerSettings/>:simulation?<Simulation/>:<MarketPicks/>}
     </>;
 }
 
@@ -124,7 +127,7 @@ function Simulation(){
             <DataState state="error" retry={()=>void query.refetch()}>Expert Picks are unavailable in the current workspace.</DataState>:
             data&&<>
                 <p className="pick-caption">{data.count} matching opportunities · Simulation · No qualified probability or expected-return model{typeof data.asOf==="string"?" · As of "+when(data.asOf):""}</p>
-                {!data.items.length?<DataState state="empty">No picks match this authorized view. Run synthetic analysis or change the filters.</DataState>:
+                {!data.items.length?<DataState state="empty">{canWrite?"No picks match this authorized view. Run synthetic analysis or change the filters.":"No synthetic picks match this authorized view. Change filters or wait for an authorized publication."}</DataState>:
                     <div className="picks-grid">{data.items.map(pick=><Opportunity key={pick.pickId+pick.revision} pick={pick} busy={busy||!canWrite}
                         onAlert={()=>{setConsent(false);setAlertPick(pick);setAlert(true);}} onPreview={()=>void command({action:"preview",id:pick.pickId,revision:pick.revision})}/>)}</div>}
                 <div className="pick-actions"><button className="terminal-button" type="button" disabled={!filters.cursor} onClick={()=>setFilters(({cursor:_,...rest})=>rest)}>First page</button>

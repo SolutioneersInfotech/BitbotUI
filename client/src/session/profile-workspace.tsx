@@ -1,3 +1,4 @@
+import {FeatureProfilePanel} from "./feature-profile-panel";
 import {Building2,ShieldCheck,UserRound} from "lucide-react";
 import {useState,useSyncExternalStore} from "react";
 import {useQuery} from "@tanstack/react-query";
@@ -122,6 +123,7 @@ export default function ProfileWorkspace({selection}:{selection:WorkspaceSelecti
         {accounts.isSuccess&&accounts.data.nextCursor&&<p>More authorized accounts exist beyond this directory page.</p>}
       </article>
     </div>
+    <FeatureProfilePanel key={scope}/>
     <section aria-labelledby="team-title">
       <h2 id="team-title">Team access</h2>
       {team.isPending?<p role="status">Loading workspace membership…</p>:
