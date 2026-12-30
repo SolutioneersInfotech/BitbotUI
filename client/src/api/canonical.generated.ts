@@ -1,7 +1,7 @@
 // Generated from Predator. Edit the canonical specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const contractVersion = "1.2.0" as const;
-export const contractDigest = "650a80abaf8e354af9842b05e78601fc17bbdc832b0fd335ffdadc2fde967aeb" as const;
+export const contractDigest = "2cc42c9e806197f70c3e7180437e44c16c49997c16abcd36664a08b26903b8f4" as const;
 
 // Transport is supplied by the integration owner. Importing this module performs no I/O.
 export function createCanonicalClient(transport: NonNullable<ClientOptions["fetch"]>) {
@@ -1739,8 +1739,8 @@ export interface components {
             type: "watch.v1";
             requestId: components["schemas"]["Id"];
             scope: components["schemas"]["WatchScope"];
-            /** @constant */
-            topic: "testnet.changed";
+            /** @enum {string} */
+            topic: "testnet.changed" | "notifications.changed";
         };
         EventMarketBar: {
             /** @constant */
@@ -1975,8 +1975,8 @@ export interface components {
             sequence: number;
             /** Format: date-time */
             observedAt: string;
-            /** @constant */
-            topic: "testnet.changed";
+            /** @enum {string} */
+            topic: "testnet.changed" | "notifications.changed";
             data: string;
         };
         SnapshotPage: {

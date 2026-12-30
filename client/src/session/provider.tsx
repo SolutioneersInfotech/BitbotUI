@@ -4,7 +4,7 @@ import {invitation} from "./access-model";
 import {useWorkspaceSelection} from "./use-workspace-selection";
 import {NotificationCentre} from "./notification-centre";
 import {OnboardingGuide} from "./onboarding-guide";
-import {workspaceAccess} from "./runtime-profile";
+import {notificationAccess,workspaceAccess} from "./runtime-profile";
 import "./terminal-standard.css";
 import {ShieldCheck,ShieldAlert,WifiOff,LogIn,ArrowRight,RefreshCw} from "lucide-react";
 import {Launch} from "@/components/terminal/launch";
@@ -321,7 +321,7 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
         notifications={<>{standardEnabled&&!selection.pending&&<AskAstra workspace={workspace} choice={selection.active}
             key={JSON.stringify([workspace.viewKey("astra"),selection.active.id,state.session!.permissions])}/>}
             <OnboardingGuide workspace={workspace} key={JSON.stringify([state.session!.userId,tenant])} userId={state.session!.userId} tenantId={tenant} permissions={state.session!.permissions}/>
-            {workspaceAccess(state.session!.permissions).picks&&<NotificationCentre key={workspace.viewKey("notifications").join(":")} workspace={workspace}/>}</>}
+            {notificationAccess(state.session!.permissions)&&<NotificationCentre key={workspace.viewKey("notifications").join(":")} workspace={workspace} delivery={stream.delivery}/>}</>}
         ticker={selection.active.mode==="read"?<span>{selection.active.label} · Account and market observations only</span>:state.session!.permissions.includes("account.read")?<Ticker key={workspace.viewKey("ticker").join(":")}/>:<span>Market access unavailable</span>}>
         {standardEnabled&&<Suspense fallback={<Launch message="Opening your workspace…"/>}><StandardWorkspace selection={selection} key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
     </TerminalShell>;
