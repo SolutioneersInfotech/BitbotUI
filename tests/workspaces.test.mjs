@@ -22,6 +22,13 @@ test("workspace projections distinguish missing balances and merge journal evide
         {asset:"ETH",balance:"3",blockedMargin:"1"}]);
     assert.match(chips,/USD.*0 \/ 84.27422164.*0.00%.*ETH.*33.33%/);
     assert.doesNotMatch(chips,/INR|BTC|unavailable/i);
+    const {TestnetProfitPerformance}=await server.ssrLoadModule("/client/src/session/profit-performance.tsx");
+    const flatReport=positions=>renderToStaticMarkup(createElement(TestnetProfitPerformance,{
+        account:{positions},bots:[],rows:[],performance:{query:{},evidence:{account:{state:"flat",byCurrency:[]}}}
+    }));
+    assert.match(flatReport([]),/Unrealized P&amp;L · 0.00 · No open positions/);
+    assert.match(flatReport([]),/Historical account realized P&amp;L<\/strong><span>Unavailable/);
+    assert.doesNotMatch(flatReport([{size:"-1"}]),/No open positions/);
     const {events}=await server.ssrLoadModule("/client/src/session/activity.tsx");
     const fill={productId:"84",id:"abc",symbol:"BTCUSD",size:"1",side:"buy",price:"95000",fee:null,createdAt:"1700000000123456"};
     const order={...fill,state:"open",remaining:"1",limitPrice:null};

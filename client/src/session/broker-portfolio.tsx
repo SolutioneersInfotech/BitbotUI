@@ -23,7 +23,7 @@ export function Inventory({data,profile}:{data:Models["BrokerInventory"]|Models[
     <div className="ws-panel">Available · INR {amount(data.available)}</div>
     {(["holdings","positions"] as const).map(key=>has(key)&&<Table key={key} title={key==="holdings"?"Holdings":"Positions"}
       columns={["Instrument","Product","Quantity","Average (INR)","P&L (INR)"]}
-      rows={data[key].map(r=>[r.instrumentId,r.product,amount(r.quantity),amount(r.average),amount(r.pnl)])}/>)}
+      rows={data[key].map(r=>[r.instrumentId,r.product,amount(r.quantity),amount(r.average),r.pnl==null?"Not reported by broker":amount(r.pnl)])}/>)}
     {has("orders")&&<Table title="Broker orders" columns={["Order","Instrument","Product","Side","State","Quantity","Filled"]}
       rows={data.orders.map(r=>[r.orderId,r.instrumentId,r.product,r.side,r.state,amount(r.quantity),amount(r.filled)])}/>}
     {has("fills")&&<Table title="Trades" columns={["Trade","Order","Instrument","Product","Side","Quantity","Price (INR)"]}

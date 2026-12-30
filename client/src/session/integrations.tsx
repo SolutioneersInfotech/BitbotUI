@@ -1,3 +1,4 @@
+import {openPositionCount} from "./profit-performance-model";
 import {TestnetSync,useTestnetBroker} from "./testnet-sync";
 import {DeltaKey} from "./delta-key";
 import {BrokerSetup} from "./broker-setup";
@@ -102,7 +103,7 @@ export function TestnetProjection({status,portfolioHeader}:{portfolioHeader?:Rea
     const [instrument,choose]=useState("");
     const symbols=Array.from(new Set([...status.positions,...status.orders,...status.fills].map(x=>x.symbol)));
     const visible=(x:{symbol:string})=>!instrument||x.symbol===instrument;
-    const positions=status.positions.filter(visible),orders=status.orders.filter(visible),fills=status.fills.filter(visible);
+    const positions=status.positions.filter(p=>visible(p)&&!/^-?0+(?:\.0+)?$/.test(p.size)),orders=status.orders.filter(visible),fills=status.fills.filter(visible);
     return <div className="futures-stack">
         {portfolioHeader&&<>
         <header className="portfolio-toolbar">
@@ -125,9 +126,15 @@ export function TestnetProjection({status,portfolioHeader}:{portfolioHeader?:Rea
                 </div>:<>
                 <p className="futures-caption">{positions.length} open {positions.length===1?"position":"positions"} · {orders.length} open {orders.length===1?"order":"orders"}</p>
                 {positions.length>0?<Table label="TESTNET positions" labels={["Symbol","Size","Entry","Mark","Margin","Liquidation","Unrealized P&L"]}>
-                    {positions.map(p=><tr key={p.productId}><td>{p.symbol}</td><td>{formatDecimal(p.size)}</td>
+                    {positions.map(p=>{
+                        const matches=status.instruments.filter(i=>i.id===p.productId);
+                        const currency=matches.length===1&&matches[0].symbol===p.symbol?matches[0].settlementCurrency:null;
+                        return <tr key={p.productId}><td>{p.symbol}</td><td>{formatDecimal(p.size)}</td>
                         <td>{formatDecimal(p.entryPrice)}</td><td>{formatDecimal(p.markPrice)}</td><td>{formatDecimal(p.margin)}</td>
-                        <td>{formatDecimal(p.liquidationPrice)}</td><td>{formatDecimal(p.unrealizedPnl)}</td></tr>)}
+                        <td>{formatDecimal(p.liquidationPrice)}</td><td>{!currency?<small>Settlement currency unverified</small>:p.unrealizedPnl==null?
+                            <small>{p.markPrice===null?"Current mark missing":"Position P&L not verified"}</small>:
+                            formatDecimal(p.unrealizedPnl," "+currency)}</td></tr>;
+                    })}
                 </Table>:null}
                 {orders.length>0?<Table label="TESTNET open orders" labels={["Order","Symbol","Side","Size","Remaining","Limit","State","Reduce-only"]}>
                     {orders.map(o=><tr key={o.id}><td>{o.id}</td><td>{o.symbol}</td><td>{o.side??"Unavailable"}</td>
@@ -187,7 +194,7 @@ function DeltaTestnetIntegration({active,selectDelta}:{active:boolean;selectDelt
                 {!status.enrolled&&status.lastError&&<p role="alert">{status.lastError}</p>}
                 {status.enrolled&&<>
                     {!action.busy&&<DeltaKey key={status.accountHint} hint={status.accountHint}/>}
-                    {displayCurrent?<p>{status.instruments.length} instruments · {status.positions.length} positions · {status.orders.length} open orders</p>:
+                    {displayCurrent?<p>{status.instruments.length} instruments · {openPositionCount(status)??"Unverified"} positions · {status.orders.length} open orders</p>:
                         <p>Refresh the snapshot to verify current positions and balances.</p>}
                     <div className="broker-tools">
                         {selectDelta&&!active&&displayCurrent&&<button onClick={selectDelta}>Use workspace</button>}

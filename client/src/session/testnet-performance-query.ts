@@ -17,7 +17,7 @@ function waitForCadence(ms:number,signal:AbortSignal){
 
 export function useTestnetPerformance(account:Account|null,enabled:boolean){
     const {workspace}=useSessionFoundation();
-    // One observer per displayed TESTNET Automation/Profit route. Broker cuts
+    // One observer per displayed TESTNET performance consumer. Broker cuts
     // are the authority; automatic reads are coalesced across route remounts.
     const allowed=enabled&&(["bot.manage","account.read","audit.read"] as const).every(p=>workspace.snapshot().session?.permissions.includes(p));
     const key=workspace.viewKey("futures:PAPER:testnet-performance");
@@ -65,7 +65,7 @@ export function useTestnetPerformance(account:Account|null,enabled:boolean){
     const oldApi=query.error instanceof DemoRequestError&&query.error.status===404;
     const status=!allowed?"The current session lacks permission to read TESTNET performance.":!account?"Verify the TESTNET broker snapshot to read performance.":query.isError?
         oldApi?"The deployed API does not support scoped performance yet.":"Performance could not be read. Retry the read-only request.":
-        query.isFetching&&!evidence?"Reading the current verified snapshot…":!evidence?"Current performance evidence is unavailable or has changed.":"";
+        (query.isFetching||query.isPending&&delay>0)&&!evidence?"Reading the current verified snapshot…":!evidence?"Current performance evidence is unavailable or has changed.":"";
     const refresh=()=>{
         if(!ready||query.isFetching)return;
         manual.current=cut;

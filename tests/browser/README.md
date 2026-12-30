@@ -45,23 +45,24 @@ optional skip, persistent opt-out, replay, mobile layout and safe Integrations n
 PostgreSQL-backed journeys separately verify the same
 sign-out acceptance against a real local backend paired with the v1.2.0 producer.
 
-## TESTNET Profit Manager
+## TESTNET performance across workspaces
 
 Build standard and run the compiled, fully isolated GET-only acceptance:
 
 ```sh
 npm run build:standard -- --outDir /tmp/ta-profit-standard
 TA_STANDARD_DIST=/tmp/ta-profit-standard python3 tests/browser/profit-performance.py
+python3 tests/browser/terminal-shell.py /tmp/ta-profit-standard /tmp/ta-portfolio-check --portfolio
 python3 tests/browser/terminal-shell.py /tmp/ta-profit-standard /tmp/ta-command-check --command-metrics
 ```
 
-The test simulates authorized TESTNET workspace reads and the exact scoped
-`/testnet/performance` response at desktop and mobile widths. It covers exact
+These tests simulate authorized TESTNET workspace reads and the exact scoped
+`/testnet/performance` response at desktop and mobile widths. They cover exact
 decimal display, distinct currencies, confirmed zero versus unavailable,
 historical-account realized scope, confirmed bot commissions, stale and
 revised evidence, account rotation, old API 404 and temporary failure,
-permission and route isolation, and bounded automatic reads. It never creates
-a broker connection, invokes a write endpoint or uses real account data.
+permission and route isolation, and bounded automatic reads across Automation Studio, Portfolio Intelligence
+and Profit Manager. All requests use fixtures without real broker credentials.
 For live owner acceptance, use an already connected verified TESTNET
 workspace; a flat account is valid. Do not place trades to generate a test
 P&L. Historical account realized remains unavailable without the separate
