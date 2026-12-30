@@ -274,9 +274,22 @@ with sync_playwright() as p:
         def fresh_visit(**flags):
             page.goto("https://terminal.invalid/markets?symbol=ETHUSD")
             page.evaluate("flags=>{history.replaceState(null,''); Object.assign(window,flags)}", flags)
+            if flags.get("withoutDocumentEscape"):
+                # Simulate a newly reopened Radix layer missing its document capture callback.
+                # React's dialog-local keyboard event still follows normal browser propagation.
+                page.evaluate("""() => {
+                    const add = document.addEventListener.bind(document);
+                    document.addEventListener = (type, listener, options) => {
+                        if (type === "keydown" && (options === true || options?.capture)) return;
+                        add(type, listener, options);
+                    };
+                }""")
             page.add_style_tag(content=bundle["css"])
             page.evaluate(bundle["js"])
 
+        fresh_visit(withoutDocumentEscape=True)
+        settings(page, "navigation")
+        assert page.evaluate("requests") == 0
         fresh_visit()
         settings(page, "navigation")
         assert page.evaluate("requests") == 0
