@@ -285,3 +285,7 @@ with sync_playwright() as pw:
 # Automation entry point; keep both surfaces in the established CI check.
 import runpy
 runpy.run_path(str(Path(__file__).with_name("automation-performance.py")),run_name="__main__")
+
+# Keep the scoped lifecycle preview regression in the existing hosted entry.
+import runpy
+runpy.run_path(str(Path(__file__).with_name("testnet-resume-preview.py")),run_name="__main__")

@@ -1,6 +1,7 @@
 import {LifecycleError,lifecycleError,type Filter} from "./retirement-state.ts";
 import type {components,createFuturesClient} from "../api/futures.generated.ts";
 import * as validate from "../api/futures-validated.generated.js";
+import {resumeClock} from "./resume-model.ts";
 
 type Models=components["schemas"];
 type Mode="PAPER"|"BACKTEST";
@@ -35,6 +36,15 @@ export function futuresApi(ctx:Context) {
         }catch(error){throw failure??error;}
     }
     return {
+        async testnetResumePreview(id:string){
+            const started=performance.now();let date:string|null=null;
+            const preview=await lifecycle(async()=>{
+                const result=await client.GET("/testnet/bots/resume-preview",{...options,params:{query:{id},header:ctx.headers()}});
+                date=result.response.headers.get("Date");
+                return result;
+            },validate.TestnetResumePreview,id);
+            return {preview,clock:resumeClock(preview,date,started)};
+        },
         testnetLifecycle:(filter:Filter)=>lifecycle(()=>client.GET("/testnet/bots/lifecycle",{...options,params:{query:{filter}}}),validate.TestnetLifecycle),
         testnetArchive:(body:Models["TestnetArchiveRequest"],key:string)=>lifecycle(
             ()=>client.POST("/testnet/bots/archive",{...options,params:{header:headers(key)},body}),validate.TestnetRetirementReceipt,body.id,"archive"),

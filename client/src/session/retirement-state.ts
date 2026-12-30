@@ -7,6 +7,11 @@ export type Operation=Life["actions"][number];
 export type Preview=Schema["TestnetReconciliationPreview"];
 
 const reasons:Record<string,string>={
+    testnet_resume_preview_changed:"The reviewed position, orders, or bot revision changed. Refresh and request another preview.",
+    testnet_resume_refresh_required:"The verified position snapshot expired. Refresh the broker and request another preview.",
+    testnet_resume_preview_required:"A current Resume preview and explicit confirmation are required.",
+    testnet_reconciliation_required:"The existing position or execution history is not reconciled. Review the current evidence before resuming.",
+
     not_stopped:"Bot is not stopped",
     emergency_pending:"Wait for verified emergency reconciliation before retiring this bot.",
     inventory_mismatch:"Confirmed bot inventory differs from the flat exchange account. Review closure evidence.",

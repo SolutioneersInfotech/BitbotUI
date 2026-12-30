@@ -7,6 +7,8 @@ import type {Destination} from "./standard-routes";
 import {ArchiveCard,LifecycleFilters,RetirementActions,RetirementDialog} from "./retirement";
 import {exposureBlock,verifiedArchive,type Life,fresh,canActivate,badge,reasonText,LifecycleError,type Filter,type Operation} from "./retirement-state";
 import MarketView from "./market-view";
+import {ResumeDialog} from "./resume-dialog";
+import {pristineStart,resumeCandidate,selectionStillMatches,type ResumeSelection} from "./resume-model";
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
 import {Link,useSearchParams} from "wouter";
@@ -218,6 +220,8 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
 
     const [filter,setFilter]=useState<Filter>("active");
     const [dialog,setDialog]=useState<Pick<Life,"id"|"revision"|"generation"|"instrumentId"|"quarantined"|"disposition">&{op:Operation}>();
+    const [resume,setResume]=useState<ResumeSelection>();
+    const [resumeOpener,setResumeOpener]=useState<HTMLButtonElement>();
     const lifecycle=useFuturesQuery("PAPER","testnet-lifecycle",api=>api.testnetLifecycle("all"),true,{refetchOnMount:"always"});
     const connected=board.brokerState==="connected";
     const rows=lifecycle.isSuccess&&lifecycle.isFetchedAfterMount?lifecycle.data.items:[];
@@ -255,6 +259,19 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     const retirementCurrent=retirementVerified&&!!account&&!busy&&!refreshBusy&&lifecycle.isSuccess&&
         lifecycle.isFetchedAfterMount&&!lifecycle.isPlaceholderData&&lifecycle.fetchStatus!=="paused";
     const exposure=account?exposureBlock(account):"";
+    const allowedResume=(bot:Bot,row:Life|undefined)=>{
+        const display=deriveTestnetBotDisplay(bot,board.brokerState,{snapshot:brokerStatus,current:displayCurrent});
+        return manage&&!!account&&armed===true&&!busy&&!!row&&fresh(row)&&
+            (display.status==="stopped"||display.status==="paused")&&display.hasOpenPosition!==null&&
+            !!brokerStatus?.instruments.some(i=>i.id===bot.instrumentId&&i.symbol===bot.symbol)&&
+            !brokerStatus?.orders.some(o=>o.productId===bot.instrumentId)&&
+            !active.some(b=>b.id!==bot.id&&b.instrumentId===bot.instrumentId&&["running","paused"].includes(b.state))&&
+            !rows.some(r=>(r.quarantined||r.lifecycle==="quarantined")&&(r.symbol===bot.symbol||r.instrumentId===bot.instrumentId));
+    };
+    const resumeBot=active.find(b=>b.id===resume?.id);
+    const resumeRow=rows.find(r=>r.id===resume?.id);
+    const resumeCurrent=!!resume&&!!resumeBot&&!!resumeCandidate(resumeBot,resumeRow,allowedResume(resumeBot,resumeRow))&&
+        selectionStillMatches(resume,resumeBot,resumeRow,true);
     const chooseRetirement=(row:Life,op:Operation)=>{
         const selection={id:row.id,revision:row.revision,generation:row.generation,op,
             instrumentId:row.instrumentId,quarantined:row.quarantined,disposition:row.disposition};
@@ -314,6 +331,9 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             if(report)workspace.queries.setQueryData(historyKey(report.id,report.revision,selected.generation),report);
         }} op={dialog.op} close={()=>setDialog(undefined)}/>}
 
+        {manage&&resume&&<ResumeDialog key={JSON.stringify(resume)} selection={resume} current={resumeCurrent}
+            latestObservation={brokerStatus?.lastVerifiedAt} latestRecordedLots={resumeRow?.confirmedLots} opener={resumeOpener} close={()=>setResume(undefined)}
+            onBoard={updated=>workspace.queries.setQueryData(key,updated)}/>}
         {desk.filter}
         {lifecycle.isSuccess&&!(filter!=="active"&&archived.length)&&!(filter!=="archived"&&active.length)&&
             <DataState state="empty">No {filter==="all"?"":filter} TESTNET bots.</DataState>}
@@ -328,6 +348,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             const expanded = open === bot.id;
             const display = deriveTestnetBotDisplay(bot, board.brokerState, {snapshot:brokerStatus,current:displayCurrent});
             const status = badge(row,display);
+            const review=resumeCandidate(bot,row,allowedResume(bot,row));
             const state = status==="Reconciliation Required" ? "reconciliation_pending"
                 : status==="Quarantined" ? "quarantined" : status==="Stopped · Reconciled" ? "reconciled" : display.status;
             const signalOnly = status==="Running" && bot.activity.at(-1)?.event==="signal_only";
@@ -341,9 +362,11 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                 {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
                 <div className="futures-actions bot-toolbar">
                     <div className="bot-commands">
-                        {manage && activate && bot.state === "stopped" && <Button primary title="Start" disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}><Play size={13} aria-hidden="true"/>Start</Button>}
+                        {manage && activate && pristineStart(bot) && <Button primary title="Start" disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}><Play size={13} aria-hidden="true"/>Start</Button>}
                         {manage && bot.state === "running" && <Button title="Pause" disabled={busy} onClick={() => submit({action: "pause", id: bot.id, revision: bot.revision})}><Pause size={13} aria-hidden="true"/>Pause</Button>}
-                        {manage && activate && bot.state === "paused" && display.status!=="risk_halted" && <Button primary title="Resume" disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "resume", id: bot.id, revision: bot.revision})}><Play size={13} aria-hidden="true"/>Resume</Button>}
+                        {review&&<button type="button" className="terminal-button futures-primary" aria-label={"Review Resume for "+bot.symbol}
+                            title="Review current reconciliation evidence before resuming" disabled={!retirementCurrent}
+                            onClick={e=>{setResumeOpener(e.currentTarget);setResume(review);}}><Play size={13} aria-hidden="true"/>Resume</button>}
                         {manage && (bot.state === "running" || bot.state === "paused") && <Confirm name="Stop" icon={<Square size={12} aria-hidden="true"/>} disabled={busy} description={"Stop TESTNET "+bot.symbol+" automation? Check outstanding orders and positions separately."} run={()=>submit({action:"stop",id:bot.id,revision:bot.revision})}/>}
                         {manage && !frozen && <Confirm name="Emergency stop" icon={<OctagonAlert className="bot-emergency" size={14} aria-hidden="true"/>} disabled={busy} description={"Request TESTNET emergency stop for "+bot.symbol+". Closure requires separate verification."} run={()=>submit({action:"emergency_stop",id:bot.id,revision:bot.revision})}/>}
                     </div>

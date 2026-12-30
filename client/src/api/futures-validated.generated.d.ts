@@ -64,3 +64,4 @@ export function DiscoveryPickBoard(value: unknown): value is components["schemas
 export function TestnetPositionPnlEvidence(value: unknown): value is components["schemas"]["TestnetPositionPnlEvidence"];
 export function TradeAstraPickBoard(value: unknown): value is components["schemas"]["TradeAstraPickBoard"];
 export function TradeAstraPickConfidence(value: unknown): value is components["schemas"]["TradeAstraPickConfidence"];
+export function TestnetResumePreview(value: unknown): value is components["schemas"]["TestnetResumePreview"];
