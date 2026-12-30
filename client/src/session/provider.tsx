@@ -317,7 +317,7 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
         marketNewsScope={selection.pending?undefined:marketNewsScope(state,selection.active)}
         account={{name:name&&name!==tenant?name:shortId(tenant),directory:<>{directory}
             <Link className="terminal-button" href="/settings">Profile &amp; workspace settings</Link></>}}
-        notifications={<><OnboardingGuide key={JSON.stringify([state.session!.userId,tenant])} userId={state.session!.userId} tenantId={tenant} permissions={state.session!.permissions}/>
+        notifications={<><OnboardingGuide workspace={workspace} key={JSON.stringify([state.session!.userId,tenant])} userId={state.session!.userId} tenantId={tenant} permissions={state.session!.permissions}/>
             {workspaceAccess(state.session!.permissions).picks&&<NotificationCentre key={workspace.viewKey("notifications").join(":")} workspace={workspace}/>}</>}
         ticker={selection.active.mode==="read"?<span>{selection.active.label} · Account and market observations only</span>:state.session!.permissions.includes("account.read")?<Ticker key={workspace.viewKey("ticker").join(":")}/>:<span>Market access unavailable</span>}>
         {standardEnabled&&<Suspense fallback={<Launch message="Opening your workspace…"/>}><StandardWorkspace selection={selection} key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}

@@ -33,6 +33,7 @@ for i, state in enumerate(['stopped','paused','stopped']):
 data = {
  '/session':dict(userId=user,tenantId=tenant,sessionRevision='1',csrfToken=str(uuid.uuid4()),
                  expiresAt=(now+dt.timedelta(hours=1)).isoformat(timespec='milliseconds').replace('+00:00','Z'),permissions=['account.read','bot.manage','audit.read','research.read','picks.read']),
+ '/profile':dict(displayName=None),  # Guide reads the existing private profile; never writes on Skip.
  '/tenants':dict(items=[dict(tenantId=tenant,displayName='Atlas · Visual fixture',state='active')]),
  '/modes/BACKTEST/capabilities':dict(items=[]),
  '/market':dict(source='DELTA_INDIA_TESTNET',quotes=[dict(symbol=s,price=p,change=c,volume=None,
@@ -164,6 +165,7 @@ def workspaces(p,errors):
         if path=='/' and not guide_dismissed:
             tour=p.get_by_role('dialog',name='Welcome to TradeAstra')
             tour.wait_for()
+            expect(tour.get_by_role('textbox',name='Display name (optional)')).to_have_value('')
             tour.get_by_role('checkbox',name="Don't show again").check()
             tour.get_by_role('button',name='Skip tour').click()
             guide_dismissed=True
