@@ -18,7 +18,7 @@ const bars=Array.from({length:192},(_,i)=>({opensAt:cut-(192-i)*step,closesAt:cu
 const board={nextCursor:null,available:true,asOf,scans:[scan],items:[pick],chart:null};
 const history={...pick,revision:2,status:"AMBIGUOUS",event:"AMBIGUOUS",reason:"crossed_unconfirmed"};
 const session=()=>({tenantId:randomUUID(),userId:randomUUID(),sessionRevision:"1",csrfToken:randomUUID(),
- expiresAt:new Date(Date.now()+60000).toISOString(),permissions:["picks.read","audit.read"]});
+ expiresAt:new Date(Date.now()+60000).toISOString(),permissions:["picks.read"]});
 
 test("qualified opportunities age locally, respect expiry and distinguish scanner states",()=>{
  assert.ok(MarketPickBoard(board));

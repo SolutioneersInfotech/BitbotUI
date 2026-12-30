@@ -6,7 +6,7 @@ import * as picksValidate from "../api/futures-validated.generated.js";
 import {type PickCommand,type PickFilters} from "./picks-api.ts";
 import {QueryClient} from "@tanstack/react-query";
 import {createCanonicalClient, type components} from "../api/canonical.generated.ts";
-import {createFuturesClient,type operations} from "../api/futures.generated.ts";
+import {createFuturesClient,type operations,type components as futuresComponents} from "../api/futures.generated.ts";
 import {demoApi} from "./demo-api.ts";
 import {demoEnabled,stagingEnabled,standardEnabled} from "./demo-gate.ts";
 import * as validate from "./validated.generated.js";
@@ -207,19 +207,34 @@ export class Workspace {
     }
     async marketPicks(filters:MarketFilters){
         const permissions=this.state.session?.permissions;
-        if(!permissions?.includes("picks.read")||!permissions.includes("audit.read"))throw Error("Market picks unavailable");
+        if(!permissions?.includes("picks.read"))throw Error("Market picks unavailable");
         return this.checked(this.futuresClient.GET("/expert-picks/market-data",{...this.options(),
-            params:{header:this.headers(),query:filters}}),picksValidate.MarketPickBoard,true);
+            params:{header:this.headers(),query:filters}}),picksValidate.MarketPickBoard,true,true);
+    }
+    marketPickSettings(command?:futuresComponents["schemas"]["MarketPickSettingsCommand"]){
+        if(!standardEnabled||!this.state.session?.permissions.includes("picks.read"))throw new WorkspaceAuthError(403);
+        const params={header:this.headers()};
+        return this.checked(command?this.futuresClient.POST("/expert-picks/settings",{...this.options(),params,body:command}):
+            this.futuresClient.GET("/expert-picks/settings",{...this.options(),params}),picksValidate.MarketPickSettings,true,true);
+    }
+    workspaceProfileSettings(){
+        if(!standardEnabled||!this.state.session)throw new WorkspaceAuthError(403);
+        return this.checked(this.futuresClient.GET("/expert-picks/permissions",{...this.options(),params:{header:this.headers()}}),picksValidate.WorkspaceProfileSettings,true,true);
+    }
+    workspaceProfileCommand(command:futuresComponents["schemas"]["WorkspaceProfileCommand"]){
+        const session=this.state.session;
+        if(!standardEnabled||!session||command.memberId.toLowerCase()===session.userId.toLowerCase())throw new WorkspaceAuthError(403);
+        return this.checked(this.futuresClient.POST("/expert-picks/permissions",{...this.options(),params:{header:this.headers()},body:command}),picksValidate.WorkspaceProfileResult,true,true);
     }
     async expertPicks(filters:PickFilters={},command?:PickCommand){
-        if(!this.state.session?.permissions.includes("audit.read"))throw Error("Expert Picks unavailable.");
+        if(!this.state.session?.permissions.includes("picks.read")||command&&!this.state.session.permissions.includes("notifications.manageOwn"))throw Error("Expert Picks unavailable.");
         const generation=this.generation;
         const idempotencyKey=command?crypto.randomUUID():undefined;
         const result=command?
             await this.checked(this.futuresClient.POST("/expert-picks",{...this.options(),
-                params:{header:{...this.headers(),"Idempotency-Key":idempotencyKey!}},body:command}),picksValidate.ExpertPickBoard,true):
+                params:{header:{...this.headers(),"Idempotency-Key":idempotencyKey!}},body:command}),picksValidate.ExpertPickBoard,true,true):
             await this.checked(this.futuresClient.GET("/expert-picks",{...this.options(),
-                params:{header:this.headers(),query:filters}}),picksValidate.ExpertPickBoard,true);
+                params:{header:this.headers(),query:filters}}),picksValidate.ExpertPickBoard,true,true);
         if(generation!==this.generation)throw Error("Scope changed");
         // Acknowledgements affect every filtered inbox page in this scope.
         if(command?.action==="read"){

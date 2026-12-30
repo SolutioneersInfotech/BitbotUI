@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "6e30c2d92bab4add8bd11c6f6502e6fd44a42d75555ff8f4a19aef8878f538f8" as const;
+export const futuresContractDigest = "3a840306913332a4eee3968112fa273dc160884845fbf539cfa96d95c2f4a05b" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1114,6 +1114,38 @@ export interface paths {
         put?: never;
         /** @description Manage own read state or muted categories. Existing pick subscriptions remain independent. */
         post: operations["updateNotifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expert-picks/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["marketPickSettings"];
+        put?: never;
+        post: operations["updateMarketPickSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expert-picks/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["workspaceProfileSettings"];
+        put?: never;
+        post: operations["manageWorkspaceProfile"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3032,6 +3064,58 @@ export interface components {
             nextCursor: string | null;
             unreadCount: number;
             muted: ("broker" | "automation" | "risk" | "execution" | "reconciliation" | "feed" | "picks")[];
+        };
+        MarketPickScanSetting: {
+            /** Format: uuid */
+            scanId: string;
+            instrumentKey: string | null;
+            revision: string | null;
+            strategy: string | null;
+            timeframe: string | null;
+            validUntil: string;
+            /** @enum {unknown} */
+            state: "enabled" | "paused" | "disabled";
+            /** @enum {unknown} */
+            health: "ready" | "degraded" | "warming";
+            lastAttempt: string | null;
+            lastSuccess: string | null;
+            /** @enum {unknown} */
+            reason: "rights_revoked" | "rights_not_yet_valid" | "rights_expired" | "paused" | "disabled" | "awaiting_scan" | "data_unavailable" | "stale_window" | "none";
+        };
+        MarketPickSettings: {
+            featureEnabled: boolean;
+            reason: ("scanner_disabled" | "no_approved_rights") | null;
+            scans: components["schemas"]["MarketPickScanSetting"][];
+        };
+        MarketPickSettingsCommand: {
+            /** @enum {unknown} */
+            action: "enable" | "pause" | "disable";
+            scanIds: string[];
+        };
+        WorkspaceProfileSettings: {
+            profiles: {
+                id: string;
+                permissions: ("picks.read" | "research.read" | "research.run" | "strategy.read" | "notifications.manageOwn")[];
+                enabled: boolean;
+            }[];
+        };
+        WorkspaceProfileCommand: {
+            /** @enum {unknown} */
+            action: "preview" | "assign" | "revoke";
+            /** Format: uuid */
+            memberId: string;
+            profileId: string;
+        };
+        WorkspaceProfileResult: {
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            memberId: string;
+            profileId: string;
+            permissions: ("picks.read" | "research.read" | "research.run" | "strategy.read" | "notifications.manageOwn")[];
+            assigned: boolean;
+            changed: boolean;
+            dryRun: boolean;
         };
     };
     responses: never;
@@ -5482,6 +5566,102 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    marketPickSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped approved configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketPickSettings"];
+                };
+            };
+        };
+    };
+    updateMarketPickSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketPickSettingsCommand"];
+            };
+        };
+        responses: {
+            /** @description Scoped approved configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketPickSettings"];
+                };
+            };
+        };
+    };
+    workspaceProfileSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped approved configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceProfileSettings"];
+                };
+            };
+        };
+    };
+    manageWorkspaceProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceProfileCommand"];
+            };
+        };
+        responses: {
+            /** @description Scoped approved configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceProfileResult"];
+                };
             };
         };
     };
