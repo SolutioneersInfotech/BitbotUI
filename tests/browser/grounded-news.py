@@ -1,6 +1,7 @@
 """Run from BitbotUI root. Real React Query and panel, deterministic scoped transport."""
 import json
 import os
+import re
 import subprocess
 from playwright.sync_api import sync_playwright, expect
 
@@ -25,6 +26,11 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
  import "./client/src/components/terminal/standard.css";
  import "./client/src/session/workspaces.css";
  import "./client/src/session/market-view.css";
+ import {TerminalThemeProvider,useTerminalTheme} from "./client/src/components/terminal/theme";
+ function ThemeSwitch(){
+  window.setTestTheme=useTerminalTheme().setTheme;
+  return null;
+ }
  import {TerminalShell} from "./client/src/components/terminal/shell";
  import MarketView from "./client/src/session/market-view";
  import {marketNewsScope,marketNewsPreferenceKey,newsPreference} from "./client/src/session/market-news-navigation";
@@ -46,8 +52,11 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
    const explicit=!!display;
    if(!explicit){if(q.availability!=="v2")throw Error("need availability details");window.reads++;}
    if(explicit){if(display!=="google-search-v2")throw Error("wrong display header");window.requests++;}
+   window.lastFrame=q.frame;
+   const direction=q.frame==="1h"?-1:1;
    const result={revision:"1",asOf:Date.now(),technicalState:"fresh",
-    technical:{classification:"Neutral",observedAt:Date.now(),neutral:5,bullish:0,bearish:0},
+    technical:{classification:direction===1?"Bullish":"Bearish",observedAt:Date.now(),neutral:1,bullish:direction===1?3:1,bearish:direction===1?1:3,
+      votes:{ema10vs40:direction,closeVsEma40:direction,change1:-direction,momentum20:direction,channel20:0}},
     news:{state:"unavailable",items:[]},availability:{news:"grounding_display_required",ai:window.denied?"permission_denied":null}};
    if(window.articles)return {...result,news:{source:"NewsAPI",state:"available",observedAt:Date.now(),overallSentiment:"neutral",
       items:Array.from({length:8},(_,i)=>({title:"Article "+i,source:"Publisher",publishedAt:new Date().toISOString(),
@@ -77,7 +86,7 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
   const choice={mode:"testnet",provider:"delta-india",id:"delta",accountId};
   const preferenceKey=marketNewsPreferenceKey(window.workspace.snapshot(),choice);
   const opening={scope:JSON.stringify([scope,accountId]),preferenceKey,modeAtArrival:newsPreference(preferenceKey)};
-  root.render(<QueryClientProvider client={client}><MarketIntelligence newsOpening={opening} choice={choice} symbol={symbol} frame="5m"/></QueryClientProvider>);
+  root.render(<TerminalThemeProvider><ThemeSwitch/><QueryClientProvider client={client}><div className="ta-market" style={{gridColumn:"-2 / -1",gridRow:2,overflow:"auto"}}><MarketIntelligence newsOpening={opening} choice={choice} symbol={symbol} frame={window.chartFrame||"5m"}/></div></QueryClientProvider></TerminalThemeProvider>);
  };
  function Navigation(){
   const [path]=useLocation();
@@ -164,6 +173,28 @@ with sync_playwright() as p:
             use_inner_text=True)
         expect(page.locator(".ta-grounded ol a")).to_have_count(5)
         expect(page.locator(".ta-overview p span")).to_have_count(5)
+        expect(page.get_by_role("meter")).to_have_count(3)
+        assert page.locator(".ws-grid.ta-intelligence").evaluate("""grid=>{
+            const [left,right]=Array.from(grid.children, el=>el.getBoundingClientRect());
+            return innerWidth>1000 ? left.width>450 && left.top===right.top && left.bottom===right.bottom
+                                    : right.top>=left.bottom;
+        }""")
+        assert frame.evaluate("""el=>{
+            const panel = el.closest('.ws-panel');
+            const space = panel.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+            return Math.abs(space - parseFloat(getComputedStyle(panel).paddingBottom)) < 2 &&
+                el.clientHeight <= 54 && el.clientHeight >= 48;
+        }""")
+        assert page.locator(".ta-sentiment").evaluate("el=>el.scrollWidth<=el.clientWidth")
+        # The iframe uses a separate origin. Its wrapper follows the terminal theme,
+        # even if the OS preference differs. Changing theme must not call Search.
+        count = page.evaluate("requests")
+        for theme in ("light","dark"):
+            page.evaluate("theme=>window.setTestTheme(theme)",theme)
+            expect(frame).to_have_attribute("srcdoc",re.compile("color-scheme:"+theme))
+            expect(frame.content_frame.get_by_text("Search",exact=True)).to_be_visible()
+            expect(frame.content_frame.locator("html")).to_have_css("color-scheme",theme)
+        assert page.evaluate("requests") == count
         page.get_by_role("button", name="5 sources").click()
         expect(page.get_by_role("heading", name="Cited sources")).to_be_focused()
         assert page.locator(".ta-overview").evaluate("el => el.scrollTop>0")
@@ -177,8 +208,10 @@ with sync_playwright() as p:
         button.click()
         expect(feed.locator("article").first).to_contain_text("Article 0")
         expect(frame).to_have_count(0)
-        expect(badges).to_have_text(["High impact", "Medium impact", "Low impact"])
-        assert feed.evaluate("e=>e.scrollHeight > e.clientHeight")
+        expect(badges.first).to_have_text("High impact")
+        expect(badges.nth(1)).to_have_text("Medium impact")
+        expect(badges.nth(2)).to_have_text("Low impact")
+        page.wait_for_function("()=>{const e=document.querySelector('.ta-news-feed');return e.scrollHeight>e.clientHeight}")
         expand = feed.locator("article button").first
         expand.click()
         expect(page.get_by_role("dialog")).to_contain_text("Full details 0")
@@ -187,8 +220,10 @@ with sync_playwright() as p:
         expect(expand).to_be_focused()
         count = page.evaluate("requests")
         for n in (6,8):
-            feed.evaluate("e=>e.scrollTop=e.scrollHeight")
-            expect(badges).to_have_count(n)
+            if badges.count() < n:
+                feed.evaluate("e=>e.scrollTop=e.scrollHeight")
+                expect(badges).to_have_count(n)
+        expect(badges).to_have_count(8)
         assert page.evaluate("requests") == count
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         # Opening Markets & news requests one foreground search, even after reload.
@@ -259,6 +294,8 @@ with sync_playwright() as p:
             trigger.click()
             dialog = tab.get_by_role("dialog", name="Market settings")
             expect(dialog).to_be_visible()
+            # Wait for Radix autofocus, which establishes the active modal and keyboard scope.
+            expect(dialog.get_by_role("button",name="Close market settings")).to_be_focused()
             expect(dialog.get_by_role("group",name="Automatically load market news")).to_be_visible()
             expect(dialog.locator(f'input[value="{selected}"]')).to_be_checked()
             assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth")
@@ -272,15 +309,52 @@ with sync_playwright() as p:
         def fresh_visit(**flags):
             page.goto("https://terminal.invalid/markets?symbol=ETHUSD")
             page.evaluate("flags=>{history.replaceState(null,''); Object.assign(window,flags)}", flags)
+            if flags.get("withoutDocumentEscape"):
+                # Simulate a newly reopened Radix layer missing its document capture callback.
+                # React's dialog-local keyboard event still follows normal browser propagation.
+                page.evaluate("""() => {
+                    const add = document.addEventListener.bind(document);
+                    document.addEventListener = (type, listener, options) => {
+                        if (type === "keydown" && (options === true || options?.capture)) return;
+                        add(type, listener, options);
+                    };
+                }""")
             page.add_style_tag(content=bundle["css"])
             page.evaluate(bundle["js"])
 
+        fresh_visit(withoutDocumentEscape=True)
+        settings(page, "navigation")
+        assert page.evaluate("requests") == 0
         fresh_visit()
+        selector = page.get_by_label("Sentiment timeframe")
+        selector.select_option("1h")
+        page.wait_for_function("lastFrame==='1h'")
+        expect(page.get_by_role("meter",name="Technical sentiment")).to_have_attribute("aria-valuetext","Bearish")
+        expect(page.get_by_role("meter",name="Trend")).to_have_attribute("aria-valuetext","Bearish")
+        expect(page.get_by_role("meter",name="Momentum")).to_have_attribute("aria-valuetext","Mixed")
+        fresh_visit(revisionId=3)
+        expect(selector).to_have_value("1h")
+        expect(button).to_be_visible()
+        assert page.evaluate("lastFrame") == "1h" and page.evaluate("reads") == 1
+        page.evaluate("render('BTCUSD','switch','b')")
+        expect(selector).to_have_value("chart")
+        for flags in ({"member":"other"}, {"tenant":"other"}):
+            fresh_visit(**flags)
+            expect(selector).to_have_value("chart")
+        fresh_visit()
+        expect(selector).to_have_value("1h")
+        selector.select_option("chart")
+        fresh_visit(chartFrame="15m")
+        expect(selector).to_have_value("chart")
+        expect(button).to_be_visible()
+        assert page.evaluate("lastFrame") == "15m"
         settings(page, "navigation")
         assert page.evaluate("requests") == 0
         page.get_by_role("button", name="Market settings").click()
         page.get_by_role("radio", name="Every visit and reload").check()
         page.get_by_role("button", name="Cancel").click()
+        expect(page.get_by_role("dialog",name="Market settings")).to_have_count(0)
+        expect(page.get_by_role("button",name="Market settings")).to_be_focused()
         settings(page, "navigation")
         assert page.evaluate("requests") == 0
         other = page.context.new_page()
@@ -301,9 +375,11 @@ with sync_playwright() as p:
         expect(other.get_by_role("alert")).to_contain_text("changed in another tab")
         expect(other.get_by_role("radio", name="Manual only")).to_be_checked()
         expect(other.get_by_role("button", name="Save settings")).to_be_disabled()
-        other.keyboard.press("Escape")
-        settings(other, "on")
         other.bring_to_front()
+        other.keyboard.press("Escape")
+        expect(other.get_by_role("dialog", name="Market settings")).to_have_count(0)
+        expect(other.get_by_role("button", name="Market settings")).to_be_focused()
+        settings(other, "on")
         other.evaluate("refresh()")
         assert other.evaluate("requests") == 0
         other.close()

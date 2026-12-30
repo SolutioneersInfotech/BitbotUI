@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { useTerminalTheme } from "../components/terminal/theme";
 import { ArrowDown, ExternalLink, Info } from "lucide-react";
 import type { components } from "../api/futures.generated";
 
@@ -12,10 +13,14 @@ export function canDisplaySearch() {
 
 // Only the opaque-origin child document receives HTML. No script, same-origin,
 // top navigation, forms, referrer, resource loading or application messaging.
-const documentStart = `<!doctype html><html><head>
+const documentStart = (light: boolean) => `<!doctype html><html><head>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<base target="_blank"><style>:root{color-scheme:light dark}body{margin:0}</style></head><body>`;
+<base target="_blank"><style>
+:root{color-scheme:${light ? "light" : "dark"};background:${light ? "#fff" : "#131721"}}
+body{margin:0;min-height:100vh;display:grid;align-content:center;grid-template-columns:minmax(0,1fr);font:13px system-ui,sans-serif}
+:where(body>a){justify-self:start;margin-inline:12px;color:${light ? "#5540be" : "#bbb2ff"}}
+</style></head><body>`;
 
 function validSuggestions(html: string) {
   // Inspect inert template contents in a separate, browsing-context-free document.
@@ -64,6 +69,7 @@ function valid(answer: Answer) {
 }
 
 export function GroundedAnswer({ answer }: { answer: Answer }) {
+  const { theme } = useTerminalTheme();
   const sources = useRef<HTMLHeadingElement>(null);
   if (!canDisplaySearch() || !valid(answer) || !validSuggestions(answer.suggestionsHtml)) return <p role="status">Complete search attribution could not be verified.</p>;
   return <div className="ta-grounded">
@@ -92,6 +98,6 @@ export function GroundedAnswer({ answer }: { answer: Answer }) {
     </div>
     <iframe title="Google Search Suggestions" referrerPolicy="no-referrer"
       sandbox="allow-popups allow-popups-to-escape-sandbox"
-      srcDoc={documentStart + answer.suggestionsHtml + "</body></html>"} />
+      srcDoc={documentStart(theme === "light") + answer.suggestionsHtml + "</body></html>"} />
   </div>;
 }

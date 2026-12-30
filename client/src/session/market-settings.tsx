@@ -60,7 +60,15 @@ export function MarketSettings({ preferenceKey, open, setOpen, onEnable }: {
     </Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className="ta-market-settings-backdrop"/>
-      <Dialog.Content className="ta-market-settings">
+      <Dialog.Content className="ta-market-settings" onKeyDown={event => {
+        // Radix normally dismisses from the document capture listener. If a reopened
+        // layer has not registered yet, handle Escape from this modal's focused content.
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+        }
+      }}>
         <header>
           <Dialog.Title>Market settings</Dialog.Title>
           <Dialog.Close aria-label="Close market settings"><X size={18} aria-hidden/></Dialog.Close>

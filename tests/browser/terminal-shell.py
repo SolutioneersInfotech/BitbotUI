@@ -141,21 +141,36 @@ def workspaces(p,errors):
     assert testnet_url('/expert-picks?view=simulation')==origin+'/expert-picks?view=simulation&mode=testnet'
     assert testnet_url('/markets?symbol=BTCUSD&mode=paper')==origin+'/markets?symbol=BTCUSD&mode=testnet'
     assert testnet_url('/portfolio')==origin+'/portfolio?mode=testnet'
-    first_navigation=True
+    guide_dismissed=False
     def goto(path):
-        nonlocal first_navigation
+        nonlocal guide_dismissed
         p.goto(testnet_url(path))
-        if first_navigation:
+        if path=='/' and not guide_dismissed:
             tour=p.get_by_role('dialog',name='Welcome to TradeAstra')
             tour.wait_for()
             tour.get_by_role('checkbox',name="Don't show again").check()
             tour.get_by_role('button',name='Skip tour').click()
-            first_navigation=False
+            guide_dismissed=True
         if path=='/expert-picks?view=simulation':
             assert dict(parse_qsl(urlsplit(p.url).query))==dict(view='simulation',mode='testnet')
     def button(name):
         return p.get_by_role('button',name=name,exact=True)
     p.emulate_media(reduced_motion='reduce')
+    if '--markets-heading' in sys.argv:
+        goto('/')
+        for width,height in [(1440,900),(390,844)]:
+            p.set_viewport_size(dict(width=width,height=height))
+            goto('/markets')
+            expect(p.get_by_role('heading',name='Markets',level=1,exact=True)).to_have_count(1)
+            expect(p.locator('main h1')).to_have_count(1)
+            expect(p.get_by_text('Market screener',exact=True)).to_be_visible()
+            expect(p.get_by_role('region',name='Market results')).to_be_visible()
+            title=p.locator('main h1')
+            assert title.evaluate("e=>{const s=getComputedStyle(e);return s.position==='absolute'&&e.offsetWidth===1&&e.offsetHeight===1}")
+            assert p.evaluate('document.documentElement.scrollWidth')<=width
+            print('PASS Markets semantic heading, no layout impact',width)
+        assert not errors and not writes,(errors,writes)
+        return
     if '--expert-picks-route' in sys.argv:
         goto('/')
         goto('/expert-picks?view=simulation')
@@ -823,7 +838,7 @@ with sync_playwright() as pw:
         advanced(p,errors)
         b.close()
         sys.exit(0)
-    if '--routes' in sys.argv or '--drawer-focus' in sys.argv or '--expert-picks-route' in sys.argv:
+    if '--routes' in sys.argv or '--drawer-focus' in sys.argv or '--expert-picks-route' in sys.argv or '--markets-heading' in sys.argv:
         workspaces(p,errors)
         b.close()
         sys.exit(0)

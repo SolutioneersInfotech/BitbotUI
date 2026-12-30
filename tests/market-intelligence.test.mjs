@@ -106,11 +106,19 @@ test("five gauge zones, actual counts, independent news ordering and unsupported
  const html=render(evidence);
  const localTime=new Date(now).toLocaleString(undefined,{timeZoneName:"short"});
  assert.ok(html.includes(`<small>Observed ${localTime}</small>`));
- assert.equal(html.match(/data-selected=/g).length,5);
+ assert.equal(html.match(/data-selected=/g).length,15);
+ assert.equal(html.match(/role="meter"/g).length,3);
+ assert.match(html,/aria-label="Trend"[^>]*aria-valuenow="5" aria-valuetext="Bullish"/);
+ assert.match(html,/aria-label="Momentum"[^>]*aria-valuenow="3" aria-valuetext="Mixed"/);
+ for (const [a,b,position,label] of [[-1,-1,1,"Bearish"],[-1,0,2,"Bearish bias"],[0,0,3,"Neutral"],[1,0,4,"Bullish bias"],[1,1,5,"Bullish"]]){
+  const votes={ema10vs40:a,closeVsEma40:b,momentum20:a,change1:b,channel20:-1};
+  const reading=render({...evidence,technical:{...evidence.technical,votes}});
+  for(const name of ["Trend","Momentum"])assert.match(reading,new RegExp('aria-label="'+name+'"[^>]*aria-valuenow="'+position+'" aria-valuetext="'+label+'"'));
+ }
  for(const [index,classification] of ["Strong Bearish","Bearish","Neutral","Bullish","Strong Bullish"].entries()){
   const reading=render({...evidence,technical:{...evidence.technical,classification}});
-  assert.match(reading,new RegExp('role="meter".*aria-valuenow="'+(index+1)+'" aria-valuetext="'+classification+'"'));
-  assert.equal(reading.match(/data-selected="true"/g).length,1);
+  assert.match(reading,new RegExp('role="meter" aria-label="Technical sentiment"[^>]*aria-valuenow="'+(index+1)+'" aria-valuetext="'+classification+'"'));
+  assert.equal(reading.match(/data-selected="true"/g).length,3);
  }
  assert.doesNotMatch(render({...evidence,technicalState:"unavailable"}),/role="meter"/);
  assert.match(html,/3 bullish/);assert.match(html,/1 bearish/);assert.match(html,/1 neutral/);
