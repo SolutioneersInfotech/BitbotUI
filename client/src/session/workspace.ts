@@ -17,8 +17,13 @@ export type Mode = "PAPER" | "BACKTEST";
 type State = {phase:"pending"|"anonymous"|"ready"|"forbidden"|"unavailable"; session?: Models["Session"]; scope?: Scope; accountDenied?:boolean};
 type Check<T> = (value:unknown)=>value is T;
 export class WorkspaceAuthError extends Error {readonly status:number; constructor(status:number){super("Session or grant unavailable");this.status=status;}}
-export class DemoRequestError extends Error {readonly status:number; constructor(status:number){super("Demo request unavailable");this.status=status;}}
-type Result = {response:Response;data?:unknown};
+type SafeErrorCode="broker_profile_unavailable";
+function safeErrorCode(status:number,error:unknown):SafeErrorCode|undefined{
+    return status===403&&error&&typeof error==="object"&&Reflect.get(error,"code")==="broker_profile_unavailable"?
+      "broker_profile_unavailable":undefined;
+}
+export class DemoRequestError extends Error {readonly status:number;readonly code?:SafeErrorCode; constructor(status:number,code?:SafeErrorCode){super("Demo request unavailable");this.status=status;this.code=code;}}
+type Result = {response:Response;data?:unknown;error?:unknown};
 const sameScope = (a:Scope,b:Scope)=>a.tenantId===b.tenantId && a.accountId===b.accountId && a.mode===b.mode;
 
 export class Workspace {
@@ -75,7 +80,7 @@ export class Workspace {
         if(generation!==this.generation)throw Error("Scope changed");
         if(result.response.status===401){this.dispose();throw new WorkspaceAuthError(401);}
         if(result.response.status===403&&!resourceDenial){this.reset({phase:"forbidden"});throw new WorkspaceAuthError(403);}
-        if(demo&&!result.response.ok) throw new DemoRequestError(result.response.status);
+        if(demo&&!result.response.ok) throw new DemoRequestError(result.response.status,safeErrorCode(result.response.status,result.error));
         if(!result.response.ok || !check(result.data))throw Error("Invalid workspace response");
         return result.data;
     }
@@ -85,6 +90,11 @@ export class Workspace {
         const response=await transport(new Request(this.baseUrl+path,{method,headers,
             credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal:this.controller.signal,
             ...(body===undefined?{}:{body:JSON.stringify(body)})}));
+        if(path==="/workspace-access"&&response.status===403){
+            let error:unknown;
+            try{const code=safeErrorCode(response.status,await response.json());if(code)error={code};}catch{/* Non-JSON denial remains generic. */}
+            return {response,error};
+        }
         return {response,data:response.ok?await response.json():undefined};
     }
     async signInFixture(fixture:"first"|"second"){
@@ -174,12 +184,12 @@ export class Workspace {
         return result?oauthDestination(profile,result,origin):undefined;
     }
     async brokerRead(profile:Profile,query:Read,signal:AbortSignal){
-        const {route,crypto,validate}=this.brokerAdapter(profile);
+        const {route,validate,observation}=this.brokerAdapter(profile);
         if(!connected(profile))throw new WorkspaceAuthError(403);
         if(!supports(profile,query.resource)||!validate(query))throw new DemoRequestError(422);
         const result=await this.checked(this.futuresClient.GET(`/broker-connections/${route}/read`,{
             ...this.options(),signal:AbortSignal.any([signal,this.controller.signal]),params:{query}}),
-            (v):v is Observation=>crypto?picksValidate.CryptoObservation(v):picksValidate.BrokerObservation(v),true,true);
+            (v):v is Observation=>observation(v),true,true);
         if(signal.aborted||!connected(profile)||!matchesRead(profile,query,result))throw Error("Broker scope changed");
         return result;
     }

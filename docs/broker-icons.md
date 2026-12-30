@@ -12,4 +12,5 @@ The Integrations cards use local copies of the broker sites’ public icons so o
 | binance.ico | https://bin.bnbstatic.com/static/images/common/favicon.ico |
 | bybit.ico | https://www.bybit.com/favicon.ico |
 | delta.png | https://demo.delta.exchange/app/favicon-india.png |
-| choice.ico | https://choiceindia.com/favicon.ico |
+| groww.ico | https://groww.in/favicon.ico |
+| breeze.png | https://www.icicidirect.com/Content/images/favicon.ico |

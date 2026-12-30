@@ -4,6 +4,7 @@ import {useSessionFoundation} from "./provider";
 import {invitation,type Change,type Role,type Team} from "./access-model";
 import {standardEnabled} from "./demo-gate";
 import {DemoRequestError} from "./workspace";
+import {unavailableProfile,readError} from "./broker-read";
 
 export function useTeam(){
  const {workspace}=useSessionFoundation();
@@ -12,6 +13,7 @@ export function useTeam(){
 }
 export function accessError(e:unknown){
  const code=e instanceof DemoRequestError?e.status:0;
+ if(unavailableProfile(e))return readError(e);
  return code===403?"Access denied. Check your role or request a new invitation.":code===409?
   "A record changed or is already in use. Refresh and check your selection.":code===422?
   "Check the account ID, credential format and expiry.":"Workspace changes are unavailable. Refresh and try again.";

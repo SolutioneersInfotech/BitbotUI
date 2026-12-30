@@ -25,14 +25,14 @@ const result=await build({bundle:true,write:false,outfile:"hub.js",jsx:"automati
  const queries=new QueryClient({defaultOptions:{queries:{retry:false}}});
  const snapshot={session:{permissions:["account.read","catalog.read"]}};
  window.commands=[];
- window.changes=[];
+ window.changes=[];window.forgets=[];let scope="initial";let dormant=false;let directoryError=false;
  const team={role:"owner",members:[],invitations:[],saved:[],protectedStorage:true,invited:false};
  window.reveals=0;
  const id=crypto.randomUUID();
  const status=()=>({state:"connected",enrolled:true,lastVerifiedAt:new Date().toISOString(),lastError:null,
    instruments:[],positions:[],orders:[],fills:[],balances:[],accountHint:"****"+id.slice(-4)});
  let linked=false;
- window.fixture={workspace:{queries,snapshot:()=>snapshot,viewKey:k=>[k],onReset:()=>()=>{},
+ window.fixture={workspace:{queries,snapshot:()=>snapshot,viewKey:k=>[scope,k],onReset:()=>()=>{},
   futures:async()=>({
    testnetBrokerStatus:async()=>linked?status():{state:"disconnected",enrolled:false},
    testnetEnroll:async()=>{linked=true;return status()},
@@ -46,20 +46,35 @@ const result=await build({bundle:true,write:false,outfile:"hub.js",jsx:"automati
     if(body.environment!=="upstox-read"||!body.credentials.secret||!body.consent)throw Error();
     team.saved=[{environment:body.environment,revision:crypto.randomUUID()}];
    }
+   if(body.action==="forget"){
+    if(Object.keys(body).sort().join(",")!=="action,environment,previous"||
+      !team.saved.some(s=>s.environment===body.environment&&s.revision===body.previous))throw Error("Unscoped removal");
+    window.forgets.push(body);team.saved=team.saved.filter(s=>s.environment!==body.environment);
+   }
    return {};
   },
   brokerCommand:()=>window.commands.push("connect")},
   stream:{delivery:{snapshot:()=>snapshot,listen:()=>()=>{},requestTestnet(){}}}};
- const profiles=["upstox-read","upstox-sandbox","kite-read","dhan-read","dhan-sandbox","angel-read","fyers-read",
+ const profiles=["upstox-read","upstox-sandbox","kite-read","dhan-read","dhan-sandbox","angel-read","fyers-read","groww-read","breeze-read",
   "bybit-testnet","binance-spot-testnet","binance-usdm-demo","unknown-read"].map(environment=>{
   const read=environment.endsWith("-read"),crypto=!read&&!environment.endsWith("-sandbox");
   return {label:environment,environment,provider:environment.split("-")[0],markets:[crypto?"crypto":"NSE"],
    execution:false,synthetic:false,mode:read?"READ_ONLY":"SANDBOX",access:read?"production-read":crypto?"testnet":"sandbox",
    enabled:environment==="kite-read"?["balances"]:[],connection:"disconnected"};
  });
+ profiles.push({label:"Delta Exchange India",provider:"delta-india",environment:"india-production",markets:["crypto"],
+   execution:false,synthetic:false,mode:"READ_ONLY",access:"production-read",enabled:[],connection:"unavailable"});
  const selection={profiles,active:{mode:"paper"},testnet:true,discover:true,directory:{isSuccess:true},options:[{mode:"paper",label:"Demo wallet",id:"paper-1"}],select:id=>window.selected=id};
  const root=createRoot(document.querySelector("main"));
- window.draw=(testnet,id="read:fixture")=>root.render(<QueryClientProvider client={queries}><BrokerDirectory selection={{...selection,testnet,active:{mode:id==="paper-1"?"paper":"read",id}}}/></QueryClientProvider>);
+ window.draw=(testnet,id="read:fixture",guide)=>root.render(<QueryClientProvider client={queries}><BrokerDirectory guidedSetup={guide} selection={{...selection,
+   profiles:dormant?profiles.filter(p=>!["groww-read","breeze-read","india-production"].includes(p.environment)):profiles,
+   directory:directoryError?{isError:true,isSuccess:false,error:{status:403}}:selection.directory,
+   discover:snapshot.session?.permissions.includes("catalog.read"),testnet,active:{mode:id==="paper-1"?"paper":"read",id}}}/></QueryClientProvider>);
+ window.dormantFixture=(next,saved,permissions=["account.read","catalog.read"],error=false,includeGuarded=false)=>{
+   scope=next;dormant=!includeGuarded;directoryError=error;team.role="viewer";team.protectedStorage=false;
+   team.saved=saved.map(environment=>({environment,revision:crypto.randomUUID()}));
+   snapshot.session={permissions};draw(false);
+ };
  window.draw(true);
  `}});
 console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.split(".").pop(),f.text]))));
@@ -72,11 +87,12 @@ hosts = {
     "dhan-read": ["dhan.co", "web.dhan.co"],
     "dhan-sandbox": ["cloud.dhanhq.co"],
     "angel-read": ["www.angelone.in", "smartapi.angelone.in"],
+    "groww-read": ["groww.in", "groww.in"],
+    "breeze-read": ["www.icicidirect.com", "api.icicidirect.com"],
     "fyers-read": ["fyers.in", "fyers.in"],
     "bybit-testnet": ["testnet.bybit.com"] * 2,
     "binance-spot-testnet": ["testnet.binance.vision"],
     "binance-usdm-demo": ["demo.binance.com"],
-    "Choice Broking": ["choiceindia.com", "finx.choiceindia.com"],
     "unknown-read": [],
     "Synthetic PAPER": [],
 }
@@ -99,12 +115,36 @@ with sync_playwright() as p:
             return page.locator("article").filter(has=page.locator(".broker-tags span", has_text=name))
         panels = {"upstox-sandbox": ("upstox-read", "Sandbox"), "dhan-sandbox": ("dhan-read", "Sandbox"),
                   "binance-usdm-demo": ("binance-spot-testnet", "Futures demo")}
+        expect(card("Choice Broking")).to_have_count(0)
+        page.get_by_role("button", name="India", exact=True).click()
+        expect(profile("upstox-read")).to_be_visible()
+        expect(card("Choice Broking")).to_have_count(0)
+        for name, fields in [("groww-read", ["token"]), ("breeze-read", ["clientId", "secret", "token"])]:
+            item = profile(name)
+            expect(item).to_contain_text("Live · Read only")
+            expect(item.get_by_role("button", name="Sandbox")).to_have_count(0)
+            item.get_by_role("button", name="Set up connection").click()
+            dialog = page.get_by_role("dialog")
+            expect(dialog).to_contain_text("IST")
+            inputs = dialog.locator('input[type="password"]')
+            assert inputs.evaluate_all("els=>els.map(e=>e.name)") == fields
+            inputs.last.fill("discard-on-close")
+            page.keyboard.press("Escape")
+            expect(dialog).to_have_count(0)
+            item.get_by_role("button", name="Set up connection").click()
+            expect(inputs.last).to_have_value("")
+            dialog.get_by_role("button", name="Cancel").click()
+        search = page.get_by_role("searchbox", name="Search brokers")
+        search.fill("Choice")
+        expect(page.get_by_text("No matching profiles.", exact=True)).to_be_visible()
+        search.clear()
+        page.get_by_role("button", name="All", exact=True).click()
         for name, expected in hosts.items():
             if name in panels:
                 initial, tab = panels[name]
                 profile(initial).get_by_role("button", name=tab, exact=True).click()
                 expect(profile(initial)).to_have_count(0)
-            item = card(name) if name in ["Choice Broking", "Synthetic PAPER"] else profile(name)
+            item = card(name) if name == "Synthetic PAPER" else profile(name)
             expect(item).to_have_count(1)
             assert [urlsplit(a.get_attribute("href")).hostname for a in item.locator("a").all()] == expected
             if expected:
@@ -159,7 +199,30 @@ with sync_playwright() as p:
         overlay.get_by_role("button",name="Close").click()
         expect(overlay).to_have_count(0)
         assert delta.evaluate("e=>e.closest('article').parentNode.classList.contains('broker-cards')")
+        def environment(label):
+            page.get_by_role("group",name="Delta India environments").get_by_role("button",name=label,exact=True).click()
+        page.evaluate("draw(true,undefined,'delta-testnet')")
+        guide = page.get_by_role("region",name="Guided setup")
+        expect(guide).to_be_visible()
+        environment("Live · Read only")
+        expect(guide).to_have_count(0)
+        expect(delta).to_have_count(0)
+        live = profile("india-production")
+        expect(live).to_have_count(1)
+        expect(live.get_by_role("link",name=re.compile("Create read-only key"))).to_have_attribute("href","https://www.delta.exchange/app/account/manageapikeys")
+        live.get_by_role("button", name="Set up connection").click()
+        expect(overlay.get_by_text("Trading disabled",exact=False).first).to_be_visible()
+        expect(overlay.get_by_label("Delta India user ID")).to_be_visible()
+        expect(overlay.get_by_label("Live API key")).to_have_attribute("type","password")
+        overlay.get_by_label("Live API secret").fill("discard-on-close")
+        overlay.get_by_role("button",name="Close").click()
+        environment("Testnet")
+        expect(guide).to_be_visible()
+        page.evaluate("draw(true)")
+        expect(guide).to_have_count(0)
+        expect(live).to_have_count(0)
         delta.get_by_role("button", name="Connect TESTNET",exact=True).click()
+        expect(overlay.get_by_label("TESTNET API Secret")).to_have_value("")
         expect(overlay.get_by_role("button", name="Verify & connect TESTNET")).to_be_disabled()
         overlay.get_by_label("TESTNET API Key").fill("fixture-identifier")
         overlay.get_by_label("TESTNET API Secret").fill("fixture-signing")
@@ -188,9 +251,9 @@ with sync_playwright() as p:
         assert page.evaluate('localStorage.getItem("tradeastra.brokers.view")') == "list"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert paper.bounding_box()["y"] > delta.bounding_box()["y"]
+        expect(page.locator(".broker-list > article").last).to_contain_text("Synthetic PAPER")
         switch.get_by_role("button", name="Grid").click()
-        if width > 1000:
-            assert paper.bounding_box()["x"] > delta.bounding_box()["x"]
+        expect(page.locator(".broker-cards > article").last).to_contain_text("Synthetic PAPER")
         # Check the exposure deadline without waiting on the wall clock.
         page.clock.install()
         show.click()
@@ -219,6 +282,38 @@ with sync_playwright() as p:
         expect(overlay.get_by_text("This session cannot link", exact=False)).to_be_visible()
         overlay.get_by_role("button",name="Close").click()
         assert page.evaluate("window.commands") == []
+        # Gated profiles omitted: no signup fields or activation, only explicit removal for
+        # own pre-existing saved records even when viewer/protected storage has been disabled.
+        page.evaluate("dormantFixture('owner-one',['groww-read','breeze-read','india-production'])")
+        dormant = page.get_by_role("region", name="Unavailable saved broker connections")
+        expect(dormant).to_be_visible()
+        expect(dormant.get_by_role("button", name="Remove credentials")).to_have_count(3)
+        expect(dormant.locator("input,form")).to_have_count(0)
+        expect(page.get_by_role("group", name="Delta India environments")).to_have_count(0)
+        expect(profile("groww-read")).to_have_count(0)
+        expect(profile("breeze-read")).to_have_count(0)
+        expect(profile("india-production")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        dormant.get_by_role("button",name="Remove credentials").first.click() # native default-dismiss
+        assert page.evaluate("window.forgets.length") == 0
+        page.once("dialog", lambda d: d.accept())
+        dormant.locator(".personal-credentials").filter(has=page.get_by_role("heading",name="Groww",exact=True)).get_by_role("button",name="Remove credentials").click()
+        expect(dormant.get_by_role("button",name="Remove credentials")).to_have_count(2)
+        assert page.evaluate("window.forgets.map(f=>f.environment)") == ["groww-read"]
+        page.evaluate("dormantFixture('owner-two',[])")
+        expect(dormant).to_have_count(0)
+        page.evaluate("dormantFixture('unknown-directory',['groww-read'],undefined,true,true)")
+        expect(dormant).to_have_count(0)
+        expect(profile("groww-read")).to_have_count(0)
+        page.evaluate("dormantFixture('no-account',['groww-read'],['catalog.read'])")
+        expect(dormant).to_have_count(0)
+        page.evaluate("dormantFixture('no-catalog',['groww-read'],['account.read'],false,true)")
+        expect(dormant).to_have_count(0)
+        expect(profile("groww-read")).to_have_count(0)
+        expect(page.get_by_role("group", name="Delta India environments")).to_have_count(0)
+        page.evaluate("dormantFixture('logout',['groww-read'],[])")
+        expect(dormant).to_have_count(0)
+        assert page.evaluate("window.forgets.length") == 1
         print(f"{width}px passed")
         page.close()
     browser.close()

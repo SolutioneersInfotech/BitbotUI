@@ -1,14 +1,15 @@
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
 import {useSessionFoundation} from "./provider";
-import {connected,readError,supports,type Profile,type Read,type Observation} from "./broker-read";
+import {connected,readError,supports,unavailableProfile,type Profile,type Read,type Observation} from "./broker-read";
 import type {components} from "../api/futures.generated";
 
 export type Models=components["schemas"];
 export function useObservation(profile:Profile,query?:Read){
   const {workspace}=useSessionFoundation();
   const enabled=!!query&&connected(profile)&&supports(profile,query.resource);
-  const poll=query?.resource==="account"?12000:query?.resource==="quote"?10000:60000;
+  // Two requests per observation. Keep a full day in one Breeze tab below its daily cap.
+  const poll=query?.resource==="account"?(profile.environment==="breeze-read"?60000:12000):query?.resource==="quote"?10000:60000;
   const result=useQuery<Observation>({
     queryKey:[...workspace.viewKey("broker-observation"),profile.environment,profile.expiresAt,query],
     queryFn:({signal})=>workspace.brokerRead(profile,query!,signal),
@@ -39,6 +40,6 @@ export function Evidence({result}:{result:ReturnType<typeof useObservation>}){
     value?.freshness==="fresh"&&age>=0&&age<15000?"Fresh":"Stale";
   return <small className="broker-summary">
     {value&&time!==undefined&&<span>{label} · {new Date(time).toLocaleString()} · REST{value.stream?" · Stream hints":""} </span>}
-    {error?<span role="alert">{readError(error)} <button onClick={result.retry}>Retry</button></span>:!value?"Loading observations…":null}
+    {error?<span role="alert">{readError(error)} {!unavailableProfile(error)&&<button onClick={result.retry}>Retry</button>}</span>:!value?"Loading observations…":null}
   </small>;
 }

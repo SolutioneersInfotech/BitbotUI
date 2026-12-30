@@ -155,7 +155,7 @@ export function TestnetProjection({status,portfolioHeader}:{portfolioHeader?:Rea
     </div>;
 }
 
-function DeltaTestnetIntegration({active,selectDelta}:{active:boolean;selectDelta?:()=>void}) {
+function DeltaTestnetIntegration({active,selectDelta,environments}:{environments?:ReactNode;active:boolean;selectDelta?:()=>void}) {
     const {workspace}=useSessionFoundation();
     const {query,status:verifiedStatus,displayCurrent}=useTestnetBroker();
     const action=useFuturesAction();
@@ -180,6 +180,7 @@ function DeltaTestnetIntegration({active,selectDelta}:{active:boolean;selectDelt
     return <>
         <article className="ws-panel delta-card">
             <h2 className="broker-brand"><img src="/brokers/delta.png" alt="" width={32} height={32}/>Delta Exchange India</h2>
+            {environments}
             <section className="delta-body" aria-label="Delta Exchange India TESTNET enrollment">
                 <div className="broker-tags">
                     <span>TESTNET</span><span>Crypto futures</span>
@@ -239,8 +240,8 @@ function DeltaTestnetIntegration({active,selectDelta}:{active:boolean;selectDelt
     </>;
 }
 
-export default function Integrations({activeTestnet=false,selectDelta}:{activeTestnet?:boolean;selectDelta?:()=>void}={}) {
-    if(standardEnabled)return <DeltaTestnetIntegration active={activeTestnet} selectDelta={selectDelta}/>;
+export default function Integrations({activeTestnet=false,selectDelta,environments}:{environments?:ReactNode;activeTestnet?:boolean;selectDelta?:()=>void}={}) {
+    if(standardEnabled)return <DeltaTestnetIntegration environments={environments} active={activeTestnet} selectDelta={selectDelta}/>;
     const query=useFuturesQuery("PAPER","broker-catalogue",api=>api.brokerCatalogue());
     return <div className="futures-terminal futures-stack">
         <Header title="Integrations" description="Inspect approved testnet connector capabilities and scoped read-only projections."/>
