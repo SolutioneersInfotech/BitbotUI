@@ -1,6 +1,8 @@
 import {Link} from "wouter";
 import {useState,type ReactNode} from "react";
-import {BacktestControls,StrategyBacktest,type BacktestMarket} from "./strategy-backtests";
+import {BacktestControls,StrategyBacktest} from "./strategy-backtests";
+import {useStrategyBacktests} from "./strategy-backtests-query";
+import type {BacktestState,PeriodId} from "./strategy-backtests-model";
 import {formatDecimal as amount,formatUsdBalance} from "@/components/terminal/financial";
 import {Metrics,Table,type Models} from "./futures/shared";
 import {TestnetProjection} from "./integrations";
@@ -27,20 +29,27 @@ export function CandleStrategyNote({id}:{id:string}){
  </div>;
 }
 
-export function Strategies({items,mode,ready}:{items:Strategy[];mode:"testnet"|"paper";ready:boolean}){
+type StrategyCatalogueProps={items:Strategy[];mode:"testnet"|"paper";ready:boolean};
+export function Strategies(props:StrategyCatalogueProps){
+ const [period,selectPeriod]=useState<PeriodId>("1m");
+ const {state,retry}=useStrategyBacktests(props.items.length>0);
+ return <StrategyCatalogue {...props} state={state} period={period} selectPeriod={selectPeriod} retry={retry}/>;
+}
+export function StrategyCatalogue({items,mode,ready,state,period,selectPeriod,retry}:StrategyCatalogueProps&{
+ state:BacktestState;period:PeriodId;selectPeriod:(value:PeriodId)=>void;retry?:()=>void;
+}){
  const {list,control}=useLayoutSwitch("strategies");
- const [market,selectMarket]=useState<BacktestMarket>("Crypto");
  return <section className="strategy-catalogue">
   <div className="strategy-toolbar"><h2>Strategy catalogue</h2>{control}</div>
   {items.length>0?<p>{mode==="testnet"?"Configure contracts, exposure cap, daily loss, leverage and stop / target percentages.":"Configure a virtual wallet, scenario and timeframe. Eligibility varies by instrument."}</p>:<p>No authorized strategies available.</p>}
-  {mode==="testnet"&&items.length>0&&<BacktestControls market={market} select={selectMarket}/>}
+  {items.length>0&&<BacktestControls period={period} select={selectPeriod} state={state} retry={retry}/>}
   <div className={list?"strategy-list":"ws-grid"}>
    {items.map(s=><article key={s.id} className="ws-panel">
     <div className="strategy-summary">
      <h2>{s.label}</h2>
      {mode==="testnet"&&experimentalNote(s.id)?<CandleStrategyNote id={s.id}/>:
       <p>{isPickStrategy(s.id)?(mode==="testnet"?pickStrategies[s.id].testnet:pickStrategies[s.id].rule):"No strategy description supplied."}</p>}
-     {mode==="testnet"&&<StrategyBacktest market={market} id={s.id}/>}
+     <StrategyBacktest state={state} period={period} mode={mode==="testnet"?"TESTNET":"PAPER"} id={s.id}/>
     </div>
     <details>
      <summary>Eligible instruments {ready&&<span>({s.instruments.length})</span>}</summary>

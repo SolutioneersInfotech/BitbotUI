@@ -151,6 +151,11 @@ export class Workspace {
         return this.checked(this.futuresClient.GET("/broker-connections",{...this.options(),
             signal:AbortSignal.any([signal,this.controller.signal])}),picksValidate.BrokerDirectory,true,true);
     }
+    strategyBacktests(signal:AbortSignal){
+        if(!this.state.session?.permissions.includes("catalog.read"))throw new WorkspaceAuthError(403);
+        return this.checked(this.futuresClient.GET("/strategy-backtests",{...this.options(),
+            signal:AbortSignal.any([signal,this.controller.signal])}),picksValidate.StrategyBacktestBoard,true,true);
+    }
     private brokerAdapter(profile:Profile){
         const permissions=this.state.session?.permissions;
         const route=adapter(profile);

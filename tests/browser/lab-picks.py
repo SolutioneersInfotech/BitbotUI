@@ -60,5 +60,7 @@ with sync_playwright() as pw:
     assert not posts,posts;assert not errors,errors;browser.close()
 print("PASS LAB distinct source, disabled/warming/healthy-empty, finite progress/history/COMPLETE, scoped denial and invalid real origin, no mutations or trading controls, mobile")
 
-# Extend the existing hosted LAB acceptance with the isolated intelligence UX regression.
+# Extend the existing hosted LAB acceptance with isolated intelligence UX and Strategies regressions.
+# Failures propagate; each script independently starts a fresh mocked Chromium.
 subprocess.run([sys.executable,str(Path(__file__).with_name("intelligence-ux.py"))],check=True)
+subprocess.run([sys.executable,str(Path(__file__).with_name("strategy-backtests.py"))],check=True)
