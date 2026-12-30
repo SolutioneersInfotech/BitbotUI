@@ -34,6 +34,17 @@ const result=await build({bundle:true,write:false,outfile:"news.js",jsx:"automat
    const result={revision:"1",asOf:Date.now(),technicalState:"fresh",
     technical:{classification:"Neutral",observedAt:Date.now(),neutral:5,bullish:0,bearish:0},
     news:{state:"unavailable",items:[]},availability:{news:"no_evidence",ai:window.denied?"permission_denied":null}};
+   if(window.articles)return {...result,news:{source:"NewsAPI",state:"available",observedAt:Date.now(),overallSentiment:"neutral",
+      items:Array.from({length:8},(_,i)=>({title:"Article "+i,source:"Publisher",publishedAt:new Date().toISOString(),
+        url:i?"https://publisher.invalid/"+i:"javascript:alert(1)",summary:"Full details "+i,impact:["high","medium","low",null][i%4]}))}};
+   if(window.events){
+     const lines=["[Very High] Ethereum network upgrade — Éther","[High] Ethereum fund flows","[Medium] Exchange activity","[Low] Routine maintenance","Legacy item"];
+     let offset=0;
+     const supports=lines.map((line,i)=>{const start=offset;offset+=new TextEncoder().encode(line).length+1;return {start,end:offset-1,indices:[i]}});
+     return {...result,news:{state:"available",observedAt:Date.now(),source:"gemini",items:[],grounding:{
+       mode:"native",text:lines.join("\\n"),supports,suggestionsHtml:'<a href="https://www.google.com/search?q=Ethereum">Search</a>',
+       citations:lines.map((_,i)=>({title:i===4?"Other coverage":"Publisher "+i,url:"https://publisher.invalid/"+i,publisher:"publisher.invalid",publishedAt:null}))}}};
+   }
    if(!explicit)return result;
    if(window.hold)await new Promise(resolve=>window.release=resolve);
    if(window.reason)return {...result,availability:{news:window.reason}};
@@ -72,6 +83,8 @@ with sync_playwright() as p:
         assert page.evaluate("requests") == 0
         button.focus()
         page.keyboard.press("Enter")
+        expand = page.locator(".ta-news-feed article button").first
+        expand.click()
         frame = page.locator("iframe")
         expect(frame).to_be_visible()
         expect(page.locator(".ta-grounded a")).to_have_text(["First", "Second"])
@@ -93,15 +106,19 @@ with sync_playwright() as p:
         page.evaluate("denied=false;refresh()")
         for args in ('"BTCUSD"', '"BTCUSD","t2"', '"BTCUSD","t2","b"'):
             button.click()
+            expand.click()
             expect(frame).to_be_visible()
             page.evaluate("render("+args+")")
             expect(frame).to_have_count(0)
         page.evaluate("native=true")
         button.click()
+        expand.click()
         expect(frame).to_be_visible()
-        expect(page.get_by_text("Publication date unavailable",exact=False)).to_have_count(2)
+        expect(page.get_by_text("Publication date unavailable",exact=False)).to_have_count(3)
         expect(page.get_by_text("AI-generated search overview",exact=False)).to_be_visible()
         assert page.locator(".ta-grounded a").first.get_attribute("href").startswith("https://vertexaisearch.cloud.google.com/grounding-api-redirect/")
+        page.keyboard.press("Escape")
+        expect(expand).to_be_focused()
         page.evaluate("native=false;unsafe=true")
         button.click()
         expect(page.get_by_text("Complete search attribution",exact=False)).to_be_visible()
@@ -114,6 +131,28 @@ with sync_playwright() as p:
         expect(button).to_be_visible()
         page.evaluate("release()")
         expect(frame).to_have_count(0)
+        page.evaluate("hold=false;events=true")
+        button.click()
+        feed = page.locator(".ta-news-feed")
+        badges = feed.locator(".ta-impact")
+        expect(badges).to_have_text(["Very High impact", "High impact", "Medium impact"])
+        assert feed.evaluate("e=>e.scrollHeight > e.clientHeight")
+        feed.evaluate("e=>e.scrollTop=e.scrollHeight")
+        expect(badges).to_have_text(["Very High impact","High impact","Medium impact","Low impact","Impact unrated"])
+        expand.click()
+        expect(page.get_by_role("dialog").locator("ol a")).to_have_count(5)
+        page.get_by_role("button", name="Close news details").click()
+        page.evaluate("events=false;articles=true")
+        button.click()
+        expect(feed.locator("article").first).to_contain_text("Article 0")
+        expand.click()
+        expect(page.get_by_role("dialog")).to_contain_text("Full details 0")
+        expect(page.locator("dialog a")).to_have_count(0)
+        page.keyboard.press("Escape")
+        for n in (6,8):
+            feed.evaluate("e=>e.scrollTop=e.scrollHeight")
+            expect(badges).to_have_count(n)
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         page.close()
         print(width, "passed")
     browser.close()
