@@ -1,4 +1,4 @@
-import {openPositionCount,positionSettlementCurrency} from "./profit-performance-model";
+import {openPositionCount,positionSettlementCurrency,qualifiedPositionPnl} from "./profit-performance-model";
 import {TestnetSync,useTestnetBroker} from "./testnet-sync";
 import {DeltaKey} from "./delta-key";
 import {BrokerSetup} from "./broker-setup";
@@ -127,12 +127,11 @@ export function TestnetProjection({status,portfolioHeader}:{portfolioHeader?:Rea
                 <p className="futures-caption">{positions.length} open {positions.length===1?"position":"positions"} · {orders.length} open {orders.length===1?"order":"orders"}</p>
                 {positions.length>0?<Table label="TESTNET positions" labels={["Symbol","Size","Entry","Mark","Margin","Liquidation","Unrealized P&L"]}>
                     {positions.map(p=>{
-                        const currency=positionSettlementCurrency(status,p);
+                        const currency=positionSettlementCurrency(status,p), pnl=qualifiedPositionPnl(status,p);
                         return <tr key={p.productId}><td>{p.symbol}</td><td>{formatDecimal(p.size)}</td>
                         <td>{formatDecimal(p.entryPrice)}</td><td>{formatDecimal(p.markPrice)}</td><td>{formatDecimal(p.margin)}</td>
-                        <td>{formatDecimal(p.liquidationPrice)}</td><td>{!currency?<small>Settlement currency unverified</small>:p.unrealizedPnl==null?
-                            <small>{p.markPrice===null?"Current mark missing":"Position P&L not verified"}</small>:
-                            formatDecimal(p.unrealizedPnl," "+currency)}</td></tr>;
+                        <td>{formatDecimal(p.liquidationPrice)}</td><td>{pnl?formatDecimal(pnl.value," "+pnl.currency):!currency?<small>Settlement currency unverified</small>:
+                            <small>{p.markPrice===null&&p.unrealizedPnl===null?"Current mark missing":"Position P&L not verified"}</small>}</td></tr>;
                     })}
                 </Table>:null}
                 {orders.length>0?<Table label="TESTNET open orders" labels={["Order","Symbol","Side","Size","Remaining","Limit","State","Reduce-only"]}>
