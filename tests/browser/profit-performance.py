@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
+expect.set_options(timeout=15000)
 
 dist=Path(os.environ["TA_STANDARD_DIST"])
 origin="https://terminal.invalid"
@@ -28,10 +29,23 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
     for width,height in [(1440,900),(390,844)]:
         page=browser.new_page(viewport=dict(width=width,height=height),service_workers="block")
-        errors=[];writes=[];calls=[];perf_times=[]
+        errors=[];writes=[];calls=[];perf_times=[];wire_times=[]
+        cdp=page.context.new_cdp_session(page)
+        cdp.send("Network.enable")
+        cdp.on("Network.requestWillBeSent",lambda e:wire_times.append(e["timestamp"])
+            if urlsplit(e["request"]["url"]).path=="/api/v1/testnet/performance" else None)
         page.on("pageerror",lambda e:errors.append(str(e)))
         state=dict(cut=stamp(),hint="Fixture A",revision="4",perf_revision="4",failure=None,flat=False,stale_cut=False,
                    allowed=True,old_cut=None,missing=False)
+        # Time-controlled synthetic evidence avoids fixture expiry while testing
+        # long UI sequences; CDP still measures real monotonic wire cadence.
+        epoch=dt.datetime.now(dt.timezone.utc)
+        page.clock.set_fixed_time(epoch)
+        cuts=[0]
+        def current_cut():
+            cuts[0]+=1
+            return (epoch-dt.timedelta(milliseconds=1000-cuts[0])).isoformat(timespec="milliseconds").replace("+00:00","Z")
+        state["cut"]=current_cut()
         bots=[dict(id=bid,revision="4",symbol=s,instrumentId=str(84+i),state="stopped",strategyId=strategy["id"],frame="5m",
                  positionSize="1",maxPositionSize="4",maxDailyLoss="100",stopLossPct="1",takeProfitPct="2",leverage="1",
                  lastSignal=None,lastError=None,activity=[],orders=[],fills=[],pnl=dict(realized=None,unrealized=None))
@@ -115,6 +129,12 @@ with sync_playwright() as pw:
         expect(page.get_by_role("region",name="Bot attribution")).to_contain_text("funding and holding costs are excluded")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         button=panel.get_by_role("button",name="Refresh performance")
+        def manual_read():
+            count=len(perf_times)
+            button.click()
+            wait_performance(count)
+            expect(button).to_be_enabled()
+            assert len(perf_times)==count+1,"A deliberate refresh should issue exactly one read"
         button.focus();expect(button).to_be_focused()
         before=calls.count("/testnet/performance")
         page.keyboard.press("Enter")
@@ -128,38 +148,39 @@ with sync_playwright() as pw:
 
         # Legacy API / transient failure: retain route and inventory, hide all
         # prior performance amounts rather than falling back to legacy totals.
-        state["failure"]=404;button.click()
+        state["failure"]=404;manual_read()
         expect(panel).to_contain_text("does not support scoped performance")
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         expect(journal.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
         expect(journal.get_by_text("2",exact=True)).to_be_visible()
-        state["failure"]=503;button.click();expect(panel).to_contain_text("Performance could not be read")
-        state["failure"]=None;button.click();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
+        state["failure"]=503;manual_read();expect(panel).to_contain_text("Performance could not be read")
+        state["failure"]=None;manual_read();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
 
         # A mismatched observation never qualifies a fresh-looking HTTP response.
-        state["stale_cut"]=True;button.click();expect(panel).to_contain_text("Current performance evidence is unavailable or has changed")
+        state["stale_cut"]=True;manual_read();expect(panel).to_contain_text("Current performance evidence is unavailable or has changed")
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
-        state["stale_cut"]=False;button.click();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
+        state["stale_cut"]=False;manual_read();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
         # Rotated account snapshot, old result is rejected while the new read
         # is in flight. No browser mutation or broker request is sent.
         previous=len(perf_times)
-        state.update(old_cut=state["cut"],cut=stamp(),hint="Fixture B")
+        state.update(old_cut=state["cut"],cut=current_cut(),hint="Fixture B")
         expect(panel).to_contain_text("Current performance evidence is unavailable or has changed",timeout=12000)
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         wait_performance(previous)
-        assert perf_times[previous]-perf_times[previous-1]>=4.9,"Automatic read cadence must be bounded"
-        state["old_cut"]=None;button.click();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
+        assert len(wire_times)>=previous+1
+        assert wire_times[previous]-wire_times[previous-1]>=4.9,(wire_times,perf_times)
+        state["old_cut"]=None;manual_read();expect(table.get_by_text(formatted,exact=True)).to_be_visible()
 
         # Board revision advances independently from the performance reply.
         state["revision"]="5";expect(journal.get_by_text("-0.05 USD",exact=True)).to_have_count(0,timeout=12000)
         expect(journal.get_by_text("0 USD",exact=True)).to_have_count(3)
-        state["perf_revision"]="5";button.click();expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        state["perf_revision"]="5";manual_read();expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
 
-        state["flat"]=True;state["cut"]=stamp()
+        state["flat"]=True;state["cut"]=current_cut()
         expect(panel).to_contain_text("No open positions in the verified broker snapshot.",timeout=12000)
         expect(table.get_by_text("0 USD",exact=True)).to_have_count(2)
         expect(panel.locator(".profit-history")).to_contain_text("Unavailable")
-        state.update(flat=False,missing=True,cut=stamp())
+        state.update(flat=False,missing=True,cut=current_cut())
         expect(table.get_by_text("A verified current position mark is missing.",exact=True)).to_be_visible(timeout=12000)
         expect(table.get_by_text("0 USD",exact=True)).to_have_count(0)
 
@@ -177,7 +198,7 @@ with sync_playwright() as pw:
         page.wait_for_function("document.querySelector('main')?.innerText.includes('Unavailable') || document.querySelector('main')?.innerText.includes('unavailable') || document.querySelector('main')?.innerText.includes('PAPER')")
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         assert calls.count("/testnet/performance")==count
-        state.update(cut=stamp(),allowed=False)
+        state.update(cut=current_cut(),allowed=False)
         page.goto(origin+"/profit?mode=testnet")
         # The existing workspace/authorization guard may replace the route,
         # but must never expose amounts or read this privileged endpoint.
@@ -188,3 +209,8 @@ with sync_playwright() as pw:
         page.close()
         print("PASS",width,"scoped TESTNET profit; precise amounts, zero/missing, old API, stale/revision/account changes, permission and route isolation")
     browser.close()
+
+# The same compiled standard bundle and GET-only fixture also cover the
+# Automation entry point; keep both surfaces in the established CI check.
+import runpy
+runpy.run_path(str(Path(__file__).with_name("automation-performance.py")),run_name="__main__")

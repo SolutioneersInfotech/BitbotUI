@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {createFuturesClient} from "../client/src/api/futures.generated.ts";
 import {TestnetPerformance} from "../client/src/api/futures-validated.generated.js";
 import {futuresApi} from "../client/src/session/futures-api.ts";
-import {currentPerformance,botPerformanceAt,performanceReason} from "../client/src/session/profit-performance-model.ts";
+import {currentPerformance,botPerformanceAt,performanceReason,openPositionCount,commandNeedsPerformance} from "../client/src/session/profit-performance-model.ts";
 import {formatDecimal} from "../client/src/components/terminal/financial.ts";
 const now=1700000000000,observedAt=new Date(now).toISOString(),id=randomUUID();
 const verified={state:"connected",enrolled:true,lastError:null,lastVerifiedAt:observedAt};
@@ -54,4 +54,14 @@ test("bot values require exact board revision and current nonquarantined lifecyc
                        [{...row,quarantined:true}],[{...row,disposition:"manual_close"}],[{...row,lifecycle:"archived"}],[row,row]])
         assert.equal(botPerformanceAt(value,bot,rows),undefined);
     assert.equal(botPerformanceAt(value,{...bot,revision:"5"},[{...row,revision:"5"}]),undefined);
+});
+
+test("Command Center shares the scoped read only for verified open inventory missing a usable venue total",()=>{
+    const account={positions:[{size:"1"},{size:"-0.00"}],pnl:{currency:null,unrealized:null}};
+    assert.equal(openPositionCount(account),1);
+    assert.equal(commandNeedsPerformance(account),true);
+    assert.equal(commandNeedsPerformance({...account,pnl:{currency:"USD",unrealized:"0"}}),false);
+    assert.equal(commandNeedsPerformance({...account,positions:[{size:"0"}]}),false);
+    assert.equal(commandNeedsPerformance({...account,positions:[{size:"invalid"}]}),false);
+    assert.equal(commandNeedsPerformance(null),false);
 });

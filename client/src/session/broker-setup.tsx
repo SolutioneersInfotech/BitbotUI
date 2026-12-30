@@ -1,3 +1,5 @@
+import {useState,type ReactNode} from "react";
+import {BrokerOverlay} from "./broker-overlay";
 import {ExternalLink} from "lucide-react";
 import type {adapter} from "./broker-read";
 
@@ -73,6 +75,12 @@ const guides:Record<SetupId,Guide>={
   },
 };
 
+export function SetupGuide({label,children}:{label:string;children:ReactNode}){
+ const [open,setOpen]=useState(false);
+ return <BrokerOverlay open={open} onOpenChange={setOpen} trigger="Setup guide" triggerAriaLabel={"Setup guide for "+label} title={"Setup guide for "+label}
+  description="Review the instructions before connecting. Opening this guide changes nothing.">{children}</BrokerOverlay>;
+}
+
 export function BrokerSetup({id,label,blocked=false}:{id:SetupId;label:string;blocked?:boolean}){
   const guide=guides[id];
   const link=(url:string,text:string)=><a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
@@ -82,10 +90,9 @@ export function BrokerSetup({id,label,blocked=false}:{id:SetupId;label:string;bl
       {guide.account&&link(guide.account,id==="india-testnet"?"Open demo account":id==="bybit-testnet"?"Open test account":"Open account")}
       {link(guide.portal,guide.action)}
     </div>
-    <details>
-      <summary aria-label={"Setup guide for "+label}>Setup guide</summary>
+    <SetupGuide label={label}>
       {blocked&&<p>This session cannot link a Delta TESTNET account. Switch to your personal workspace to check your access.</p>}
       <ol>{guide.steps.map(step=><li key={step}>{step}</li>)}</ol>
-    </details>
+    </SetupGuide>
   </div>;
 }

@@ -5,7 +5,7 @@ import { newsPreference, type NewsPreference } from "./market-news-navigation";
 
 const choices = [
   ["on", "Every visit and reload", "Include direct links and future sign-ins on this browser."],
-  ["navigation", "Markets & news navigation", "Search when you open Markets & news, select an instrument or reload a requested view."],
+  ["navigation", "Market navigation", "Search when you open Market, select an instrument or reload a requested view."],
   ["off", "Manual only", "Only search when you choose Search news."],
 ] as const;
 

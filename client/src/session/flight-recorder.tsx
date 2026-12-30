@@ -1,10 +1,8 @@
-import {Link} from "wouter";
-import {RefreshCw} from "lucide-react";
 import type {UseQueryResult} from "@tanstack/react-query";
 import {Activity,events} from "./activity";
 import {Button,useFuturesQuery,type Models} from "./futures/shared";
 import {LifecycleError} from "./retirement-state";
-import {BrokerVerification} from "./testnet-sync";
+import {BrokerVerification,TestnetHeader} from "./testnet-sync";
 import {verifiedSnapshot} from "./testnet-state";
 import "./flight-recorder.css";
 
@@ -28,17 +26,14 @@ export function FlightRecorder({query,status,displayCurrent,streaming,refreshing
  const boardError=query.isError?(query.error instanceof LifecycleError?query.error.message:"Unable to read TESTNET bots. Check your session and broker connection, then retry."):null;
  const lifecycleError=lifecycle.isError?(lifecycle.error instanceof LifecycleError?lifecycle.error.message:"Check the deployed TESTNET lifecycle API and retry."):null;
  return <section className="flight-recorder">
-  <h1>Flight Recorder</h1>
+  <TestnetHeader title="Flight Recorder" refresh={refresh} busy={refreshing} streaming={streaming}/>
   <Activity items={items} ledger={{
-   broker:"Delta Exchange India · TESTNET",
-   actions:<div className="flight-ledger-actions"><button type="button" className="terminal-button" onClick={refresh} disabled={refreshing}><RefreshCw size={15}/>Refresh broker</button>
-    <Link className="terminal-button" href="/integrations">Broker settings</Link></div>,
    emptyMessage:reading?"Reading authorized ledger evidence…":boardError?"Ledger data unavailable. Retry below.":undefined,
    footer:<footer className="flight-ledger-footer">
     <div role="status" className="flight-ledger-verification">
      {streaming&&<span>Streaming</span>}
-     {!board&&!status&&!failed?<span>Checking verification… · Last verified unavailable</span>:
-      <BrokerVerification status={status} connected={board?connected:status?.state==="connected"} current={displayCurrent&&(board?connected:status?.state==="connected")} refreshing={refreshing} failed={failed}/>}
+     {!board&&!status&&!failed?<span>Checking verification…</span>:
+      <BrokerVerification showVerificationTime status={status} connected={board?connected:status?.state==="connected"} current={displayCurrent&&(board?connected:status?.state==="connected")} refreshing={refreshing} failed={failed}/>}
     </div>
     <p role="status">{account?"Verified account and journal evidence.":reading||refreshing?"Checking broker evidence. Showing available journal evidence only.":"Open orders unavailable until verified. Showing journal evidence only."}</p>
     {boardError&&<p role="alert">{boardError} <Button onClick={()=>void query.refetch()}>Retry ledger</Button></p>}

@@ -76,7 +76,7 @@ export function TerminalShell({ profile, analysisHref, actions, children, accoun
               const route=routes.find(r=>r.path===key)!;
               const Icon=key==="/"?PanelsTopLeft:key==="/analysis"?CandlestickChart:route.icon;
               const withNews=key==="/markets" && marketNewsScope;
-              const label=withNews?"Markets & news":route.name;
+              const label=key==="/markets"?"Market":route.name;
               return <Link key={key} title={label} aria-label={label} href={key}
                 state={withNews?{marketNews:marketNewsScope}:undefined}
                 aria-current={key===path?"page":undefined} onClick={()=>setMenuOpen(false)}>

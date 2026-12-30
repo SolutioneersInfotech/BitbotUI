@@ -14,7 +14,7 @@ const result=await build({bundle:true,write:false,outfile:"dashboard.js",jsx:"au
       stream:{delivery:{prioritize(){},snapshot:()=>snapshot,listen:()=>()=>{},requestTestnet(){}}}};
     export const useSessionFoundation=()=>session;
     export class QueryClient {}
-    export const useQuery=({queryKey})=>window.queries[queryKey[0]];
+    export const useQuery=({queryKey})=>window.queries[queryKey[0]]??{isSuccess:false,isFetching:false,isError:false};
   `}));
  }}],
  stdin:{resolveDir:process.cwd(),loader:"jsx",contents:`
@@ -46,7 +46,6 @@ const result=await build({bundle:true,write:false,outfile:"dashboard.js",jsx:"au
     items:[{...item,state:"stopped",strategyId:"Trend Rider",frame:"1h",pnl:{realized:"0",unrealized:"0"},orders:[],fills:[],activity:[]}]})
   };
   flushSync(()=>root.render(route==="markets"?<MarketView screen choice={{mode:"testnet",provider:"delta-india"}}/>:route==="integrations"?<Integrations/>:<Bots/>));
-  return new Date(verifiedAt).toTimeString().slice(0,8);
  };
  `}});
 console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.split(".").pop(),f.text]))));
@@ -71,8 +70,10 @@ with sync_playwright() as p:
             bounds = card.bounding_box()
             for index in range(3):
                 for fetching in (True, False):
-                    stamp = page.evaluate("args=>refresh(args)", [index + int(opened)*3 + int(not fetching), fetching])
-                    assert "Verified · Last verified " + stamp in page.locator(".broker-sync-strip").inner_text()
+                    page.evaluate("args=>refresh(args)", [index + int(opened)*3 + int(not fetching), fetching])
+                    assert "Delta Exchange India · TESTNET" in page.locator(".broker-context").inner_text()
+                    assert "Last verified" not in page.locator(".broker-context").inner_text()
+                    assert page.locator(".broker-notice .broker-verified").inner_text() == "Verified"
                     assert node.evaluate("el=>el.isConnected")
                     assert card.locator("details").evaluate("el=>el.open") == opened
                     assert card.get_by_role("button", name="Start", exact=True).is_disabled() == fetching
@@ -92,11 +93,11 @@ with sync_playwright() as p:
             scroll = table.evaluate("el=>el.scrollLeft")
             for index in (3, 4, 5):
                 for fetching in (True, False):
-                    stamp = page.evaluate("args=>refresh(args)", [index + int(not fetching), fetching, route])
+                    page.evaluate("args=>refresh(args)", [index + int(not fetching), fetching, route])
                     if route == "markets":
                         assert article.evaluate("el=>el.isConnected")
                     else:
-                        assert "Verified · Last verified " + stamp in page.locator(".desk-strip").first.inner_text()
+                        assert "Last verified" not in page.locator(".desk-strip").first.inner_text()
                     assert original.evaluate("el=>el.isConnected")
                     assert table.bounding_box() == bounds
                     assert table.evaluate("el=>el.scrollLeft") == scroll

@@ -168,6 +168,26 @@ def workspaces(p,errors):
     def button(name):
         return p.get_by_role('button',name=name,exact=True)
     p.emulate_media(reduced_motion='reduce')
+    if '--broker-headers' in sys.argv:
+        data['/testnet/execution']['armed']=True
+        for path in ('/','/Automation-page','/portfolio','/risk','/profit','/strategies','/flight-recorder'):
+            goto(path)
+            header=p.locator('.futures-heading').first
+            expect(header.locator('.broker-name')).to_have_text('Delta Exchange India · TESTNET')
+            expect(header.get_by_role('link',name='Broker settings')).to_have_attribute('href','/integrations')
+            expect(header.get_by_role('button',name='Refresh broker')).to_be_visible()
+            expect(header).not_to_contain_text('API status unavailable')
+            expect(header).not_to_contain_text('API armed')
+            expect(header).not_to_contain_text('Last verified')
+            expect(p.locator('.broker-sync-strip')).to_have_count(0)
+            for width in (1440,1280,390):
+                p.set_viewport_size(dict(width=width,height=900))
+                assert header.evaluate('el=>el.scrollWidth<=el.clientWidth'),(path,width)
+                if path in ('/','/Automation-page'):
+                    header.screenshot(path=output/f'{path[1:] or "command"}-{width}.png')
+            print('PASS broker header',path)
+        assert not errors and not writes,(errors,writes)
+        return
     if '--command-metrics' in sys.argv:
         def metric(label):
             return p.locator('.futures-metrics').get_by_text(label,exact=True).locator('../dd')
@@ -844,7 +864,8 @@ def portfolio(p,errors):
     expect(chips).to_have_count(1)
     expect(chips.first).to_contain_text('USD')
     expect(chips.first).to_contain_text('0.00%')
-    expect(p.locator('.portfolio-context')).to_contain_text('Verified at')
+    expect(p.locator('.broker-context')).to_contain_text('Delta Exchange India · TESTNET')
+    expect(p.locator('.broker-context')).not_to_contain_text('Verified')
     expect(p.locator('.broker-sync-strip')).to_have_count(0)
     expect(p.get_by_role('link',name='Broker settings')).to_be_visible()
     expect(p.get_by_role('button',name='Refresh broker')).to_be_visible()
@@ -891,7 +912,7 @@ def portfolio(p,errors):
     # without a saved preference can select PAPER if TESTNET is stale.
     broker['lastVerifiedAt']='2000-01-01T00:00:00.000Z'
     p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-    expect(p.locator('.portfolio-context')).to_contain_text('Stale')
+    expect(p.locator('.broker-context')).to_contain_text('Stale')
     expect(chips).to_have_count(0)
     expect(p.get_by_text('Account balances and positions unavailable until verified.')).to_be_visible()
     assert not errors and not writes,(errors,writes)
@@ -1113,7 +1134,7 @@ with sync_playwright() as pw:
         advanced(p,errors)
         b.close()
         sys.exit(0)
-    if any(flag in sys.argv for flag in ('--routes', '--command-metrics', '--drawer-focus', '--expert-picks-route', '--markets-heading', '--ux-shell-markets', '--candle-strategies')):
+    if any(flag in sys.argv for flag in ('--routes', '--broker-headers', '--command-metrics', '--drawer-focus', '--expert-picks-route', '--markets-heading', '--ux-shell-markets', '--candle-strategies')):
         workspaces(p,errors)
         b.close()
         sys.exit(0)

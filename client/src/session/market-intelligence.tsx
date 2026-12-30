@@ -3,7 +3,7 @@ import { MarketSettings } from "./market-settings";
 import { markOpened, requestedNews, sentimentFrameKey, type NewsOpening } from "./market-news-navigation";
 import { NewsCards } from "./news-cards";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { ChevronDown, Clock3, RefreshCw, Sparkles } from "lucide-react";
+import { ChevronDown, Clock3, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "../api/futures.generated";
 import { useSessionFoundation } from "./provider";
@@ -150,13 +150,12 @@ function NewsPanel({ data, message, search, opening }: { data?: Evidence; messag
         newsLabel={pending ? "Searching…" : error || result?.news.state === "unavailable" ? "Retry news" : "Search news"}/>}
     </div>
     {error && <p role="status">{error}</p>}
-    {pending && news?.state === "unavailable" ? <p role="status">Searching for recent news…</p> : news?.grounding ? <>
-      <div className="ta-news-origin">
-        <span><Sparkles size={14} aria-hidden/>Gemini · Google Search</span>
-        <small>Observed {news.observedAt === null ? "time unavailable" : localObservation(news.observedAt)}</small>
-      </div>
-      <GroundedAnswer answer={news.grounding}/>
-    </> : news && news.state !== "unavailable" ? <>
+    {pending && news?.state === "unavailable" ? <p role="status">Searching for recent news…</p> : news?.grounding ? (
+      <>
+        <small className="ta-news-observation">AI overview · Google Search · {news.observedAt === null ? "Observation time unavailable" : "Observed " + utc(news.observedAt)}</small>
+        <GroundedAnswer answer={news.grounding}/>
+      </>
+    ) : news && news.state !== "unavailable" ? <>
         <small>{news.source} · {news.observedAt === null ? "Observation time unavailable" : "Observed " + utc(news.observedAt)}</small>
         <strong>News sentiment · {news.overallSentiment ?? "Unclassified"}</strong>
         {news.items.length > 0 && !news.overallSentiment && evidence?.availability?.ai &&

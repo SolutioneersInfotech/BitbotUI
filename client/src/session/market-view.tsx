@@ -337,7 +337,7 @@ export default function MarketView({
     q = useQuotes();
   const now = useQuoteTime(q.data);
   const { session, scope } = workspace.snapshot();
-  // Only explicit Markets & news navigation or an instrument selection requests
+  // Only explicit Market navigation or an instrument selection requests
   // a search. Keep the request on reload, without putting it into shareable URLs.
   const newsScope = screen ? marketNewsScope(workspace.snapshot(), choice) : undefined;
   const prefix = analysis ? "ta.analysis.chart.1." : "ta.chart.1.";
