@@ -146,12 +146,55 @@ with sync_playwright() as pw:
         expect(page.get_by_text("XRP fixture grounded coverage.",exact=False)).to_have_count(0)
         expect(page.get_by_role("button",name="Search news")).to_have_count(0)
         assert searches==[("XRPUSD","google-search-v2")]
+        # Navigate without reload between the two separate chart preference
+        # namespaces. Persist distinct timeframes and indicator parameters,
+        # then edit one while ensuring the other is never inherited/overwritten.
+        timeframe=page.get_by_label("Timeframe",exact=True)
+        legend=page.locator(".ta-legend")
+        def set_sma(value):
+            page.get_by_role("button",name="Indicators").click()
+            sma=page.get_by_role("checkbox",name="SMA",exact=True)
+            sma.check()
+            page.get_by_label("SMA Period",exact=True).fill(str(value))
+            page.locator(".ta-settings .ta-row").filter(has=sma).get_by_role("button",name="Apply").click()
+            page.get_by_role("button",name="Close indicators").click()
+            expect(legend).to_contain_text("SMA "+str(value))
+        def show_analysis():
+            page.get_by_role("link",name="Full chart").click()
+            expect(page.get_by_role("heading",name="Technical Analysis",exact=True)).to_be_visible()
+        def show_markets():
+            if width==390:page.get_by_role("button",name="Open navigation").click()
+            page.get_by_role("link",name="Markets",exact=True).click()
+            expect(page.get_by_role("heading",name="Markets",exact=True)).to_have_count(1)
+            expect(page.get_by_text("Market screener",exact=True)).to_be_visible()
+            expect(page.get_by_text("Approved market intelligence rights are not available",exact=False).first).to_be_visible()
+        timeframe.select_option("15m")
+        expect(page.get_by_text("Approved market intelligence rights are not available",exact=False).first).to_be_visible()
+        set_sma(31)
         before=len(reads)
-        page.get_by_role("link",name="Full chart").click()
-        expect(page.get_by_role("heading",name="Technical Analysis",exact=True)).to_be_visible()
+        show_analysis()
+        expect(timeframe).to_have_value("5m")
+        expect(legend).not_to_contain_text("SMA 31")
         expect(page.get_by_role("button",name="Add to watchlist")).to_be_visible()
         expect(page.get_by_text("No broker connection required.",exact=False)).to_be_visible()
+        timeframe.select_option("1h")
+        set_sma(47)
         assert len(reads)==before,"Technical chart must not start extra intelligence calls"
+        show_markets()
+        expect(timeframe).to_have_value("15m")
+        expect(legend).to_contain_text("SMA 31")
+        expect(legend).not_to_contain_text("SMA 47")
+        set_sma(32)
+        before=len(reads)
+        show_analysis()
+        expect(timeframe).to_have_value("1h")
+        expect(legend).to_contain_text("SMA 47")
+        expect(legend).not_to_contain_text("SMA 32")
+        assert len(reads)==before,"Technical chart must not start extra intelligence calls"
+        show_markets()
+        expect(timeframe).to_have_value("15m")
+        expect(legend).to_contain_text("SMA 32")
+        assert searches==[("XRPUSD","google-search-v2")],searches
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         # account.read alone is sufficient for the public chart; no bot grants.
         state["grants"]=["catalog.read","account.read"];state["rights"]=False

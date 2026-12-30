@@ -29,7 +29,7 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
  {read&&(choice||surface==="analysis")?
   <BrokerWorkspace key={JSON.stringify([selection.active.id,selection.active.profile?.expiresAt])} active={selection.active} route={surface}/>:
  surface==="/markets"?(state.session?.permissions.includes("account.read")?
-   <section className="terminal-page"><h1 className="sr-only">Markets</h1>
+   <section key="public-markets" className="terminal-page"><h1 className="sr-only">Markets</h1>
      <MarketView screen instruments={selection.instruments} choice={selection.active}/></section>:
    <Restricted feature="Markets"/>):
  choice?<div key={JSON.stringify([surface,selection.active.id,params.get("strategy")])} className="workspace-route">
@@ -49,7 +49,7 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
    <BrokerDirectory selection={selection} guidedSetup={parseGuideSetup(params.get("setup"))}/>
  </div>:
  surface==='research'?<Research/>:surface==='picks'?<Picks/>:surface==='pick-chart'?<PickChart/>:
- surface==='analysis'&&state.session?.permissions.includes("account.read")?<section className="terminal-page ta-analysis-page"><h1>Technical Analysis</h1><MarketView analysis choice={selection.active} instruments={selection.instruments}/></section>:
+ surface==='analysis'&&state.session?.permissions.includes("account.read")?<section key="technical-analysis" className="terminal-page ta-analysis-page"><h1>Technical Analysis</h1><MarketView analysis choice={selection.active} instruments={selection.instruments}/></section>:
  <Restricted feature={surface==="picks-denied"?"Expert Picks":surface==="research-denied"?"Alpha Lab":route==="/analysis"?"Technical Analysis":isDestination(route)?destinations[route]:"Page unavailable"}/>}
  </Suspense></>;
 }
