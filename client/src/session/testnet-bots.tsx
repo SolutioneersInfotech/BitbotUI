@@ -1,6 +1,6 @@
 import {useTestnetBroker,verificationTime,BrokerVerification,useTestnetSync} from "./testnet-sync";
 import {BotSetup,Wizard,Problem,Step,Confirm,Counters,BotSummary,useDesk} from "./desk";
-import {Insights} from "./insights";
+import {CandleStrategyNote,Insights} from "./insights";
 import {Drawer} from "./activity";
 import type {Destination} from "./standard-routes";
 import {ArchiveCard,LifecycleFilters,RetirementActions,RetirementDialog} from "./retirement";
@@ -99,6 +99,7 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
         integer(positionSize)&&Number(positionSize)<=1000&&integer(maxPositionSize)&&Number(maxPositionSize)<=10000&&Number(maxPositionSize)>=Number(positionSize),
         [maxDailyLoss,stopLossPct,takeProfitPct,leverage].every(positive)&&Number(leverage)>=1&&Number(leverage)<=maxLeverage&&Number(stopLossPct)<=100&&Number(takeProfitPct)<=1000&&Number(maxDailyLoss)<=1000000];
     const configurationValid=allowed.slice(1).every(Boolean);
+    const grid=strategyId==="grid.futures@1"&&board.strategies.some(s=>s.id===strategyId);
     const valid=allowed.every(Boolean);
 
     return <form className="futures-panel bot-config" onSubmit={(e) => {
@@ -130,6 +131,7 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
                 <option value="">Choose a verified strategy</option>{board.strategies.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
         </label>
+        {board.strategies.some(s=>s.id===strategyId)&&<CandleStrategyNote id={strategyId}/>}
         <label>Timeframe
             <select value={board.frames.includes(frame)?frame:""} onChange={(e) => setFrame(e.target.value)}>
                 <option value="">Select a supported timeframe</option>
@@ -143,6 +145,7 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
         <label>Max position limit (contracts)
             <input inputMode="numeric" required value={maxPositionSize} onChange={(e) => setMaxPositionSize(e.target.value)}/>
         </label>
+        {grid&&<small>Position size applies per level. Up to three levels can fill within the max position limit. A limit equal to one order allows one level.</small>}
         </Step><Step n={5} title="Risk controls">
         <label>Max daily loss
             <input inputMode="decimal" required value={maxDailyLoss} onChange={(e) => setMaxDailyLoss(e.target.value)}/>
@@ -158,7 +161,7 @@ function CreateTestnetBot({board, busy, submit, eligible}: {board: Board; busy: 
         </label>
         </Step><Step n={6} title="Review & confirm">
         <strong>{board.instruments.find(i=>i.id===instrumentId)?.symbol} · {strategyLabel(board,strategyId)} · {frame}</strong>
-        <p>{positionSize} contracts · TESTNET only. Starting requires a separate action.</p>
+        <p>{positionSize} contracts{grid?" per grid level":""} · TESTNET only. Starting requires a separate action.</p>
         <small>Max {maxPositionSize} contracts · Loss limit {maxDailyLoss} · SL {stopLossPct}% · TP {takeProfitPct}% · {leverage}×</small>
         <button type="submit" className="terminal-button futures-primary" disabled={busy || !valid}>Create stopped bot</button>
         {!board.instruments.length && <DataState state="empty">No eligible TESTNET instruments. Refresh the broker snapshot.</DataState>}

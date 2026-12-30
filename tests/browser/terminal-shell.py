@@ -156,6 +156,35 @@ def workspaces(p,errors):
     def button(name):
         return p.get_by_role('button',name=name,exact=True)
     p.emulate_media(reduced_motion='reduce')
+    if '--candle-strategies' in sys.argv:
+        goto('/')
+        data['/testnet/bots']['strategies']=strategies+[
+          dict(id=key+'.futures@1',label=label) for key,label in
+          [('grid','Grid Bot'),('donchian','Donchian Breakout'),('bands','Bollinger Re-entry')]]
+        for width in (1440,390):
+            p.set_viewport_size(dict(width=width,height=900))
+            goto('/strategies')
+            p.get_by_text('Configure Grid Bot',exact=True).click()
+            button('Continue').click()
+            p.get_by_label('Delta TESTNET instrument').select_option(index=1)
+            button('Continue').click()
+            select=p.get_by_role('combobox',name='Strategy',exact=True)
+            expect(select).to_have_value('grid.futures@1')
+            expect(p.get_by_text('Experimental · Range trading')).to_be_visible()
+            select.select_option('donchian.futures@1')
+            expect(p.get_by_text('Experimental · Trend following')).to_be_visible()
+            select.select_option('bands.futures@1')
+            expect(p.get_by_text('Experimental · Mean reversion')).to_be_visible()
+            select.select_option('grid.futures@1')
+            button('Continue').click()
+            expect(p.get_by_text('Position size applies per level.',exact=False)).to_be_visible()
+            button('Continue').click()
+            button('Continue').click()
+            expect(p.get_by_text('per grid level',exact=False)).to_be_visible()
+            expect(button('Create stopped bot')).to_be_enabled()
+            assert not errors and not writes,(errors,writes)
+            print('PASS',width,'TESTNET strategy selection and grid sizing')
+        return
     if '--expert-picks-route' in sys.argv:
         goto('/')
         goto('/expert-picks?view=simulation')
@@ -795,7 +824,7 @@ with sync_playwright() as pw:
         advanced(p,errors)
         b.close()
         sys.exit(0)
-    if '--routes' in sys.argv or '--drawer-focus' in sys.argv or '--expert-picks-route' in sys.argv:
+    if '--routes' in sys.argv or '--drawer-focus' in sys.argv or '--expert-picks-route' in sys.argv or '--candle-strategies' in sys.argv:
         workspaces(p,errors)
         b.close()
         sys.exit(0)

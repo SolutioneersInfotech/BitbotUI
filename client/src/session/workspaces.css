@@ -34,6 +34,10 @@
 .strategy-catalogue .ws-grid .ws-panel>:last-child{margin-top:auto}
 .strategy-catalogue summary{cursor:pointer;font-weight:600;color:var(--astra-accent)}
 .strategy-catalogue .ws-panel p{margin-top:4px}
+.strategy-note{display:grid;gap:6px;line-height:1.5}
+.strategy-note small:first-child{color:var(--astra-accent);font-weight:600}
+.strategy-note small:last-child{color:var(--astra-muted)}
+.strategy-note p{margin:0}
 .strategy-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .strategy-list .ws-panel{padding:12px;gap:8px}
 .strategy-list .strategy-frames{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
