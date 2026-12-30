@@ -120,7 +120,10 @@ export class Workspace {
     }
     async stageInvite(token:string){
         if(!standardEnabled||!this.baseUrl.startsWith("https://"))throw Error("Secure origin required");
-        const result=await this.transport(new Request(this.baseUrl+"/workspace-invitation",{method:"POST",credentials:"same-origin",
+        // Match the canonical/local transport path: browser fetch must not
+        // receive Workspace as its receiver (native fetch rejects that binding).
+        const transport=this.transport;
+        const result=await transport(new Request(this.baseUrl+"/workspace-invitation",{method:"POST",credentials:"same-origin",
             redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",headers:{"Content-Type":"application/json"},
             body:JSON.stringify({token}),signal:this.controller.signal}));
         if(result.status!==204)throw Error("Invitation unavailable");

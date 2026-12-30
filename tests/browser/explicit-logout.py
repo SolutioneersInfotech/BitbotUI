@@ -127,16 +127,27 @@ with tempfile.TemporaryDirectory() as directory:
             invitation=invite_context.new_page();token='x'*43
             invitation.goto(origin+'/integrations#join='+token)
             expect(invitation.get_by_text('workspace invitation could not be prepared',exact=False)).to_be_visible()
-            assert state['invite_attempts']==1
+            assert state['invite_attempts']==1, state['invite_attempts']
             invitation.get_by_role('button',name='Retry invitation').click()
             expect(invitation.get_by_role('button',name='Retry invitation')).to_be_enabled()
-            assert state['invite_attempts']==2
+            assert state['invite_attempts']==2, state['invite_attempts']
             invitation.get_by_role('link',name='Sign in without invitation').click()
             expect(invitation.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
             expect(invitation).to_have_url(origin+'/integrations')
-            assert state['invite_attempts']==2
+            assert state['invite_attempts']==2, state['invite_attempts']
             assert state['prompts']==[['login'],None,['login'],['login']]
             assert token not in invitation.evaluate('JSON.stringify({...sessionStorage,...localStorage})')
+            # A functioning invitation endpoint must stage through native
+            # browser fetch, then navigate without leaking its fragment.
+            success_context=browser.new_context();success_context.route('**/*',route)
+            state['authenticated']=False;state['fail_invite']=False
+            success=success_context.new_page()
+            success.goto(origin+'/integrations#join='+token)
+            expect(success.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+            expect(success).to_have_url(origin+'/integrations')
+            assert state['invite_attempts']==3, state['invite_attempts']
+            assert state['prompts']==[['login'],None,['login'],['login'],None]
+            assert token not in success.evaluate('JSON.stringify({...sessionStorage,...localStorage})')
             browser.close()
         print('PASS: onboarding tour, temporary skip, persistent opt-out, replay/mobile, failed revoke retry, lost committed revoke, tabs and deep-link retry')
     finally:
