@@ -46,13 +46,26 @@ function Details({ story, close }: { story: Story; close: () => void }) {
 }
 
 export function NewsCards({ stories }: { stories: Story[] }) {
+  const feed = useRef<HTMLDivElement>(null);
   const [limit, setLimit] = useState(3);
+  // Fill the space shared with the gauges before waiting for a scroll event.
+  useEffect(() => {
+    const element = feed.current;
+    if (!element || limit >= stories.length) return;
+    const observer = new ResizeObserver(() => {
+      if (element.clientHeight && element.scrollHeight <= element.clientHeight) {
+        setLimit(n => Math.min(stories.length, n + 3));
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [limit, stories.length]);
   const [selected, select] = useState<string>();
   const key = (story: Story) => JSON.stringify([story.url, story.title]);
   const current = stories.find(story => key(story) === selected);
   const more = () => setLimit(n => Math.min(stories.length, n + 3));
   return <>
-    <div className="ta-news-feed" role="region" aria-label="News stories" tabIndex={0}
+    <div ref={feed} className="ta-news-feed" role="region" aria-label="News stories" tabIndex={0}
       onScroll={({currentTarget: el}) => {
         if (limit < stories.length && el.scrollHeight - el.scrollTop - el.clientHeight < 60) more();
       }}>
