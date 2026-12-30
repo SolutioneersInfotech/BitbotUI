@@ -7,7 +7,7 @@ import MarketView from "./market-view";
 import {Activity,events} from "./activity";
 import {reasonText,type Life} from "./retirement-state";
 import type {Destination} from "./standard-routes";
-import {priority,type Row} from "./desk";
+import {priority,useLayoutSwitch,type Row} from "./desk";
 
 type Board=Models["TestnetBotBoard"];
 type Account=Models["TestnetBrokerStatus"];
@@ -25,15 +25,25 @@ const testnetRules:Record<string,string>={
  "TA-004.futures@1":"Mean reversion signal beyond 0.5% either side of the five-bar closing mean."
 };
 export function Strategies({items,mode,ready}:{items:Strategy[];mode:"testnet"|"paper";ready:boolean}){
- return <section><h2>Strategy catalogue</h2><div className="ws-grid">
- {items.map(s=><article key={s.id} className="ws-panel">
-  <small>{s.id}</small><h2>{s.label}</h2>
-  <p>{(mode==="testnet"?testnetRules[s.id]:explanations[s.label.toLowerCase()])??"No strategy description supplied."}</p>
-  <strong>Eligible instruments</strong><p>{s.instruments.join(" · ")||"None verified"}</p>
-  <strong>Timeframes</strong><p>{s.frames.join(" · ")||"Unavailable"}</p>
-  <p>{mode==="testnet"?"Configure contracts, exposure cap, daily loss, leverage and stop / target percentages.":"Configure a virtual wallet, scenario and timeframe. Eligibility varies by instrument."}</p>
-  {ready&&s.frames.length>0&&s.instruments.length>0?<Link className="terminal-button futures-primary" href={"/Automation-page?strategy="+encodeURIComponent(s.id)}>Configure {s.label}</Link>:<small>Refresh eligibility before configuring.</small>}
- </article>)}</div>{!items.length&&<p>No authorized strategies available.</p>}</section>;
+ const {list,control}=useLayoutSwitch("strategies");
+ return <section className="strategy-catalogue">
+  <div className="strategy-toolbar"><h2>Strategy catalogue</h2>{control}</div>
+  {items.length>0?<p>{mode==="testnet"?"Configure contracts, exposure cap, daily loss, leverage and stop / target percentages.":"Configure a virtual wallet, scenario and timeframe. Eligibility varies by instrument."}</p>:<p>No authorized strategies available.</p>}
+  <div className={list?"strategy-list":"ws-grid"}>
+   {items.map(s=><article key={s.id} className="ws-panel">
+    <div>
+     <h2>{s.label}</h2>
+     <p>{(mode==="testnet"?testnetRules[s.id]:explanations[s.label.toLowerCase()])??"No strategy description supplied."}</p>
+    </div>
+    <details>
+     <summary>Eligible instruments {ready&&<span>({s.instruments.length})</span>}</summary>
+     <p>{s.instruments.join(" · ")||"None verified"}</p>
+    </details>
+    <div className="strategy-frames"><strong>Timeframes</strong><p>{s.frames.join(" · ")||"Unavailable"}</p></div>
+    {ready&&s.frames.length>0&&s.instruments.length>0?<Link className="terminal-button futures-primary" href={"/Automation-page?strategy="+encodeURIComponent(s.id)}>Configure {s.label}</Link>:<small>Refresh eligibility before configuring.</small>}
+   </article>)}
+  </div>
+ </section>;
 }
 function Allocation({account}:{account:Account}){
  return <section className="ws-panel"><h2>Blocked margin by wallet</h2>

@@ -1,4 +1,4 @@
-import {readList,saveList} from "./bot-view";
+import {readList,saveList,type LayoutScope} from "./bot-view";
 import {Children,useState,type ReactNode} from "react";
 import * as Popover from "@radix-ui/react-popover";
 import {LayoutGrid,Rows3,Search,Plus,X} from "lucide-react";
@@ -15,10 +15,18 @@ export function priority(row:Row){
     return row.fault?4:0;
 }
 const fields=["instrument","strategy","broker","state"] as const;
+export function useLayoutSwitch(scope:LayoutScope){
+    const [list,select]=useState(()=>readList(scope));
+    const control=<div className="bot-switch" role="group" aria-label={scope==="automation"?"Bot layout":"Strategy layout"}>
+        {[false,true].map(value=><button type="button" key={String(value)} className="terminal-button" aria-pressed={value===list}
+            onClick={()=>{select(value);saveList(value,scope);}}>{value?<><Rows3 size={15}/>List</>:<><LayoutGrid size={15}/>Grid</>}</button>)}
+    </div>;
+    return {list,control};
+}
 export function useDesk(rows:Row[]){
     const [search,find]=useState("");
     const [sort,order]=useState("");
-    const [compact,toggle]=useState(readList);
+    const {list:compact,control}=useLayoutSwitch("automation");
     const [choices,set]=useState<Record<string,string>>({});
     const results=rows.filter(r=>fields.every(k=>!choices[k]||choices[k]===r[k]||(k==="state"&&choices[k]==="Attention required"&&priority(r)>0)||(k==="state"&&choices[k]==="Reconciliation Required"&&needsReview(r)))&&
         [r.id,r.instrument,r.strategy,r.frame,r.broker,r.state].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
@@ -35,10 +43,7 @@ export function useDesk(rows:Row[]){
                 <option value="">Default order</option>
                 {[...fields,"frame"].map(k=><option key={k} value={k}>Sort by {k}</option>)}
             </select>
-            <div className="bot-switch" role="group" aria-label="Bot layout">
-                {[false,true].map(list=><button type="button" key={String(list)} className="terminal-button" aria-pressed={list===compact}
-                    onClick={()=>{toggle(list);saveList(list);}}>{list?<><Rows3 size={15}/>List</>:<><LayoutGrid size={15}/>Grid</>}</button>)}
-            </div>
+            {control}
             {(search||sort||Object.values(choices).some(Boolean))&&<button type="button" className="terminal-button" onClick={()=>{find("");set({});order("");}}>Clear</button>}
         </div>
         {!results.length&&rows.length>0&&<DataState state="empty">No bots match these filters.</DataState>}
