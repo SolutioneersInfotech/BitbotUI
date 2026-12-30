@@ -398,6 +398,10 @@
   color: var(--astra-muted);
 }
 
+.ta-news-preference { display: grid; gap: 4px; }
+.ta-news-preference label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.ta-news-preference select { min-width: 0; max-width: 100%; cursor: pointer; }
+.ta-news-preference small { color: var(--astra-muted); line-height: 1.45; }
 .ta-intelligence-heading .ta-search-news {
   display: inline-flex;
   width: auto;

@@ -1,4 +1,4 @@
-import { marketNewsScope } from "./market-news-navigation";
+import { marketNewsScope, marketNewsPreferenceKey, newsPreference } from "./market-news-navigation";
 import { MarketIntelligence } from "./market-intelligence";
 import type { Choice } from "./workspace-selection";
 import { type ComponentProps, useMemo, useEffect, useState, useRef, lazy, Suspense } from "react";
@@ -373,6 +373,12 @@ export default function MarketView({
   const rows = q.data?.quotes ?? [],
     selected = params.get("symbol");
   const symbol = fixed || selected || rows.find((r) => r.symbol === prefs.symbol)?.symbol || rows[0]?.symbol || "";
+  // Snapshot consent before quotes arrive. A quote outage can temporarily
+  // unmount the news panel without starting a new visit.
+  const preferenceKey = newsScope && choice && marketNewsPreferenceKey(workspace.snapshot(), choice);
+  const newsOpening = useMemo(() => newsScope && preferenceKey ?
+    {scope: newsScope, preferenceKey, modeAtArrival: newsPreference(preferenceKey)} : undefined,
+    [newsScope, preferenceKey, selected]);
   const current = rows.find((x) => x.symbol === symbol);
   const { stream: { delivery } } = useSessionFoundation();
   useEffect(() => {
@@ -612,7 +618,7 @@ export default function MarketView({
       </div>
       {analysis && current && last && !full && <ChartResize resize={height =>
         setChartHeight(height === undefined ? undefined : Math.max(200, Math.round(height)))} />}
-      {screen && choice && <MarketIntelligence newsScope={newsScope} choice={choice} symbol={current?.symbol} frame={frame} />}
+      {screen && choice && <MarketIntelligence newsOpening={newsOpening} choice={choice} symbol={current?.symbol} frame={frame} />}
     </section>
   );
 }
