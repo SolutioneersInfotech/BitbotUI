@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: SolutioneersInfotech/predator
-          ref: f3049ee3a24ec6d5a7dd2944e7b1e15b3558d994
+          ref: 645721c62a3741c636d8d3be4dbf7d70c1ec7acd
           path: futures-contract-source
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit

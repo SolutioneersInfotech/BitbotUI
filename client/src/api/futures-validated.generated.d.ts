@@ -57,3 +57,6 @@ export function TestnetDeleteRequest(value: unknown): value is components["schem
 export function TestnetPreviewRequest(value: unknown): value is components["schemas"]["TestnetPreviewRequest"];
 export function TestnetConfirmRequest(value: unknown): value is components["schemas"]["TestnetConfirmRequest"];
 export function TestnetDiscovery(value: unknown): value is components["schemas"]["TestnetDiscovery"];
+export function StrategyBacktestBoard(value: unknown): value is components["schemas"]["StrategyBacktestBoard"];
+export function DiscoveryPickBoard(value: unknown): value is components["schemas"]["DiscoveryPickBoard"];
+export function TestnetPositionPnlEvidence(value: unknown): value is components["schemas"]["TestnetPositionPnlEvidence"];
