@@ -3,8 +3,17 @@ import {useQuery} from "@tanstack/react-query";
 import {useSessionFoundation} from "./provider";
 import {DemoRequestError} from "./workspace";
 import {currentPerformance,type Account} from "./profit-performance-model";
+import {verifiedSnapshot} from "./testnet-state";
 // Scope and timing only; query values remain in the authorized workspace cache.
 const latestRead=new WeakMap<object,{scope:string;cut:string;started:number;owner:object}>();
+function waitForCadence(ms:number,signal:AbortSignal){
+    return new Promise<void>((resolve,reject)=>{
+        if(signal.aborted){reject(signal.reason);return;}
+        const abort=()=>{clearTimeout(timer);reject(signal.reason);};
+        const timer=setTimeout(()=>{signal.removeEventListener("abort",abort);resolve();},ms);
+        signal.addEventListener("abort",abort,{once:true});
+    });
+}
 
 export function useTestnetPerformance(account:Account|null,enabled:boolean){
     const {workspace}=useSessionFoundation();
@@ -15,13 +24,14 @@ export function useTestnetPerformance(account:Account|null,enabled:boolean){
     const cut=JSON.stringify([account?.accountHint,account?.lastVerifiedAt]);
     const scope=JSON.stringify(key);
     const owner=useRef({});
+    const manual=useRef<string>();
     const [,tick]=useState(0);
     const prior=latestRead.get(workspace);
     // Bursty invalidations can advance the broker cut faster than journal
     // reads should run. Coalesce automatic requests to the newest verified
     // cut at most once per five seconds; a superseded cut is never shown.
-    const delay=prior?.scope===scope&&(prior.cut!==cut||prior.owner!==owner.current)?
-        Math.max(0,prior.started+5000-Date.now()):0;
+    const delay=prior&&(prior.scope!==scope||prior.cut!==cut||prior.owner!==owner.current)?
+        Math.max(0,prior.started+5000-performance.now()):0;
     const ready=allowed&&!!account&&delay===0;
     useEffect(()=>{
         if(!allowed||!account||delay<=0)return;
@@ -31,8 +41,22 @@ export function useTestnetPerformance(account:Account|null,enabled:boolean){
     const query=useQuery({
         queryKey:enabled?[...key,account?.accountHint??null,account?.lastVerifiedAt??null]:[...key,"inactive"],
         queryFn:async({signal})=>{
-            latestRead.set(workspace,{scope,cut,started:Date.now(),owner:owner.current});
-            return (await workspace.futures(signal)).testnetPerformance();
+            const deliberatelyRequested=manual.current===cut;
+            manual.current=undefined;
+            const api=await workspace.futures(signal);
+            // React Query invalidation/remount can invoke a query independently
+            // of the render-time gate. Serialize actual automatic GET starts,
+            // not just render-time decisions. User-requested reads are explicit.
+            while(!deliberatelyRequested){
+                const previous=latestRead.get(workspace);
+                const remaining=previous?previous.started+5000-performance.now():0;
+                if(remaining<=0)break;
+                await waitForCadence(remaining+1,signal);
+            }
+            signal.throwIfAborted();
+            if(!account||!verifiedSnapshot(account))throw Error("Verified performance snapshot expired");
+            latestRead.set(workspace,{scope,cut,started:performance.now(),owner:owner.current});
+            return api.testnetPerformance();
         },
         enabled:ready,staleTime:Infinity,gcTime:0,refetchOnMount:"always",refetchOnWindowFocus:false,refetchOnReconnect:false,retry:false,
     });
@@ -42,5 +66,10 @@ export function useTestnetPerformance(account:Account|null,enabled:boolean){
     const status=!allowed?"The current session lacks permission to read TESTNET performance.":!account?"Verify the TESTNET broker snapshot to read performance.":query.isError?
         oldApi?"The deployed API does not support scoped performance yet.":"Performance could not be read. Retry the read-only request.":
         query.isFetching&&!evidence?"Reading the current verified snapshot…":!evidence?"Current performance evidence is unavailable or has changed.":"";
-    return {evidence,allowed,ready,status,query};
+    const refresh=()=>{
+        if(!ready||query.isFetching)return;
+        manual.current=cut;
+        void query.refetch().finally(()=>{manual.current=undefined;});
+    };
+    return {evidence,allowed,ready,status,query,refresh};
 }

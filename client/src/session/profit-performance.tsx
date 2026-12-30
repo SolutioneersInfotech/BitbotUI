@@ -37,11 +37,11 @@ function ScopedUnrealized({performance}:{performance:ReturnType<typeof useTestne
 }
 
 export function TestnetProfitPerformance({account,bots,rows,performance}:{account:Account|null;bots:Bot[];rows:Life[];performance:ReturnType<typeof useTestnetPerformance>}){
-    const {evidence,allowed,ready,status,query}=performance;
+    const {evidence,allowed,ready,status,query,refresh}=performance;
     return <>
         <section className="ws-panel profit-performance" aria-label="Account performance">
             <div className="futures-section-title"><h2>Account performance</h2>
-                {allowed&&!!account&&<Button onClick={()=>void query.refetch()} disabled={query.isFetching||!ready}>Refresh performance</Button>}</div>
+                {allowed&&!!account&&<Button onClick={refresh} disabled={query.isFetching||!ready}>Refresh performance</Button>}</div>
             {evidence?.observedAt&&<p role="status" className="profit-snapshot">Verified broker snapshot · <time dateTime={evidence.observedAt}>{new Date(evidence.observedAt).toLocaleString()}</time></p>}
             {status&&<p role={query.isError?"alert":"status"}>{status}</p>}
             <div className="profit-history"><strong>Historical account realized P&amp;L</strong><span>Unavailable</span>

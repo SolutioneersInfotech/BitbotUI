@@ -30,10 +30,21 @@ with sync_playwright() as pw:
     for width,height in [(1440,900),(390,844)]:
         page=browser.new_page(viewport=dict(width=width,height=height),service_workers="block")
         page.set_default_timeout(15000)
-        errors=[];writes=[];calls=[];perf_times=[]
+        errors=[];writes=[];calls=[];perf_times=[];wire_times=[]
+        cdp=page.context.new_cdp_session(page)
+        cdp.send("Network.enable")
+        cdp.on("Network.requestWillBeSent",lambda e:wire_times.append(e["timestamp"])
+            if urlsplit(e["request"]["url"]).path=="/api/v1/testnet/performance" else None)
         page.on("pageerror",lambda e:errors.append(str(e)))
         state=dict(cut=stamp(),hint="Fixture A",revision="4",perf_revision="4",failure=None,flat=False,stale_cut=False,
                    allowed=True,old_cut=None,missing=False)
+        # Keep fixture broker evidence tied to a controlled wall clock;
+        # real monotonic browser time still measures request cadence.
+        def current_cut():
+            cut=stamp()
+            page.clock.set_fixed_time(dt.datetime.fromisoformat(cut.replace("Z","+00:00"))+dt.timedelta(milliseconds=100))
+            return cut
+        state["cut"]=current_cut()
         bots=[dict(id=bid,revision="4",symbol=s,instrumentId=str(84+i),state="stopped",strategyId=strategy["id"],frame="5m",
                  positionSize="1",maxPositionSize="4",maxDailyLoss="100",stopLossPct="1",takeProfitPct="2",leverage="1",
                  lastSignal=None,lastError=None,activity=[],orders=[],fills=[],pnl=dict(realized=None,unrealized=None))
@@ -136,10 +147,11 @@ with sync_playwright() as pw:
         state["failure"]=None;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         state["stale_cut"]=True;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
         state["stale_cut"]=False;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
-        previous=len(perf_times);state.update(old_cut=state["cut"],cut=stamp(),hint="Fixture B")
+        previous=len(perf_times);state.update(old_cut=state["cut"],cut=current_cut(),hint="Fixture B")
         expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0,timeout=12000)
         wait_performance(previous)
-        assert perf_times[previous]-perf_times[previous-1]>=4.9
+        assert len(wire_times)>=previous+1
+        assert wire_times[previous]-wire_times[previous-1]>=4.9,(wire_times,perf_times)
         state["old_cut"]=None;button.click();expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         state["revision"]="5";expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0,timeout=12000)
         expect(eth.get_by_text("0 USD",exact=True)).to_have_count(2)
@@ -153,11 +165,12 @@ with sync_playwright() as pw:
         page.evaluate("window.automationSameDocument = true")
         navigate("Portfolio Intelligence")
         assert len(perf_times)==count
-        state["cut"]=stamp()
+        state["cut"]=current_cut()
         navigate("Automation Studio")
         wait_performance(count)
         assert page.evaluate("window.automationSameDocument === true"),"Navigation should stay in the authenticated document"
-        assert perf_times[count]-perf_times[count-1]>=4.9
+        assert len(wire_times)>=count+1
+        assert wire_times[count]-wire_times[count-1]>=4.9,(wire_times,perf_times)
         expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         count=len(perf_times)
         navigate("Flight Recorder")
@@ -167,7 +180,7 @@ with sync_playwright() as pw:
         page.wait_for_function("document.querySelector('main')?.innerText.includes('Unavailable') || document.querySelector('main')?.innerText.includes('unavailable') || document.querySelector('main')?.innerText.includes('PAPER')")
         expect(page.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
         assert len(perf_times)==count
-        state.update(cut=stamp(),allowed=False)
+        state.update(cut=current_cut(),allowed=False)
         page.goto(target);page.wait_for_timeout(500)
         expect(page.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
         assert len(perf_times)==count

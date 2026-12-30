@@ -311,7 +311,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             description={"Request a TESTNET emergency stop for "+b.symbol+" · "+b.id+". Verify residual positions separately."} run={()=>submit({action:"emergency_stop",id:b.id,revision:b.revision})}/>)}/>:<>
         {active.length>0&&filter!=="archived"&&<div className="automation-pnl-status"><div><span>Bot journal P&amp;L · Realized net of evidenced commissions; funding and holding costs excluded.</span>
             {performance.status&&<span role="status">{performance.status}</span>}</div>
-            {performance.allowed&&!!account&&<Button onClick={()=>void performance.query.refetch()} disabled={!performance.ready||performance.query.isFetching}>Refresh performance</Button>}
+            {performance.allowed&&!!account&&<Button onClick={performance.refresh} disabled={!performance.ready||performance.query.isFetching}>Refresh performance</Button>}
         </div>}
         <Counters rows={entries} quarantined={rows.filter(r=>r.lifecycle==="quarantined").length} complete={complete} issues={()=>{setFilter("active");desk.issues();}}/>
         <LifecycleFilters value={filter} change={setFilter}/>
