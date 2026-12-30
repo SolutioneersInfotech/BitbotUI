@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { ArrowDown, ExternalLink, Info } from "lucide-react";
 import type { components } from "../api/futures.generated";
 
 type Answer = NonNullable<components["schemas"]["MarketIntelligence"]["news"]["grounding"]>;
@@ -62,17 +64,32 @@ function valid(answer: Answer) {
 }
 
 export function GroundedAnswer({ answer }: { answer: Answer }) {
+  const sources = useRef<HTMLHeadingElement>(null);
   if (!canDisplaySearch() || !valid(answer) || !validSuggestions(answer.suggestionsHtml)) return <p role="status">Complete search attribution could not be verified.</p>;
   return <div className="ta-grounded">
-    {answer.mode === "native" && <small>AI-generated search overview. Publication dates and individual claims are not independently verified; review the cited sources.</small>}
-    <p>{answer.text}</p>
-    <ol aria-label="Cited sources">
-      {answer.citations.map(({ title, url, publisher, publishedAt }, i) =>
-        <li key={i}>
-          <a className="ws-link" href={url} target="_blank" rel="noopener noreferrer">{title}</a>
-          <small>{publisher === "vertexaisearch.cloud.google.com" ? "Source via Google Search" : publisher} · {publishedAt === null ? "Publication date unavailable" : <time dateTime={publishedAt}>{publishedAt}</time>}</small>
-        </li>)}
-    </ol>
+    <div className="ta-news-attribution">
+      {answer.mode === "native" && <small className="ta-news-notice"><Info size={15} aria-hidden/>
+        AI-generated search overview. Publication dates and individual claims are not independently verified.
+      </small>}
+      <button type="button" onClick={() => {
+        const heading = sources.current;
+        if (!heading) return;
+        heading.focus({preventScroll: true});
+        heading.parentElement?.scrollTo({top: heading.offsetTop});
+      }}>{answer.citations.length} {answer.citations.length === 1 ? "source" : "sources"} <ArrowDown size={14} aria-hidden/></button>
+    </div>
+    <div className="ta-overview" role="region" aria-label="Search overview and sources" tabIndex={0}>
+      {/* Preserve every character and its order. Space existing line breaks only. */}
+      <p>{answer.text.split(/(\n)/).map((part, i) => part === "\n" ? part : <span key={i}>{part}</span>)}</p>
+      <h3 tabIndex={-1} ref={sources}>Cited sources</h3>
+      <ol aria-label="Cited sources">
+        {answer.citations.map(({ title, url, publisher, publishedAt }, i) =>
+          <li key={i}>
+            <a href={url} target="_blank" rel="noopener noreferrer">{title}<ExternalLink size={13} aria-hidden/></a>
+            <small>{publisher === "vertexaisearch.cloud.google.com" ? "Source via Google Search" : publisher} · {publishedAt === null ? "Publication date unavailable" : <time dateTime={publishedAt}>{publishedAt}</time>}</small>
+          </li>)}
+      </ol>
+    </div>
     <iframe title="Google Search Suggestions" referrerPolicy="no-referrer"
       sandbox="allow-popups allow-popups-to-escape-sandbox"
       srcDoc={documentStart + answer.suggestionsHtml + "</body></html>"} />
