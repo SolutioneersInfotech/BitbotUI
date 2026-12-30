@@ -16,6 +16,7 @@ export function standardRoute(route:string,permissions:readonly string[],pick=fa
  if(isDestination(route))return a.bots?route:a.research?'research':'unavailable';
  if(route==='/alpha-lab')return a.research&&permissions.includes('research.run')?'research':'research-denied';
  if(route==='/integrations')return 'integrations';
+ if(route==='/settings')return 'settings';
  return 'unavailable';
 }
 export function recoveryLink(issuer='https://auth.solutioneers.in'){

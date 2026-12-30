@@ -6,6 +6,7 @@ const BrokerWorkspace=lazy(()=>import('./broker-workspace'));const Picks=lazy(()
 const PickChart=lazy(()=>import('./expert-picks').then(m=>({default:m.PickChartHandoff})));
 const Research=lazy(()=>import('./demo/workspace').then(m=>({default:m.DemoWorkspace})));
 const MarketView=lazy(()=>import("./market-view"));
+const ProfileWorkspace=lazy(()=>import("./profile-workspace"));
 import {Launch} from "@/components/terminal/launch";
 
 import type {WorkspaceSelection} from "./use-workspace-selection";
@@ -20,6 +21,7 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
  const hasResearch=Boolean(state.session?.permissions.includes('research.read'));
  const hasTestnetAccess=selection.testnet;
  const choice=isDestination(surface);
+ if(surface==="settings")return <Suspense fallback={<Launch message="Loading profile…"/>}><ProfileWorkspace selection={selection}/></Suspense>;
  if(selection.pending)return <Launch message="Discovering authorized brokers…"/>;
  const profileView=selection.active.mode;
  return <><Suspense fallback={<Launch message="Loading view…"/>}>
