@@ -44,3 +44,24 @@ an explicit fresh-login prompt. The same test exercises the first-use welcome gu
 optional skip, persistent opt-out, replay, mobile layout and safe Integrations navigation.
 PostgreSQL-backed journeys separately verify the same
 sign-out acceptance against a real local backend paired with the v1.2.0 producer.
+
+## TESTNET Profit Manager
+
+Build standard and run the compiled, fully isolated GET-only acceptance:
+
+```sh
+npm run build:standard -- --outDir /tmp/ta-profit-standard
+TA_STANDARD_DIST=/tmp/ta-profit-standard python3 tests/browser/profit-performance.py
+```
+
+The test simulates authorized TESTNET workspace reads and the exact scoped
+`/testnet/performance` response at desktop and mobile widths. It covers exact
+decimal display, distinct currencies, confirmed zero versus unavailable,
+historical-account realized scope, confirmed bot commissions, stale and
+revised evidence, account rotation, old API 404 and temporary failure,
+permission and route isolation, and bounded automatic reads. It never creates
+a broker connection, invokes a write endpoint or uses real account data.
+For live owner acceptance, use an already connected verified TESTNET
+workspace; a flat account is valid. Do not place trades to generate a test
+P&L. Historical account realized remains unavailable without the separate
+complete historical account settlement evidence.

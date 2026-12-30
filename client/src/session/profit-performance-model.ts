@@ -1,0 +1,39 @@
+import type {components} from "../api/futures.generated";
+import {verifiedSnapshot} from "./testnet-state.ts";
+import type {Life} from "./retirement-state.ts";
+
+type Models=components["schemas"];
+export type Performance=Models["TestnetPerformance"];
+export type PerformanceValue=Models["TestnetPerformanceValue"];
+export type Account=Models["TestnetBrokerStatus"];
+export type Bot=Models["TestnetBotReport"];
+
+export const performanceReason:Record<Exclude<PerformanceValue["reason"],"available">,string>={
+    snapshot_unavailable:"A current verified broker snapshot is required.",
+    missing_evidence:"Required amount or commission evidence is missing.",
+    unverified_currency:"Settlement currency or contract terms are unverified.",
+    missing_mark:"A verified current position mark is missing.",
+    inventory_mismatch:"The journal does not establish exclusive current-position attribution.",
+    incomplete_journal:"Confirmed execution evidence is incomplete or ambiguous.",
+};
+
+// The venue snapshot time and account/workspace query key, not the HTTP return
+// time, are the validity cut. Reject duplicate identities instead of choosing
+// one arbitrary amount in a contradictory typed response.
+export function currentPerformance(account:Account|null,value:Performance|undefined,now=Date.now()):Performance|null{
+    if(!account||!verifiedSnapshot(account,now)||!value||value.observedAt!==account.lastVerifiedAt||
+        value.account.state==="unavailable"||
+        new Set(value.account.byCurrency.map(x=>x.currency)).size!==value.account.byCurrency.length||
+        new Set(value.bots.map(x=>x.id)).size!==value.bots.length||
+        value.account.state==="unverified_currency"&&value.account.byCurrency.some(r=>r.realizedOpen.value!==null||r.unrealized.value!==null)||
+        value.account.state==="flat"&&value.account.byCurrency.some(r=>[r.realizedOpen.value,r.unrealized.value].some(v=>v!==null&&!/^0(?:\.0+)?$/.test(v))))return null;
+    return value;
+}
+
+export function botPerformanceAt(data:Performance|null,bot:Bot,rows:Life[]){
+    const matches=rows.filter(r=>r.id===bot.id);
+    const lifecycle=matches.length===1?matches[0]:undefined;
+    if(!data||!lifecycle||lifecycle.revision!==bot.revision||lifecycle.instrumentId!==bot.instrumentId||!lifecycle.snapshotFresh||lifecycle.verifiedAt!==data.observedAt||
+        lifecycle.quarantined||lifecycle.disposition||lifecycle.lifecycle==="archived"||lifecycle.lifecycle==="quarantined")return undefined;
+    return data.bots.find(r=>r.id===bot.id&&r.revision===bot.revision);
+}
