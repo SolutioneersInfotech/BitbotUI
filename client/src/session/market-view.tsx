@@ -6,6 +6,7 @@ import { Link, useSearchParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useQuotes, useQuoteTime } from "./ticker";
 import { useSessionFoundation } from "./provider";
+import { DataState } from "@/components/terminal/states";
 import * as Popover from "@radix-ui/react-popover";
 import { ArrowUpRight, Search, X, Maximize, Minimize, Star, List, ChartNoAxesCombined } from "lucide-react";
 import { assetNames, assetInfo, changeLabel, compareAmounts, priceLabel, volumeLabel } from "./screener";
@@ -362,6 +363,7 @@ export default function MarketView({
   const [search, find] = useState(""),
     [filter, query] = useState("");
   const panel = useRef<HTMLElement>(null);
+  const analysisSearch = useRef<HTMLInputElement>(null);
   const [full, fullscreen] = useState(false);
   const [chartHeight, setChartHeight] = useState<number>();
   useEffect(() => {
@@ -429,13 +431,14 @@ export default function MarketView({
     last = bars.at(-1);
   const href = (s: string) =>
     "/analysis?symbol=" + encodeURIComponent(s);
-  if (q.isPending) return <p>Loading TESTNET market…</p>;
-  if (q.isError || !rows.length)
-    return (
-      <p role="alert">
-        Public TESTNET quote unavailable. <button onClick={() => void q.refetch()}>Retry</button>
-      </p>
-    );
+  if (q.isPending || q.isError || !rows.length) {
+    const state = q.isPending ? "loading" : q.isError ? "error" : "empty";
+    return <section className="terminal-panel b16-market ta-market ta-market-state" aria-label="Public TESTNET market" aria-busy={q.isPending}>
+      <DataState state={state} retry={!q.isPending ? () => void q.refetch() : undefined}>
+        {q.isPending ? "Loading TESTNET market…" : q.isError ? "Public TESTNET quote unavailable." : "No public TESTNET quotes returned in this snapshot."}
+      </DataState>
+    </section>;
+  }
   const favorite = stars.includes(symbol);
   const favoriteLabel = favorite ? "Remove from watchlist" : "Add to watchlist";
   const fullscreenLabel = full ? "Exit fullscreen" : "Fullscreen";
@@ -540,22 +543,28 @@ export default function MarketView({
             <strong>Delta India · Public TESTNET</strong>
             {!fixed && !screen && (
               <>
-                <input
-                  type="search"
-                  aria-label="Search instruments"
-                  placeholder="Find instrument"
-                  value={search}
-                  onChange={(e) => find(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && matches.length) select(matches[0].symbol);
-                  }}
-                />
+                <div className={analysis ? "ta-analysis-search" : undefined}>
+                  <input
+                    ref={analysis ? analysisSearch : undefined}
+                    type="search"
+                    aria-label="Search instruments"
+                    aria-describedby={analysis && search.trim() && !matches.length ? "ta-analysis-no-match" : undefined}
+                    placeholder="Find instrument"
+                    value={search}
+                    onChange={(e) => find(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && matches.length) select(matches[0].symbol);
+                    }}
+                  />
+                  {analysis && search.trim() && <button type="button" aria-label="Clear instrument search" onClick={() => {find("");analysisSearch.current?.focus();}}><X size={14} aria-hidden="true"/></button>}
+                </div>
                 <select aria-label="Chart instrument" value={symbol} onChange={(e) => select(e.target.value)}>
                   {(!current || !matches.includes(current)) && <option value={symbol}>{symbol}</option>}
                   {matches.map((x) => (
                     <option key={x.symbol}>{x.symbol}</option>
                   ))}
                 </select>
+                {analysis && search.trim() && !matches.length && <small id="ta-analysis-no-match" role="status" className="ta-analysis-search-status">No matching instruments. The current chart remains unchanged.</small>}
               </>
             )}
             {analysis && current && chartFilters}
@@ -578,9 +587,10 @@ export default function MarketView({
                 {symbol}　{priceLabel(current.price,ticks.get(symbol))}
               </h2>
               <p className="ta-quote">
-                {current.transport === "websocket" ? "WS" : "REST"} · {new Date(current.at).toISOString().slice(11, 19)} UTC · 24h{" "}
-                <span data-move={current.change === null ? 0 : Math.sign(+current.change)} title={current.change ?? undefined}>{changeLabel(current.change)}</span> · Vol <span title={current.volume ?? undefined}>{volumeLabel(current.volume)}</span>
-                <span className="ta-age">{quoteDelayed(current.at, now) ? "Stale quote" : "Current"}</span>
+                <span>{current.transport === "websocket" ? "WS" : "REST"} · {new Date(current.at).toISOString().slice(11, 19)} UTC</span>
+                <span>24h <span data-move={current.change === null ? 0 : Math.sign(+current.change)} title={current.change ?? undefined}>{changeLabel(current.change)}</span></span>
+                <span>Vol <span title={current.volume ?? undefined}>{volumeLabel(current.volume)}</span></span>
+                <span className="ta-age" data-delayed={quoteDelayed(current.at, now)}>{quoteDelayed(current.at, now) ? "Stale quote" : "Current"}</span>
               </p>
             </div>
             {!analysis && <div className="ta-row ta-tools">{chartFilters}{watchActions}</div>}
