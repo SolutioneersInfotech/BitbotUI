@@ -11,11 +11,19 @@ export function marketNewsScope({session, scope}: ReturnType<Workspace["snapshot
 
 // Only the preference survives a sign-in. No session identifiers, answers,
 // or display markup are stored with it.
-export function marketNewsPreferenceKey(state: ReturnType<Workspace["snapshot"]>, choice: Choice) {
+function marketPreferenceKey(setting: string, state: ReturnType<Workspace["snapshot"]>, choice: Choice) {
   const {session, scope} = state;
   if (!session || !marketNewsScope(state, choice)) return;
-  return JSON.stringify(["ta.market-news.auto.v1", session.userId, session.tenantId,
+  return JSON.stringify([setting, session.userId, session.tenantId,
     scope?.mode, scope?.accountId, choice.provider, choice.mode, choice.id, choice.accountId]);
+}
+
+export function marketNewsPreferenceKey(state: ReturnType<Workspace["snapshot"]>, choice: Choice) {
+  return marketPreferenceKey("ta.market-news.auto.v1", state, choice);
+}
+
+export function sentimentFrameKey(state: ReturnType<Workspace["snapshot"]>, choice: Choice) {
+  return marketPreferenceKey("ta.sentiment.frame.v1", state, choice);
 }
 
 export type NewsPreference = "on" | "off" | "navigation";

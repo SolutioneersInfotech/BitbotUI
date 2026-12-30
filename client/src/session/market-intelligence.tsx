@@ -1,5 +1,6 @@
+import { SentimentGauges } from "./sentiment-gauges";
 import { MarketSettings } from "./market-settings";
-import { markOpened, requestedNews, type NewsOpening } from "./market-news-navigation";
+import { markOpened, requestedNews, sentimentFrameKey, type NewsOpening } from "./market-news-navigation";
 import { NewsCards } from "./news-cards";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ChevronDown, Clock3, RefreshCw, Sparkles } from "lucide-react";
@@ -12,7 +13,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { frames, type Frame } from "./studies";
 
 type Evidence = components["schemas"]["MarketIntelligence"];
-const zones = ["Strong Bearish", "Bearish", "Neutral", "Bullish", "Strong Bullish"] as const;
 const utc = (value: string | number) => !Number.isFinite(new Date(value).getTime()) ? "Time unavailable" : new Date(value).toISOString().slice(0, 19).replace("T", " ") + " UTC";
 
 function localObservation(value: number) {
@@ -140,7 +140,7 @@ function NewsPanel({ data, message, search, opening }: { data?: Evidence; messag
   const newerFeed = data && result && data.asOf > result.asOf && data.news.state !== "unavailable";
   const evidence = !result?.news.grounding && newerFeed ? data : result ?? data;
   const news = evidence?.news;
-  return <section ref={panel} className="ws-panel" aria-busy={pending}>
+  return <section ref={panel} className="ws-panel ta-news-panel" aria-busy={pending}>
     <div className="ta-intelligence-heading">
       <h2>Market news</h2>
       {search && <RetryControl pending={pending} onClick={() => {
@@ -170,32 +170,14 @@ function NewsPanel({ data, message, search, opening }: { data?: Evidence; messag
 }
 
 type Timeframe = Frame | "chart";
-type FrameControl = { chart: Frame; value: Timeframe; change: (value: Timeframe) => void };
+type FrameControl = { chart: Frame; value: Timeframe; change: (value: Timeframe) => void; unsaved: boolean };
 
-function SentimentGauge({ technical, stale }: { technical: NonNullable<Evidence["technical"]>; stale: boolean }) {
-  const { classification, bearish, neutral, bullish } = technical;
-  const position = zones.indexOf(classification);
-  return <div className="ta-sentiment-reading">
-    <div className="ta-dial">
-      <svg viewBox="0 0 220 118" role="meter" aria-label="Technical sentiment" aria-valuemin={1}
-        aria-valuemax={zones.length} aria-valuenow={position + 1} aria-valuetext={classification}>
-        <g transform="translate(110 108)">
-          {zones.map((zone, index) => <path key={zone} data-selected={index === position}
-            transform={`rotate(${(index - 2) * 36})`} d="M -26.46 -92.28 A 96 96 0 0 1 26.46 -92.28"
-            fill="none" strokeWidth={index === position ? 16 : 12} />)}
-          <g fill="var(--astra-ink)" transform={`rotate(${(position - 2) * 36})`}>
-            <path d="M -4 0 L 0 -83 L 4 0 Z"/>
-            <circle r="8"/><circle r="3" fill="var(--astra-panel)"/>
-          </g>
-        </g>
-      </svg>
-      <strong>{classification}{stale && " · Stale"}</strong>
-      <small>Observed {localObservation(technical.observedAt)}</small>
-    </div>
-    <div className="ta-votes">
-      <span>{bearish} bearish</span><span>{neutral} neutral</span><span>{bullish} bullish</span>
-    </div>
-  </div>;
+function savedFrame(key?: string): Timeframe {
+  try {
+    const value = key && localStorage.getItem(key);
+    if (value && Object.hasOwn(frames, value)) return value as Frame;
+  } catch { /* Storage may be disabled. */ }
+  return "chart";
 }
 
 export function IntelligencePanels({ data, message, frame, scope, search, control, opening }: {
@@ -228,7 +210,8 @@ export function IntelligencePanels({ data, message, frame, scope, search, contro
           <ChevronDown size={14} aria-hidden="true"/>
         </label>}
       </div>
-      {tech ? <SentimentGauge technical={tech} stale={data?.technicalState === "stale" || Date.now() >= deadline}/> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
+      {control?.unsaved && <small role="status">Timeframe changed for this view only. Browser storage is unavailable.</small>}
+      {tech ? <SentimentGauges technical={tech} observed={localObservation(tech.observedAt)} stale={data?.technicalState === "stale" || Date.now() >= deadline}/> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
     </section>
     <NewsPanel key={scope} data={data} message={message} search={search} opening={opening}/>
   </div>;
@@ -247,11 +230,30 @@ export function reusableFeed(data: Evidence | undefined, updated: number, now = 
     });
 }
 
-export function MarketIntelligence({ choice, symbol, frame: chart, newsOpening }: { choice: Choice; symbol?: string; frame: Frame; newsOpening?: NewsOpening }) {
+type IntelligenceProps = { choice: Choice; symbol?: string; frame: Frame; newsOpening?: NewsOpening };
+
+export function MarketIntelligence(props: IntelligenceProps) {
+  const { workspace } = useSessionFoundation();
+  const key = sentimentFrameKey(workspace.snapshot(), props.choice);
+  return <ScopedIntelligence key={key} {...props} frameKey={key}/>;
+}
+
+function ScopedIntelligence({ choice, symbol, frame: chart, newsOpening, frameKey }: IntelligenceProps & { frameKey?: string }) {
   const { workspace } = useSessionFoundation();
   const [settingsFor, setSettingsFor] = useState<NewsOpening>();
   const [enabledFor, setEnabledFor] = useState<NewsOpening>();
-  const [value, change] = useState<Timeframe>("chart");
+  const [value, setValue] = useState<Timeframe>(() => savedFrame(frameKey));
+  const [unsaved, setUnsaved] = useState(false);
+  function change(next: Timeframe) {
+    setValue(next);
+    if (!frameKey) return;
+    try {
+      localStorage.setItem(frameKey, next);
+      setUnsaved(false);
+    } catch {
+      setUnsaved(true);
+    }
+  }
   const frame = value === "chart" ? chart : value;
   const request = intelligenceRequest(choice, symbol, frame);
   const queryKey = [...workspace.viewKey("market-intelligence"), choice.mode, choice.id, choice.accountId, request];
@@ -284,7 +286,7 @@ export function MarketIntelligence({ choice, symbol, frame: chart, newsOpening }
           onEnable={enabled => setEnabledFor(enabled ? newsOpening : undefined)}/>}
       </div>
     </div>
-    <IntelligencePanels control={{ chart, value, change }} scope={JSON.stringify([queryKey, data?.revision, blocked, opening?.scope])} opening={settingsOpen ? undefined : opening}
+    <IntelligencePanels control={{ chart, value, change, unsaved }} scope={JSON.stringify([queryKey, data?.revision, blocked, opening?.scope])} opening={settingsOpen ? undefined : opening}
       search={!blocked && data ? signal => workspace.getMarketIntelligence(request, signal, "google-search-v2") : undefined}
       frame={frame} data={data}
       message={query.isError ? failure(query.error) : query.isPending || rechecking ? "Loading evidence…" : undefined}/>
