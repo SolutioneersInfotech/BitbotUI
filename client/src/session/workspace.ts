@@ -1,4 +1,4 @@
-import {validChange,validTeam,type Change} from "./access-model.ts";
+import {validChange,validTeam,validPersonalProfile,type Change} from "./access-model.ts";
 import {adapter,connected,matchesRead,oauthDestination,supports,type Profile,type Read,type Observation} from "./broker-read.ts";
 import type {MarketFilters} from "./market-picks-state.ts";
 import {quotes,candles} from "./market.ts";
@@ -127,6 +127,14 @@ export class Workspace {
             redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",headers:{"Content-Type":"application/json"},
             body:JSON.stringify({token}),signal:this.controller.signal}));
         if(result.status!==204)throw Error("Invitation unavailable");
+    }
+    profile(){
+        if(!standardEnabled||!this.state.session)throw new WorkspaceAuthError(403);
+        return this.checked(this.local("/profile","GET",{}),validPersonalProfile,true,true);
+    }
+    setDisplayName(displayName:string|null){
+        if(!standardEnabled||!this.state.session||!this.baseUrl.startsWith("https://"))throw new WorkspaceAuthError(403);
+        return this.checked(this.local("/profile","POST",{...this.headers(),"Content-Type":"application/json"},{displayName}),validPersonalProfile,true,true);
     }
     team(){
         if(!standardEnabled||!this.state.session)throw new WorkspaceAuthError(403);

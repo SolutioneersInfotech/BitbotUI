@@ -10,7 +10,7 @@ origin="https://terminal.invalid"
 home,guest,first,second,home_account,guest_account,invite_id=[str(uuid.uuid4()) for _ in range(7)]
 expires=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(timespec="milliseconds").replace("+00:00","Z")
 token="x"*43
-state={"tenant":home,"member":first,"revision":"1","csrf":"a"*43,"invite":False,"fail_team":False,"home_name":"Workspace "+home,"fail_rename":False}
+state={"tenant":home,"member":first,"revision":"1","csrf":"a"*43,"invite":False,"fail_team":False,"home_name":"Workspace "+home,"fail_rename":False,"display_name":None,"fail_profile":False}
 posts=[]
 def handle(route):
     request=route.request
@@ -24,6 +24,11 @@ def handle(route):
     if request.method=="POST":
         posts.append(key)
         assert request.headers.get("x-csrf-token")==state["csrf"],key
+        if key=="/profile":
+            assert list(request.post_data_json)==["displayName"]
+            if state["fail_profile"]:return route.fulfill(status=403,json={})
+            state["display_name"]=request.post_data_json["displayName"]
+            return route.fulfill(json={"displayName":state["display_name"]})
         if key=="/workspace-access":
             assert state["tenant"]==home
             if request.post_data_json["action"]=="rename":
@@ -40,6 +45,7 @@ def handle(route):
             return route.fulfill(json=session())
         raise AssertionError("Unexpected mutation "+key)
     if key=="/session":return route.fulfill(json=session())
+    if key=="/profile":return route.fulfill(json={"displayName":state["display_name"]})
     if key=="/tenants":
         return route.fulfill(json={"items":[
             {"tenantId":home,"displayName":state["home_name"],"state":"active"},
@@ -81,6 +87,23 @@ with sync_playwright() as pw:
     expect(page.get_by_text("Home wallet",exact=True)).to_be_visible()
     assert state["csrf"] not in page.locator("body").inner_text()
     expect(page.get_by_text("Unnamed workspace",exact=True)).to_be_visible()
+    page.get_by_role("button",name="Add display name").click()
+    personal=page.get_by_role("textbox",name="Display name",exact=True)
+    personal_save=page.get_by_role("button",name="Save display name")
+    expect(personal_save).to_be_disabled()
+    personal.fill("x"*81)
+    expect(personal_save).to_be_disabled()
+    personal.fill("Local profile label")
+    state["fail_profile"]=True
+    personal_save.click()
+    expect(page.get_by_text("Your profile access has changed.",exact=False)).to_be_visible()
+    state["fail_profile"]=False
+    personal_save.click()
+    expect(page.get_by_text("Display name saved.")).to_be_visible()
+    expect(page.get_by_text("Local profile label",exact=True)).to_be_visible()
+    assert "Local profile label" not in page.evaluate("JSON.stringify({...localStorage,...sessionStorage})")
+    page.reload()
+    expect(page.get_by_text("Local profile label",exact=True)).to_be_visible()
     page.get_by_role("button",name="Name this workspace").click()
     name=page.get_by_role("textbox",name="Workspace name")
     save=page.get_by_role("button",name="Save workspace name")
@@ -121,7 +144,13 @@ with sync_playwright() as pw:
     expect(page.get_by_text(first,exact=True)).to_have_count(0)
     expect(page.get_by_role("button",name="Rename workspace")).to_have_count(0)
     expect(page.get_by_role("button",name="Name this workspace")).to_have_count(0)
-    assert posts==["/workspace-access","/workspace-access","/workspace-access","/session/tenant"],posts
+    expect(page.get_by_text("Local profile label",exact=True)).to_be_visible()
+    page.get_by_role("button",name="Edit display name").click()
+    expect(personal).to_have_value("Local profile label")
+    page.get_by_role("button",name="Remove display name").click()
+    expect(page.get_by_text("Display name removed.")).to_be_visible()
+    expect(page.get_by_role("button",name="Add display name")).to_be_visible()
+    assert posts==["/profile","/profile","/workspace-access","/workspace-access","/workspace-access","/session/tenant","/profile"],posts
     assert token not in page.evaluate("JSON.stringify({...localStorage,...sessionStorage})")
     assert state["csrf"] not in page.locator("body").inner_text()
     # A membership API outage does not suppress the profile. Mobile navigation

@@ -58,6 +58,7 @@ export default function ProfileWorkspace({selection}:{selection:WorkspaceSelecti
       <article className="ws-panel profile-card" aria-labelledby="profile-title">
         <div className="profile-card-title"><UserRound aria-hidden size={20}/><h2 id="profile-title">Your profile</h2></div>
         <p>Your TradeAstra membership is linked to your central identity. Sign-in details are managed by the identity provider.</p>
+        <PersonalNameEditor key={scope}/>
         <dl className="profile-facts">
           <div><dt>Membership ID</dt><dd className="profile-id">{session.userId}</dd></div>
           <div><dt>Workspace role</dt><dd>{team.isSuccess?roleLabel[team.data.role]:team.isPending?"Loading role…":"Role unavailable"}</dd></div>
@@ -155,6 +156,45 @@ function WorkspaceNameEditor({tenantId,name,refresh}:{tenantId:string;name:strin
         <p id="workspace-name-help">Visible to members of this workspace. Use 1–80 characters and avoid personal or sensitive information.</p>
         <div className="broker-tools"><button type="submit" disabled={busy||!validWorkspaceName(draft)||draft===name}>{busy?"Saving…":"Save workspace name"}</button>
         <button type="button" disabled={busy} onClick={()=>{setEditing(false);setNotice("");}}>Cancel</button></div>
+      </form>}
+    {notice&&<p role="status">{notice}</p>}
+  </div>;
+}
+
+function PersonalNameEditor(){
+  const {workspace}=useSessionFoundation();
+  const queryKey=workspace.viewKey("personal-profile");
+  const scope=JSON.stringify(queryKey);
+  const profile=useQuery({queryKey,queryFn:()=>workspace.profile(),retry:false});
+  const [editing,setEditing]=useState(false),[draft,setDraft]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
+  const displayName=profile.data?.displayName;
+  const unsupported=profile.isError&&profile.error instanceof DemoRequestError&&profile.error.status===404;
+  async function save(name:string|null){
+    if(busy||name===displayName||name!==null&&!validWorkspaceName(name))return;
+    setBusy(true);setNotice("");
+    try{
+      const result=await workspace.setDisplayName(name);
+      if(scope!==JSON.stringify(workspace.viewKey("personal-profile")))return;
+      workspace.queries.setQueryData(queryKey,result);
+      setEditing(false);setNotice(name===null?"Display name removed.":"Display name saved.");
+    }catch(error){
+      if(scope!==JSON.stringify(workspace.viewKey("personal-profile")))return;
+      setNotice(error instanceof DemoRequestError&&error.status===403?"Your profile access has changed. Refresh and try again.":"Display name could not be saved. Try again.");
+    }finally{setBusy(false);}
+  }
+  if(unsupported)return null;
+  return <div className="profile-name-editor personal-name-editor">
+    <strong>TradeAstra display name (optional)</strong>
+    <p>This name is shown only to you, across your authorized workspaces. It does not change your verified sign-in identity.</p>
+    {profile.isPending?<p role="status">Loading display name…</p>:profile.isError?<div role="alert"><p>Display name unavailable.</p><button type="button" onClick={()=>void profile.refetch()}>Retry display name</button></div>:
+      !editing?<div className="broker-tools"><span className="personal-display-value">{displayName??"Not set"}</span>
+        <button type="button" disabled={busy} onClick={()=>{setDraft(displayName??"");setNotice("");setEditing(true);}}>{displayName?"Edit display name":"Add display name"}</button></div>:
+      <form onSubmit={e=>{e.preventDefault();void save(draft);}}>
+        <label>Display name<input type="text" maxLength={160} value={draft} onChange={e=>setDraft(e.target.value)} disabled={busy} autoFocus placeholder="e.g. Sam" aria-describedby="personal-name-help"/></label>
+        <p id="personal-name-help">Use 1–80 characters. You can leave your display name unset.</p>
+        <div className="broker-tools"><button type="submit" disabled={busy||!validWorkspaceName(draft)||draft===displayName}>{busy?"Saving…":"Save display name"}</button>
+          {displayName&&<button type="button" disabled={busy} onClick={()=>void save(null)}>Remove display name</button>}
+          <button type="button" disabled={busy} onClick={()=>{setEditing(false);setNotice("");}}>Cancel edit</button></div>
       </form>}
     {notice&&<p role="status">{notice}</p>}
   </div>;
