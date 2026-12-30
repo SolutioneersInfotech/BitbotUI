@@ -69,6 +69,8 @@ def route(r):
         calls.append(key)
         if key=='/testnet/broker' and not data[key]['lastVerifiedAt'].startswith('2000-'):
             data[key]['lastVerifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
+        if key=='/testnet/performance' and key in data:
+            return r.fulfill(json=dict(data[key],observedAt=data['/testnet/broker']['lastVerifiedAt']))
         if key=='/testnet/performance':
             broker=data['/testnet/broker']
             # Same verified cut; open-position unrealized is recorded zero in
@@ -166,6 +168,55 @@ def workspaces(p,errors):
     def button(name):
         return p.get_by_role('button',name=name,exact=True)
     p.emulate_media(reduced_motion='reduce')
+    if '--command-metrics' in sys.argv:
+        def metric(label):
+            return p.locator('.futures-metrics').get_by_text(label,exact=True).locator('../dd')
+        position=testnet['positions'][0]
+        testnet['balances'][0].update(balance='1250.995',available='1200.1')
+        testnet.update(positions=[],pnl=dict(realized=None,unrealized=None,currency=None))
+        for width in (1440,390):
+            p.set_viewport_size(dict(width=width,height=900))
+            goto('/')
+            expect(metric('USD balance')).to_have_text('1,251.00')
+            expect(metric('Available USD')).to_have_text('1,200.10')
+            expect(metric('Open positions')).to_have_text('0')
+            expect(metric('Unrealized P&L')).to_have_text('0.00 · No open positions')
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        testnet['positions']=[dict(position,size='-0.00')]
+        testnet['balances'].append(dict(testnet['balances'][0],balance='42'))
+        goto('/')
+        expect(metric('Open positions')).to_have_text('0')
+        expect(metric('USD balance')).to_have_text('Unavailable')
+        expect(metric('Available USD')).to_have_text('Unavailable')
+        testnet['balances'].pop()
+        testnet.update(positions=[position],pnl=dict(realized=None,unrealized='-0.000012',currency='USD'))
+        goto('/')
+        expect(metric('Unrealized P&L')).to_have_text('-0.000012 USD')
+        assert '/testnet/performance' not in calls
+        testnet['positions'].append(dict(position,productId='84',symbol='BTCUSD',size='-2'))
+        instruments[0]['settlementCurrency']='INR'
+        testnet['pnl'].update(unrealized=None,currency=None)
+        unknown=dict(value=None,reason='missing_evidence')
+        scoped=[dict(currency=c,realizedOpen=unknown,unrealized=dict(value=v,reason='available'))
+                for c,v in [('INR','-7'),('USD','0.5')]]
+        data['/testnet/performance']=dict(mode='TESTNET',account=dict(state='open_positions',byCurrency=scoped),
+            historicalRealized=dict(value=None,reason='historical_account_evidence_unavailable'),bots=[])
+        goto('/')
+        expect(metric('Unrealized P&L')).to_contain_text('-7 INR')
+        expect(metric('Unrealized P&L')).to_contain_text('0.5 USD')
+        scoped[1]['unrealized']=dict(value=None,reason='missing_mark')
+        goto('/')
+        expect(metric('Unrealized P&L')).to_contain_text('A verified current position mark is missing.')
+        expect(metric('Unrealized P&L')).not_to_contain_text('0.5 USD')
+        testnet['lastVerifiedAt']='2000-01-01T00:00:00.000Z'
+        testnet['positions']=[]
+        # Let the next background read expire the selected TESTNET snapshot.
+        # A full page load with a stale snapshot would initialize in PAPER.
+        expect(metric('Unrealized P&L')).to_have_text('Unavailable',timeout=18000)
+        expect(metric('USD balance')).to_have_text('Unavailable')
+        assert not errors and not writes,(errors,writes)
+        print('PASS Command Center USD precision, verified flat, open, multi-currency and missing mark')
+        return
     if '--candle-strategies' in sys.argv:
         goto('/')
         data['/testnet/bots']['strategies']=strategies+[
@@ -973,7 +1024,7 @@ with sync_playwright() as pw:
         advanced(p,errors)
         b.close()
         sys.exit(0)
-    if any(flag in sys.argv for flag in ('--routes', '--drawer-focus', '--expert-picks-route', '--markets-heading', '--candle-strategies')):
+    if any(flag in sys.argv for flag in ('--routes', '--command-metrics', '--drawer-focus', '--expert-picks-route', '--markets-heading', '--candle-strategies')):
         workspaces(p,errors)
         b.close()
         sys.exit(0)

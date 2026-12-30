@@ -13,11 +13,10 @@ function Amount({value,currency,missing="Current evidence is unavailable."}:{val
     return <span className="profit-value"><span>Unavailable</span><small>{reason}</small></span>;
 }
 
-export function TestnetProfitPerformance({account,bots,rows}:{account:Account|null;bots:Bot[];rows:Life[]}){
+function usePerformance(account:Account|null){
     const {workspace}=useSessionFoundation();
-    // This component is mounted only on /profit. A fresh broker observation
-    // triggers one bounded read of the server's projection; never poll the
-    // journal on the 3s broker sync loop or initiate a broker request here.
+    // Read the server projection for fresh broker observations only.
+    // Never poll the journal on the 3s sync loop or initiate a broker refresh.
     const allowed=(["bot.manage","account.read","audit.read"] as const).every(p=>workspace.snapshot().session?.permissions.includes(p));
     const key=workspace.viewKey("futures:PAPER:testnet-performance");
     const cut=JSON.stringify([account?.accountHint,account?.lastVerifiedAt]);
@@ -47,6 +46,37 @@ export function TestnetProfitPerformance({account,bots,rows}:{account:Account|nu
     const status=!allowed?"The current session lacks permission to read TESTNET performance.":!account?"Verify the TESTNET broker snapshot to read performance.":query.isError?
         oldApi?"The deployed API does not support scoped performance yet.":"Performance could not be read. Retry the read-only request.":
         query.isFetching&&!evidence?"Reading the current verified snapshot…":!evidence?"Current performance evidence is unavailable or has changed.":"";
+    return {allowed,ready,query,evidence,status};
+}
+
+// The caller supplies only current, verified broker snapshots. A flat account
+// has no open P&L, even when there is no single settlement currency.
+export function CommandUnrealized({account,open}:{account:Account|null;open:number|null}){
+    if(!account||open===null)return "Unavailable";
+    const {currency,unrealized}=account.pnl;
+    if(open===0)return unrealized===null||/^-?0+(?:\.0+)?$/.test(unrealized)?"0.00 · No open positions":"Unavailable";
+    if(currency&&unrealized!==null)return formatDecimal(unrealized," "+currency);
+    return <div className="command-unrealized"><ScopedUnrealized account={account}/></div>;
+}
+
+// Only read the richer projection when the broker summary cannot express a
+// total. Never add different currencies or infer P&L from wallet balances.
+function ScopedUnrealized({account}:{account:Account}){
+    const {allowed,query,evidence,status}=usePerformance(account);
+    if(!evidence){
+        if(allowed&&query.isPending&&query.fetchStatus!=="paused")return <small>Verifying…</small>;
+        return <small title={status} aria-label={status}>Unavailable</small>;
+    }
+    if(evidence.account.state==="unverified_currency")return <small>{performanceReason.unverified_currency}</small>;
+    if(evidence.account.state!=="open_positions"||!evidence.account.byCurrency.length)return "Unavailable";
+    return <>{evidence.account.byCurrency.map(({currency,unrealized})=>
+        <div key={currency}>{unrealized.reason==="available"?formatDecimal(unrealized.value," "+currency):
+            <small>{currency} · {performanceReason[unrealized.reason]}</small>}</div>
+    )}</>;
+}
+
+export function TestnetProfitPerformance({account,bots,rows}:{account:Account|null;bots:Bot[];rows:Life[]}){
+    const {allowed,ready,query,evidence,status}=usePerformance(account);
     return <>
         <section className="ws-panel profit-performance" aria-label="Account performance">
             <div className="futures-section-title"><h2>Account performance</h2>
