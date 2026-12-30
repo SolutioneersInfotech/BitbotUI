@@ -36,7 +36,7 @@ with sync_playwright() as pw:
             if urlsplit(e["request"]["url"]).path=="/api/v1/testnet/performance" else None)
         page.on("pageerror",lambda e:errors.append(str(e)))
         state=dict(cut=stamp(),hint="Fixture A",revision="4",perf_revision="4",failure=None,flat=False,stale_cut=False,
-                   allowed=True,old_cut=None,missing=False,position_proof_mode=None)
+                   allowed=True,old_cut=None,missing=False,position_proof_mode=None,flat_mode="single")
         # Time-controlled synthetic evidence avoids fixture expiry while testing
         # long UI sequences; CDP still measures real monotonic wire cadence.
         epoch=dt.datetime.now(dt.timezone.utc)
@@ -82,7 +82,8 @@ with sync_playwright() as pw:
                     accountHint=state["hint"],lastVerifiedAt=state["cut"],lastError=None,
                     balances=[dict(asset="USD",balance="1000",available="950",blockedMargin="50")],
                     positions=positions,orders=[],fills=[],instruments=instruments,pnl=dict(realized=None,
-                    unrealized="0.11" if mode else None,currency="USD"))
+                    unrealized="0.11" if mode else "0.01" if state["flat"] and state["flat_mode"]=="contradictory" else "0" if state["flat"] and state["flat_mode"] in ("single","explicit") else None,
+                    currency=None if state["flat"] and state["flat_mode"] in ("multi","unknown") else "USD"))
             if key=="/testnet/bots":
                 return dict(mode="TESTNET",brokerState="connected",strategies=[strategy],frames=["5m"],instruments=instruments,
                     items=[{**b,"revision":state["revision"] if i==0 else "4"} for i,b in enumerate(bots)])
@@ -96,9 +97,9 @@ with sync_playwright() as pw:
                 if state["stale_cut"]:cut="2000-01-01T00:00:00Z"
                 values=[dict(currency="USD",realizedOpen=known("0"),unrealized=known("-0.000000000000000001")),
                         dict(currency="INR",realizedOpen=known(huge),unrealized=missing("missing_mark"))]
-                if state["flat"]:values=[dict(currency="USD",realizedOpen=known("0"),unrealized=known("0"))]
+                if state["flat"]:values=[] if state["flat_mode"] in ("multi","unknown") else [dict(currency="USD",realizedOpen=known("0"),unrealized=known("0"))]
                 if state["missing"]:values=[dict(currency="USD",realizedOpen=missing("missing_evidence"),unrealized=missing("missing_mark"))]
-                return dict(mode="TESTNET",observedAt=cut,account=dict(state="flat" if state["flat"] else "open_positions",byCurrency=values),
+                return dict(mode="TESTNET",observedAt=cut,account=dict(state="unverified_currency" if state["flat"] and state["flat_mode"]=="unknown" else "flat" if state["flat"] else "open_positions",byCurrency=values),
                     historicalRealized=history,bots=[
                         dict(id=bot_ids[0],revision=state["perf_revision"],currency="USD",realized=known("-0.05"),
                              unrealized=known("0.2"),fees=known("0.05")),
@@ -203,7 +204,27 @@ with sync_playwright() as pw:
         expect(panel).to_contain_text("No open positions in the verified broker snapshot.",timeout=12000)
         expect(table.get_by_text("0 USD",exact=True)).to_have_count(2)
         expect(panel.locator(".profit-history")).to_contain_text("Unavailable")
-        state.update(flat=False,missing=True,cut=current_cut())
+        state.update(flat_mode="multi",cut=current_cut())
+        expect(panel).to_contain_text("Verified flat · No open positions. Settlement denomination unavailable",timeout=12000)
+        expect(table).to_have_count(0)
+        state.update(flat_mode="unknown",cut=current_cut())
+        expect(panel).to_contain_text("Settlement currency or position evidence is incomplete",timeout=12000)
+        expect(panel).not_to_contain_text("Verified flat")
+        state.update(flat_mode="contradictory",cut=current_cut())
+        expect(panel).to_contain_text("Current performance evidence is unavailable or has changed",timeout=12000)
+        expect(panel).not_to_contain_text("Verified flat")
+        # Command Center must verify flatness via the same scoped read, rather
+        # than infer zero from the display-only empty inventory.
+        metric=lambda:page.locator('.futures-metrics').get_by_text('Unrealized P&L',exact=True).locator('../dd')
+        state.update(flat_mode="multi",cut=current_cut());page.goto(origin+"/?mode=testnet")
+        expect(metric()).to_have_text("Verified flat · Settlement denomination unavailable",timeout=15000)
+        state.update(flat_mode="unknown",cut=current_cut());page.goto(origin+"/?mode=testnet")
+        expect(metric()).to_contain_text("Settlement currency or contract terms are unverified",timeout=15000)
+        state.update(flat_mode="multi",failure=404,cut=current_cut());page.goto(origin+"/?mode=testnet")
+        expect(metric()).to_have_text("Unavailable",timeout=15000)
+        state.update(flat_mode="explicit",failure=None,cut=current_cut());before=len(perf_times);page.goto(origin+"/?mode=testnet")
+        expect(metric()).to_have_text("0 USD · No open positions",timeout=15000);assert len(perf_times)==before
+        state.update(flat=False,missing=True,cut=current_cut());page.goto(origin+"/profit?mode=testnet")
         expect(table.get_by_text("A verified current position mark is missing.",exact=True)).to_be_visible(timeout=12000)
         expect(table.get_by_text("0 USD",exact=True)).to_have_count(0)
 

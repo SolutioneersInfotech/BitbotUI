@@ -23,13 +23,13 @@ export const performanceReason:Record<Exclude<PerformanceValue["reason"],"availa
 export function currentPerformance(account:Account|null,value:Performance|undefined,now=Date.now()):Performance|null{
     const open=openPositionCount(account);
     if(!account||!verifiedSnapshot(account,now)||!value||value.observedAt!==account.lastVerifiedAt||open===null||
-        value.account.state==="flat"&&!flatAccountPnl(account,open)||
+        value.account.state==="flat"&&!compatibleFlatAccount(account,open)||
         value.account.state==="open_positions"&&open===0||
         value.account.state==="unavailable"||
         new Set(value.account.byCurrency.map(x=>x.currency)).size!==value.account.byCurrency.length||
         new Set(value.bots.map(x=>x.id)).size!==value.bots.length||
         value.account.state==="unverified_currency"&&value.account.byCurrency.some(r=>r.realizedOpen.value!==null||r.unrealized.value!==null)||
-        value.account.state==="flat"&&value.account.byCurrency.some(r=>[r.realizedOpen.value,r.unrealized.value].some(v=>v!==null&&!/^0(?:\.0+)?$/.test(v))))return null;
+        value.account.state==="flat"&&!matchingFlatProjection(account,open,value.account.byCurrency,now))return null;
     return value;
 }
 
@@ -46,10 +46,24 @@ export function openPositionCount(account:Account|null):number|null{
     return account?.positions.every(p=>/^-?\d+(?:\.\d+)?$/.test(p.size))?
         account.positions.filter(p=>!/^-?0+(?:\.0+)?$/.test(p.size)).length:null;
 }
-// Empty inventory is a zero open P&L only when the same broker cut does not
-// supply a contradictory total. No lifetime realized value follows from flatness.
-export function flatAccountPnl(account:Account|null,open=openPositionCount(account)):boolean{
-    return !!account&&open===0&&(account.pnl.unrealized===null||/^-?0+(?:\.0+)?$/.test(account.pnl.unrealized));
+export const validCurrency=(value:string|null):value is string=>typeof value==="string"&&/^[A-Z0-9]{1,12}$/.test(value);
+const zero=(value:string|null)=>typeof value==="string"&&/^-?0+(?:\.0+)?$/.test(value);
+// A display-only empty position list is not proof of zero. It is only
+// compatible with independent same-cut account performance evidence.
+export function compatibleFlatAccount(account:Account|null,open=openPositionCount(account)):boolean{
+    return !!account&&open===0&&(account.pnl.unrealized===null?account.pnl.currency===null:
+        zero(account.pnl.unrealized)&&validCurrency(account.pnl.currency));
+}
+export function flatAccountPnl(account:Account|null,open=openPositionCount(account),now=Date.now()):boolean{
+    return !!account&&verifiedSnapshot(account,now)&&open===0&&zero(account.pnl.unrealized)&&validCurrency(account.pnl.currency);
+}
+// Both producer views derive from the same verified raw position/wallet proof.
+// A single denomination is returned as explicit scalar and row; an empty
+// breakdown has no scalar or denomination. Reject old partial/mixed shapes.
+function matchingFlatProjection(account:Account,open:number|null,rows:Performance["account"]["byCurrency"],now:number){
+    if(rows.length===0)return account.pnl.unrealized===null&&account.pnl.currency===null;
+    return rows.length===1&&flatAccountPnl(account,open,now)&&rows[0].currency===account.pnl.currency&&
+        [rows[0].realizedOpen,rows[0].unrealized].every(v=>v.reason==="available"&&zero(v.value));
 }
 
 // Predator #97 projects per-position amounts only after qualifying venue
@@ -79,7 +93,9 @@ export function qualifiedPositionPnl(account:Account,position:Account["positions
     if(!currency||proof.currency!==currency)return null;
     return {value:proof.amount,currency,method:proof.method};
 }
-export function commandNeedsPerformance(account:Account|null):boolean{
+export function commandNeedsPerformance(account:Account|null,now=Date.now()):boolean{
     const open=openPositionCount(account);
-    return !!account&&open!==null&&open>0&&!(account.pnl.currency&&account.pnl.unrealized!==null);
+    if(!account||!verifiedSnapshot(account,now)||open===null)return false;
+    if(open===0)return compatibleFlatAccount(account,open)&&!flatAccountPnl(account,open,now);
+    return !(validCurrency(account.pnl.currency)&&account.pnl.unrealized!==null);
 }

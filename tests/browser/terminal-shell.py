@@ -85,7 +85,7 @@ def route(r):
             observed=broker['lastVerifiedAt']
             return r.fulfill(json=dict(mode='TESTNET',observedAt=observed,
                 account=dict(state='open_positions' if broker['positions'] else 'flat',byCurrency=[
-                    dict(currency='USD',realizedOpen=unknown,unrealized=dict(value='0',reason='available'))]),
+                    dict(currency='USD',realizedOpen=unknown if broker['positions'] else dict(value='0',reason='available'),unrealized=dict(value='0',reason='available'))]),
                 historicalRealized=dict(value=None,reason='historical_account_evidence_unavailable'),bots=[]))
         if key=='/testnet/bots/lifecycle':
             for item in data[key]['items']:
@@ -209,15 +209,16 @@ def workspaces(p,errors):
             return p.locator('.futures-metrics').get_by_text(label,exact=True).locator('../dd')
         position=testnet['positions'][0]
         testnet['balances'][0].update(balance='1250.995',available='1200.1')
-        testnet.update(positions=[],pnl=dict(realized=None,unrealized=None,currency=None))
+        testnet.update(positions=[],pnl=dict(realized=None,unrealized='0',currency='USD'))
         for width in (1440,390):
             p.set_viewport_size(dict(width=width,height=900))
             goto('/')
             expect(metric('USD balance')).to_have_text('1,251.00')
             expect(metric('Available USD')).to_have_text('1,200.10')
             expect(metric('Open positions')).to_have_text('0')
-            expect(metric('Unrealized P&L')).to_have_text('0.00 · No open positions')
+            expect(metric('Unrealized P&L')).to_have_text('0 USD · No open positions')
             assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert '/testnet/performance' not in calls
         testnet['positions']=[dict(position,size='-0.00')]
         testnet['balances'].append(dict(testnet['balances'][0],balance='42'))
         goto('/')
@@ -229,6 +230,23 @@ def workspaces(p,errors):
         goto('/')
         expect(metric('Unrealized P&L')).to_have_text('-0.000012 USD')
         assert '/testnet/performance' not in calls
+        # A display-flat list with no explicit venue scalar needs same-cut
+        # account proof. Multi-currency flat has no single denomination.
+        testnet.update(positions=[],pnl=dict(realized=None,unrealized=None,currency=None))
+        unknown=dict(value=None,reason='missing_evidence')
+        data['/testnet/performance']=dict(mode='TESTNET',account=dict(state='flat',byCurrency=[]),
+            historicalRealized=dict(value=None,reason='historical_account_evidence_unavailable'),bots=[])
+        for width in (1440,390):
+            p.set_viewport_size(dict(width=width,height=900));goto('/')
+            expect(metric('Unrealized P&L')).to_have_text('Verified flat · Settlement denomination unavailable')
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert '/testnet/performance' in calls
+        data['/testnet/performance']['account']=dict(state='unverified_currency',byCurrency=[])
+        goto('/');expect(metric('Unrealized P&L')).to_contain_text('Settlement currency or contract terms are unverified')
+        data['/testnet/performance']['account']=dict(state='flat',byCurrency=[])
+        testnet['pnl'].update(unrealized='0.01',currency='USD');goto('/')
+        expect(metric('Unrealized P&L')).to_have_text('Unavailable')
+        testnet.update(positions=[position],pnl=dict(realized=None,unrealized=None,currency=None))
         testnet['positions'].append(dict(position,productId='84',symbol='BTCUSD',size='-2'))
         instruments[0]['settlementCurrency']='INR'
         testnet['pnl'].update(unrealized=None,currency=None)

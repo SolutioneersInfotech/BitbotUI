@@ -1,6 +1,6 @@
 import {formatDecimal} from "@/components/terminal/financial";
 import {Button,Table} from "./futures/shared";
-import {botPerformanceAt,flatAccountPnl,performanceReason,type Account,type Bot,type PerformanceValue} from "./profit-performance-model";
+import {botPerformanceAt,compatibleFlatAccount,currentPerformance,flatAccountPnl,performanceReason,validCurrency,type Account,type Bot,type PerformanceValue} from "./profit-performance-model";
 import type {Life} from "./retirement-state";
 import type {useTestnetPerformance} from "./testnet-performance-query";
 
@@ -10,13 +10,18 @@ export function PerformanceAmount({value,currency,missing="Current evidence is u
     return <span className="profit-value"><span>Unavailable</span><small>{reason}</small></span>;
 }
 
-// The caller supplies only current, verified broker snapshots. A flat account
-// has no open P&L, even when there is no single settlement currency.
+// A verified display position list alone does not prove flat account P&L.
+// Prefer an explicitly qualified venue zero; otherwise use the same-cut
+// account performance projection, with no denomination inferred.
 export function CommandUnrealized({account,open,performance}:{account:Account|null;open:number|null;performance:ReturnType<typeof useTestnetPerformance>}){
     if(!account||open===null)return "Unavailable";
     const {currency,unrealized}=account.pnl;
-    if(open===0)return flatAccountPnl(account,open)?"0.00 · No open positions":"Unavailable";
-    if(currency&&unrealized!==null)return formatDecimal(unrealized," "+currency);
+    if(open===0){
+        if(flatAccountPnl(account,open))return `${formatDecimal(unrealized," "+currency)} · No open positions`;
+        if(!compatibleFlatAccount(account,open))return "Unavailable";
+        return <div className="command-unrealized"><ScopedUnrealized performance={performance}/></div>;
+    }
+    if(validCurrency(currency)&&unrealized!==null)return formatDecimal(unrealized," "+currency);
     return <div className="command-unrealized"><ScopedUnrealized performance={performance}/></div>;
 }
 
@@ -29,6 +34,10 @@ function ScopedUnrealized({performance}:{performance:ReturnType<typeof useTestne
         return <small title={status} aria-label={status}>Unavailable</small>;
     }
     if(evidence.account.state==="unverified_currency")return <small>{performanceReason.unverified_currency}</small>;
+    if(evidence.account.state==="flat"){
+        const row=evidence.account.byCurrency[0];
+        return row?<>{formatDecimal(row.unrealized.value," "+row.currency)} · No open positions</>:<small>Verified flat · Settlement denomination unavailable</small>;
+    }
     if(evidence.account.state!=="open_positions"||!evidence.account.byCurrency.length)return "Unavailable";
     return <>{evidence.account.byCurrency.map(({currency,unrealized})=>
         <div key={currency}>{unrealized.reason==="available"?formatDecimal(unrealized.value," "+currency):
@@ -38,7 +47,7 @@ function ScopedUnrealized({performance}:{performance:ReturnType<typeof useTestne
 
 export function TestnetProfitPerformance({account,bots,rows,performance}:{account:Account|null;bots:Bot[];rows:Life[];performance:ReturnType<typeof useTestnetPerformance>}){
     const {evidence,allowed,ready,status,query,refresh}=performance;
-    const flat=evidence?.account.state==="flat"&&flatAccountPnl(account);
+    const flat=evidence?.account.state==="flat"&&!!currentPerformance(account,evidence);
     const accountEvidence=evidence?.account.state==="flat"&&!flat?undefined:evidence?.account;
     return <>
         <section className="ws-panel profit-performance" aria-label="Account performance">
@@ -56,7 +65,7 @@ export function TestnetProfitPerformance({account,bots,rows,performance}:{accoun
                 <Table label="Open-position performance by currency" labels={["Currency","Open-position realized P&L","Open-position unrealized P&L"]}>
                     {accountEvidence.byCurrency.map(row=><tr key={row.currency}><td>{row.currency}</td>
                         <td><PerformanceAmount value={row.realizedOpen} currency={row.currency}/></td><td><PerformanceAmount value={row.unrealized} currency={row.currency}/></td></tr>)}
-                </Table>:flat?<p>Unrealized P&amp;L · 0.00 · No open positions</p>:<p>Open-position realized and unrealized P&amp;L: Unavailable.</p>}
+                </Table>:flat?<p>Verified flat · No open positions. Settlement denomination unavailable; no currency amount is shown.</p>:<p>Open-position realized and unrealized P&amp;L: Unavailable.</p>}
             <p>Venue-reported open P&amp;L or verified linear position marks. No currency conversion or period-return estimate.</p>
         </section>
         <BotAttribution bots={bots} rows={rows} performance={performance}/>

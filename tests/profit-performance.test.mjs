@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {createFuturesClient} from "../client/src/api/futures.generated.ts";
 import {TestnetPerformance} from "../client/src/api/futures-validated.generated.js";
 import {futuresApi} from "../client/src/session/futures-api.ts";
-import {currentPerformance,botPerformanceAt,performanceReason,openPositionCount,flatAccountPnl,positionSettlementCurrency,qualifiedPositionPnl,commandNeedsPerformance} from "../client/src/session/profit-performance-model.ts";
+import {currentPerformance,botPerformanceAt,performanceReason,openPositionCount,compatibleFlatAccount,flatAccountPnl,positionSettlementCurrency,qualifiedPositionPnl,commandNeedsPerformance} from "../client/src/session/profit-performance-model.ts";
 import {formatDecimal} from "../client/src/components/terminal/financial.ts";
 const now=1700000000000,observedAt=new Date(now).toISOString(),id=randomUUID();
 const verified={state:"connected",enrolled:true,lastError:null,lastVerifiedAt:observedAt,
@@ -57,13 +57,16 @@ test("bot values require exact board revision and current nonquarantined lifecyc
     assert.equal(botPerformanceAt(value,{...bot,revision:"5"},[{...row,revision:"5"}]),undefined);
 });
 
-test("Command Center shares the scoped read only for verified open inventory missing a usable venue total",()=>{
-    const account={positions:[{size:"1"},{size:"-0.00"}],pnl:{currency:null,unrealized:null}};
+test("Command Center reads scoped performance only when the verified cut lacks explicit qualified totals",()=>{
+    const account={...verified,positions:[{size:"1"},{size:"-0.00"}],pnl:{currency:null,unrealized:null}};
     assert.equal(openPositionCount(account),1);
-    assert.equal(commandNeedsPerformance(account),true);
-    assert.equal(commandNeedsPerformance({...account,pnl:{currency:"USD",unrealized:"0"}}),false);
-    assert.equal(commandNeedsPerformance({...account,positions:[{size:"0"}]}),false);
-    assert.equal(commandNeedsPerformance({...account,positions:[{size:"invalid"}]}),false);
+    assert.equal(commandNeedsPerformance(account,now),true);
+    assert.equal(commandNeedsPerformance({...account,pnl:{currency:"USD",unrealized:"0"}},now),false);
+    assert.equal(commandNeedsPerformance({...account,positions:[{size:"0"}]},now),true);
+    assert.equal(commandNeedsPerformance({...account,positions:[],pnl:{currency:"USD",unrealized:"0"}},now),false);
+    assert.equal(commandNeedsPerformance({...account,positions:[],pnl:{currency:"USD",unrealized:"0.01"}},now),false);
+    assert.equal(commandNeedsPerformance(account,now+15000),false);
+    assert.equal(commandNeedsPerformance({...account,positions:[{size:"invalid"}]},now),false);
     assert.equal(commandNeedsPerformance(null),false);
 });
 
@@ -71,13 +74,28 @@ test("Command Center shares the scoped read only for verified open inventory mis
 test("flat P&L rejects contradictory broker totals and position-state evidence",()=>{
     const flat={...verified,positions:[],pnl:{unrealized:null,currency:null}};
     const empty={...value,account:{state:"flat",byCurrency:[]}};
-    assert.equal(flatAccountPnl(flat),true);
-    assert.equal(flatAccountPnl({...flat,pnl:{unrealized:"-0.00",currency:"USD"}}),true);
+    assert.equal(compatibleFlatAccount(flat),true); // compatible, not proven
+    assert.equal(flatAccountPnl(flat,0,now),false);
+    const explicit={...flat,pnl:{unrealized:"-0.00",currency:"USD"}};
+    assert.equal(flatAccountPnl(explicit,0,now),true);
+    assert.equal(flatAccountPnl(explicit,0,now+15000),false);
+    assert.equal(flatAccountPnl({...flat,pnl:{unrealized:"0",currency:null}},0,now),false);
+    assert.equal(flatAccountPnl({...flat,pnl:{unrealized:"0",currency:"UNKNOWN USD"}},0,now),false);
+    const usd={currency:"USD",realizedOpen:known("0"),unrealized:known("0")};
+    const single={...empty,account:{state:"flat",byCurrency:[usd]}};
+    assert.equal(currentPerformance(explicit,single,now),single);
+    assert.equal(currentPerformance(flat,single,now),null);
+    assert.equal(currentPerformance({...flat,pnl:{unrealized:null,currency:"USD"}},single,now),null);
+    assert.equal(currentPerformance({...flat,pnl:{unrealized:null,currency:"USD"}},empty,now),null);
+    assert.equal(currentPerformance(explicit,empty,now),null);
+    assert.equal(currentPerformance(explicit,{...single,account:{...single.account,byCurrency:[{...usd,currency:"INR"}]}},now),null);
+    for(const rows of [[{...usd,realizedOpen:unknown("missing_evidence")}],[{...usd,unrealized:known("1")}],[usd,{...usd,currency:"INR"}]])
+        assert.equal(currentPerformance(flat,{...single,account:{...single.account,byCurrency:rows}},now),null);
     assert.equal(currentPerformance(flat,empty,now),empty);
     assert.equal(currentPerformance(verified,empty,now),null);
     assert.equal(currentPerformance(flat,value,now),null);
     const contradictory={...flat,pnl:{unrealized:"0.01",currency:"USD"}};
-    assert.equal(flatAccountPnl(contradictory),false);
+    assert.equal(flatAccountPnl(contradictory,0,now),false);
     assert.equal(currentPerformance(contradictory,empty,now),null);
     assert.equal(currentPerformance({...flat,positions:[{size:"invalid"}]},empty,now),null);
 });
