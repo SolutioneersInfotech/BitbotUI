@@ -38,7 +38,7 @@ test('guide only navigates to existing eligible views and never starts execution
   assert.ok(basic[0].links.some(l=>l.path==='/settings'));
   assert.ok(basic[1].summary.includes('do not need to connect'));
   assert.deepEqual(basic[3].links,[]);
-  assert.ok(!basic.flatMap(s=>s.links).some(l=>l.path==='/expert-picks'));
+  assert.ok(basic.flatMap(s=>s.links).some(l=>l.path==='/expert-picks'));
   const full=guideSteps(['account.read','research.read','research.run','bot.manage','audit.read','picks.read']);
   assert.ok(full[1].links.some(l=>l.path==='/integrations?setup=paper'));
   assert.ok(full[1].links.some(l=>l.path==='/integrations?setup=delta-testnet'));

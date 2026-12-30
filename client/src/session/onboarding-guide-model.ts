@@ -60,7 +60,7 @@ export function guideSteps(permissions: readonly string[]): GuideStep[] {
   const profile={path:"/settings",label:"Profile & Workspace"};
   const marketLinks=[...(accountRead?[...links("/markets"),{path:"/analysis",label:"Technical Analysis"}]:[]),
     ...links("/strategies"),...(access.research&&permissions.includes("research.run")?[{path:"/alpha-lab",label:"Alpha Lab"}]:[]),
-    ...(access.picks?[{path:"/expert-picks",label:"Expert Picks"}]:[])];
+    {path:"/expert-picks",label:"Expert Picks"}];
   const monitoring=links("/portfolio","/risk","/profit","/flight-recorder");
   return [
     {
@@ -94,7 +94,7 @@ export function guideSteps(permissions: readonly string[]): GuideStep[] {
       bullets: [
         ...(accountRead?["Technical Analysis shows available price charts and instrument information."]:[]),
         ...(access.research?["Research views help you inspect supported strategy configurations; backtest runs require additional permission."]:[]),
-        ...(access.picks?["Expert Picks provides research signals where available. Check the data mode and timestamps; signals do not guarantee returns."]:[]),
+        "Expert Picks explains supported strategy research without broker setup. Workspace-specific signals and market-driven data require appropriate access and approved rights; signals do not guarantee returns.",
         "Missing or unavailable features require an authorized workspace, not a change to your sign-in."
       ],
       links: marketLinks,
