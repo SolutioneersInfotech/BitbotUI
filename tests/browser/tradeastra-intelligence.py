@@ -47,9 +47,11 @@ def spot_board(mode):
     if mode in ("disabled","unconfigured"):
         b.update(status=mode,reason="feature_disabled" if mode=="disabled" else "source_unconfigured",sourceCount=0,instrument=None,observation=None,validUntil=None,
             coverage=dict(completeHours=0,missingHours=0,unscannedHours=192,qualifiedHours=None,requiredHours=192,lastSealedCut=None,lastIngestionAt=None))
-    elif mode=="warming":
+    elif mode in ("warming","all_events_warming"):
         b.update(status="warming",reason="waiting_for_complete_hours",observation=None,validUntil=None)
         b["coverage"].update(completeHours=42,missingHours=3,unscannedHours=147,qualifiedHours=None)
+        if mode=="all_events_warming":b["instrument"]["evidence"]="finalized-hour-range-all-events"
+    elif mode=="all_events_ready":b["instrument"]["evidence"]="finalized-hour-range-all-events"
     elif mode=="neutral":
         b.update(status="healthy-empty");b["observation"].update(direction="neutral",votes=dict(trend=1,momentum=-1,channel=0))
     elif mode=="degraded":
@@ -193,6 +195,16 @@ with sync_playwright() as pw:
         update_spot("ready","1638.123456789012345678")
         expect(spot.get_by_text("Finalized hour ranges with sampled canonical block hashes.",exact=False)).to_be_visible()
         expect(spot.get_by_text("no per-swap timestamps.",exact=False)).to_be_visible()
+        expect(spot.get_by_text("No-trade hours",exact=True)).to_be_visible()
+        update_spot("all_events_warming","42 / 192")
+        expect(spot.get_by_text("No traded-price hours",exact=True)).to_be_visible()
+        expect(spot.get_by_text("including non-price events",exact=False)).to_be_visible()
+        expect(spot.locator(".spot-observation")).to_have_count(0)
+        expect(spot.get_by_text("Finalized per-swap block-header checks.",exact=False)).to_have_count(0)
+        update_spot("all_events_ready","1638.123456789012345678")
+        expect(spot.get_by_text("only priced trades contribute to the reference price",exact=False)).to_be_visible()
+        expect(spot.get_by_text("Individual logs are not independently verified; no per-swap timestamps.",exact=False)).to_be_visible()
+        expect(spot.get_by_text("Finalized per-swap block-header checks.",exact=False)).to_have_count(0)
         expect(spot.get_by_text("USDC per WETH")).to_be_visible()
         expect(spot.get_by_text("Confidence requires prospective calibration",exact=False)).to_be_visible()
         expect(spot.get_by_text("Take profit, stop loss and leverage are not available",exact=False)).to_be_visible()

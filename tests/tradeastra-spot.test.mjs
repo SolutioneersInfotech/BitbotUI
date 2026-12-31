@@ -11,8 +11,9 @@ const ready={source:"tradeastra-spot",status:"ready",reason:null,sourceCount:1,i
 const unconfigured={...ready,status:"unconfigured",reason:"source_unconfigured",sourceCount:0,instrument:null,observation:null,validUntil:null,
  coverage:{completeHours:0,missingHours:0,unscannedHours:192,qualifiedHours:null,requiredHours:192,lastSealedCut:null,lastIngestionAt:null}};
 test("spot source accepts exact contract and truthful unconfigured, warming, degraded, neutral states",()=>{
- for(const b of [ready,unconfigured,{...unconfigured,status:"disabled",reason:"feature_disabled"},
+ for(const b of [ready,{...ready,instrument:{...instrument,evidence:"finalized-hour-range-all-events"}},unconfigured,{...unconfigured,status:"disabled",reason:"feature_disabled"},
   {...ready,status:"warming",reason:"waiting_for_complete_hours",observation:null,validUntil:null,coverage:{...ready.coverage,completeHours:40,missingHours:2,unscannedHours:150,qualifiedHours:null}},
+  {...ready,status:"warming",reason:"waiting_for_complete_hours",instrument:{...instrument,evidence:"finalized-hour-range-all-events"},observation:null,validUntil:null,coverage:{...ready.coverage,completeHours:40,missingHours:2,unscannedHours:150,qualifiedHours:null}},
   {...ready,status:"degraded",reason:"minimum_chunk_budget_insufficient",observation:null,validUntil:null},
   {...ready,status:"degraded",reason:"source_capacity_insufficient",instrument:{...instrument,evidence:"finalized-per-swap-block-headers"},observation:null,validUntil:null},
   {...ready,status:"healthy-empty",observation:{...observation,direction:"neutral",votes:{trend:1,momentum:-1,channel:0}}}]){
