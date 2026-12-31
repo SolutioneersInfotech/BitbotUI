@@ -34,13 +34,41 @@ def board(mode):
     if mode=="malformed":b["items"][0]["confidence"]["confidencePct"]=99
     return b
 
+def spot_board(mode):
+    ms=int(dt.datetime.now(dt.timezone.utc).timestamp()*1000)
+    cut=ms//3600000*3600000
+    b=dict(source="tradeastra-spot",status="ready",reason=None,sourceCount=1,
+      instrument=dict(chainId=8453,pool="0xd0b53d9277642d899df5c87a3966a349a798f224",identity="917ffcbec0424fe891c81c0430dbf13d0b264bf6ce506256f205ebe6453102f0",base="WETH",quote="USDC",basis="finalized_pool_swap_average",timeframe="1h",evidence="finalized-hour-range-sampled-hashes"),
+      coverage=dict(completeHours=192,missingHours=0,unscannedHours=0,qualifiedHours=192,requiredHours=192,lastSealedCut=cut,lastIngestionAt=ms),
+      observation=dict(model="tradeastra-spot-consensus.1",cut=cut,asOf=ms,market="on-chain-spot",base="WETH",quote="USDC",direction="bullish",
+        votes=dict(trend=1,momentum=1,channel=0),referencePrice="1638.123456789012345678",confidencePct=None,confidenceReason="prospective_calibration_required",
+        takeProfit=None,stopLoss=None,levelsReason="reviewed_spot_cost_and_liquidity_model_required",leverageSuggestion=None,executionAuthority="NONE",hypothetical=True),
+      historyAvailable=False,validUntil=cut+3600000)
+    if mode in ("disabled","unconfigured"):
+        b.update(status=mode,reason="feature_disabled" if mode=="disabled" else "source_unconfigured",sourceCount=0,instrument=None,observation=None,validUntil=None,
+            coverage=dict(completeHours=0,missingHours=0,unscannedHours=192,qualifiedHours=None,requiredHours=192,lastSealedCut=None,lastIngestionAt=None))
+    elif mode=="warming":
+        b.update(status="warming",reason="waiting_for_complete_hours",observation=None,validUntil=None)
+        b["coverage"].update(completeHours=42,missingHours=3,unscannedHours=147,qualifiedHours=None)
+    elif mode=="neutral":
+        b.update(status="healthy-empty");b["observation"].update(direction="neutral",votes=dict(trend=1,momentum=-1,channel=0))
+    elif mode=="degraded":
+        b.update(status="degraded",reason="minimum_chunk_budget_insufficient",observation=None,validUntil=None)
+    elif mode=="capacity":
+        b.update(status="degraded",reason="source_capacity_insufficient",observation=None,validUntil=None)
+        b["instrument"]["evidence"]="finalized-per-swap-block-headers"
+    elif mode=="expired":
+        b["observation"]["asOf"]=cut;b["validUntil"]=cut+1
+    elif mode=="malformed":b["observation"]["confidencePct"]=90
+    return b
+
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
     for width in widths:
         page=browser.new_page(viewport=dict(width=width,height=1080 if width==1920 else 844 if width==390 else 900),service_workers="block")
         calls=[];external=[];mutations=[];errors=[]
         page.on("pageerror",lambda e:errors.append(str(e)))
-        state=dict(grants=[],mode="unavailable",sessionExpired=False)
+        state=dict(grants=[],mode="unavailable",spot="unconfigured",sessionExpired=False)
         def route(r):
             req=r.request;u=urlsplit(req.url);q=parse_qs(u.query)
             if u.hostname!="terminal.invalid":external.append(u.hostname);return r.abort()
@@ -58,6 +86,11 @@ with sync_playwright() as pw:
                 assert q=={} and req.headers.get("x-csrf-token")=="x"*43 and "authorization" not in req.headers
                 if state["mode"] in ("403","404","503","401"):return r.fulfill(status=int(state["mode"]),json={})
                 return r.fulfill(json=board("ready" if state["mode"]=="no_clock" else state["mode"]),headers={"Date":"invalid" if state["mode"]=="no_clock" else dt.datetime.now(dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")})
+            if key=="/expert-picks/intelligence/spot":
+                assert q=={} and req.headers.get("x-csrf-token")=="x"*43 and "authorization" not in req.headers
+                if state["spot"] in ("403","404","503","401"):return r.fulfill(status=int(state["spot"]),json={})
+                if state["spot"]=="busy":return r.fulfill(status=503,json={"code":"spot_research_busy","retryable":True},headers={"Retry-After":"1"})
+                return r.fulfill(json=spot_board(state["spot"]),headers={"Date":"invalid" if state["spot"]=="no_clock" else dt.datetime.now(dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT"),"Cache-Control":"private, no-store"})
             if key=="/expert-picks/intelligence/history":
                 assert q=={"period":["7d"],"page":["0"]} and req.headers.get("x-csrf-token")=="x"*43
                 now=dt.datetime.now(dt.timezone.utc);ms=int(now.timestamp()*1000);day=86400000
@@ -91,7 +124,7 @@ with sync_playwright() as pw:
                 expect(page.get_by_text("No licensed market-data source is configured",exact=False)).to_be_visible()
                 expect(page.locator(".intelligence-pick")).to_have_count(0)
                 expect(page.get_by_role("link",name="Workspace scanner",exact=True)).to_have_count(0)
-            assert calls and all(k=="/expert-picks/intelligence" for k,q in calls),calls
+            assert calls and all(k in ("/expert-picks/intelligence","/expert-picks/intelligence/spot") for k,q in calls),calls
         refresh=page.get_by_role("button",name="Refresh TradeAstra Picks")
         def update(mode,text):
             state["mode"]=mode;refresh.click();expect(page.get_by_text(text,exact=False).first).to_be_visible()
@@ -147,6 +180,51 @@ with sync_playwright() as pw:
         page.evaluate("() => { Object.defineProperty(performance,'now',{configurable:true,value:window.__fixturePerfNow}); delete window.__fixturePerfNow; }")
         update("ready","2 of 2 current qualified hypothetical plans")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
+        # Independent spot source has separate data and failure states;
+        # a read-only active guest does not need a broker, grants or account.
+        spot=page.get_by_role("region",name="Independent on-chain spot")
+        def update_spot(mode,text):
+            state["spot"]=mode;refresh.click();expect(spot.get_by_text(text,exact=False).first).to_be_visible()
+        update_spot("disabled","independent spot scanner is not enabled")
+        update_spot("warming","42 / 192")
+        expect(spot.get_by_text("Not assessed",exact=True)).to_be_visible()
+        expect(spot.get_by_text("147",exact=True)).to_be_visible()
+        expect(spot.locator("progress")).to_have_attribute("value","42")
+        update_spot("ready","1638.123456789012345678")
+        expect(spot.get_by_text("Finalized hour ranges with sampled canonical block hashes.",exact=False)).to_be_visible()
+        expect(spot.get_by_text("no per-swap timestamps.",exact=False)).to_be_visible()
+        expect(spot.get_by_text("USDC per WETH")).to_be_visible()
+        expect(spot.get_by_text("Confidence requires prospective calibration",exact=False)).to_be_visible()
+        expect(spot.get_by_text("Take profit, stop loss and leverage are not available",exact=False)).to_be_visible()
+        expect(spot.get_by_text("BUY",exact=True)).to_have_count(0)
+        expect(spot.get_by_text("90%",exact=False)).to_have_count(0)
+        expect(page.locator(".intelligence-pick")).to_have_count(2)
+        update_spot("neutral","No qualified directional signal")
+        update_spot("capacity","cannot sustainably scan")
+        expect(spot.get_by_text("Finalized per-swap block-header checks.",exact=False)).to_be_visible()
+        expect(spot.locator(".spot-observation")).to_have_count(0)
+        update_spot("degraded","smallest scan")
+        expect(spot.locator(".spot-observation")).to_have_count(0)
+        for mode,label in (("malformed","could not be verified"),("no_clock","server read clock"),("expired","expired"),("403","workspace membership"),("404","not yet available"),("busy","service is busy")):
+            update_spot(mode,label);expect(spot.locator(".spot-observation")).to_have_count(0)
+            expect(page.locator(".intelligence-pick")).to_have_count(2)
+        update_spot("ready","1638.123456789012345678")
+        before=len(calls)
+        page.evaluate("""() => { window.__spotPerfNow = performance.now.bind(performance); Object.defineProperty(performance,'now',{configurable:true,value:()=>window.__spotPerfNow()+61000}); document.dispatchEvent(new Event('visibilitychange')); }""")
+        expect(spot.get_by_text("authorized spot read or observation expired",exact=False)).to_be_visible()
+        expect(spot.locator(".spot-observation")).to_have_count(0)
+        assert len(calls)==before,"Spot freshness must not trigger an API/provider read"
+        page.evaluate("() => { Object.defineProperty(performance,'now',{configurable:true,value:window.__spotPerfNow}); delete window.__spotPerfNow; }")
+        update_spot("ready","1638.123456789012345678")
+        before=len(calls)
+        page.get_by_role("button",name="History",exact=True).click()
+        expect(page.get_by_text("Independent on-chain spot outcome history is not available yet.",exact=False)).to_be_visible()
+        expect(spot).to_have_count(0)
+        assert all(k=="/expert-picks/intelligence/history" for k,q in calls[before:]),calls[before:]
+        page.get_by_role("button",name="Current picks").click()
+        expect(spot.get_by_text("1638.123456789012345678",exact=False)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
+        state["spot"]="unconfigured"
         # Separately authorized history link only when granted; never fetched
         # automatically from shared current/history views.
         state["grants"]=["account.read","catalog.read","picks.read"];start()

@@ -95,6 +95,8 @@ def route(r):
         # fixture intentionally models a read outage and retains strict unknown routes.
         if key=='/expert-picks/intelligence':
             return r.fulfill(json=dict(source='tradeastra',status='unavailable',reason='licensed_source_required',sourceCount=0,healthyCount=0,asOf=None,items=[]))
+        if key=='/expert-picks/intelligence/spot':
+            return r.fulfill(status=404,json={})
         if key in ('/expert-picks/discovery','/strategy-backtests'):
             return r.fulfill(status=503,json={})
         if key not in data and key in ('/futures/paper/bots','/continuous','/notifications'):
@@ -566,7 +568,7 @@ def workspaces(p,errors):
         calls.clear()
         goto(path)
         expect(p.get_by_text('No licensed market-data source is configured' if path=='/expert-picks' else 'Access restricted')).to_be_visible()
-        assert not any(key!='/expert-picks/intelligence' and key.startswith(('/expert-picks','/futures/','/testnet/')) for key in calls)
+        assert not any(key not in ('/expert-picks/intelligence','/expert-picks/intelligence/spot') and key.startswith(('/expert-picks','/futures/','/testnet/')) for key in calls)
     p.goto(origin+'/portfolio?mode=paper')
     expect(p.locator('.atlas-mode')).to_contain_text('PAPER')
     expect(p.get_by_text('No authorized virtual broker account.',exact=False)).to_be_visible()

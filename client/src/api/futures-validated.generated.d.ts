@@ -66,6 +66,10 @@ export function TradeAstraPickBoard(value: unknown): value is components["schema
 export function TradeAstraPickConfidence(value: unknown): value is components["schemas"]["TradeAstraPickConfidence"];
 export function TestnetResumePreview(value: unknown): value is components["schemas"]["TestnetResumePreview"];
 export function TradeAstraIntelligenceHistory(value: unknown): value is components["schemas"]["TradeAstraIntelligenceHistory"];
+export function TradeAstraSpotBoard(value: unknown): value is components["schemas"]["TradeAstraSpotBoard"];
+export function TradeAstraSpotCoverage(value: unknown): value is components["schemas"]["TradeAstraSpotCoverage"];
+export function TradeAstraSpotInstrument(value: unknown): value is components["schemas"]["TradeAstraSpotInstrument"];
+export function TradeAstraSpotObservation(value: unknown): value is components["schemas"]["TradeAstraSpotObservation"];
 export function NotificationFilter(value: unknown): value is components["schemas"]["NotificationFilter"];
 export function NotificationCommand(value: unknown): value is components["schemas"]["NotificationCommand"];
 export function NotificationPage(value: unknown): value is components["schemas"]["NotificationPage"];
