@@ -37,6 +37,7 @@ jobs:
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/broker-overlay.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/picks-config.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/lab-picks.py
+          TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/tradeastra-intelligence.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/flight-recorder.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/profit-performance.py
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/terminal-shell.py "$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/terminal-shell-shots" --expert-picks-route
@@ -54,7 +55,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: SolutioneersInfotech/predator
-          ref: 694505fb403171661aa8e7ec75ca265b520a4211
+          ref: ff92e1ee6e8433b7ca2c4169406f1bb824ff775a
           path: futures-contract-source
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit

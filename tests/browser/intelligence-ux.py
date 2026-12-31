@@ -195,7 +195,7 @@ with sync_playwright() as pw:
         expect(page.get_by_text("No licensed market-data source is configured",exact=False)).to_be_visible()
         expect(page.get_by_role("link",name="Workspace scanner",exact=True)).to_have_count(0)
         assert "/expert-picks/intelligence" in calls[start_calls:]
-        assert not any(k.startswith("/expert-picks") and k!="/expert-picks/intelligence" for k in calls[start_calls:])
+        assert not any(k.startswith("/expert-picks") and k not in ("/expert-picks/intelligence","/expert-picks/intelligence/spot") for k in calls[start_calls:])
         page.goto(origin+"/alpha-lab");expect(page.locator(".ws-restricted")).to_contain_text("research read and run grants")
         assert not errors,errors
         assert [m["action"] for m in mutations]==["subscribe","subscribe"]

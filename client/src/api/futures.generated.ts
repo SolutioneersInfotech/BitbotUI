@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "076cd6ba307781df7436b62f3006a2e4da42948e4738052fbfb12a863c2bf6c1" as const;
+export const futuresContractDigest = "7308176f18cea8888f65f91f637cde29ecb51b768c4f114cda26168c88ea4644" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1431,6 +1431,26 @@ export interface paths {
          * @description 7/30/90 UTC calendar-day windows, max 30 days per page, page 0 starts new snapshot; later pages require asOf and scopeToken from page 0 within five minutes. Optional exact source selector requires all five fields together. Active grant rights checked at read time. Aggregates only; no historical prices, returns, TP/SL hit counts, archived votes or execution evidence.
          */
         get: operations["getTradeAstraIntelligenceHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expert-picks/intelligence/spot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read current independently sourced finalized spot observations
+         * @description Stored research only for active authenticated memberships. No provider request, broker connection, private data, synthetic fallback, outcome history or execution authority.
+         */
+        get: operations["getTradeAstraSpotBoard"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3839,6 +3859,77 @@ export interface components {
             scopeToken: string | null;
             sourceCount: number;
             series: components["schemas"]["TradeAstraIntelligenceHistorySeries"][];
+        };
+        TradeAstraSpotCoverage: {
+            completeHours: number;
+            missingHours: number;
+            unscannedHours: number;
+            qualifiedHours: number | null;
+            /** @enum {integer} */
+            requiredHours: 192;
+            lastSealedCut: number | null;
+            lastIngestionAt: number | null;
+        };
+        TradeAstraSpotInstrument: {
+            /** @enum {integer} */
+            chainId: 8453;
+            /** @enum {string} */
+            pool: "0xd0b53d9277642d899df5c87a3966a349a798f224";
+            identity: string;
+            /** @enum {string} */
+            base: "WETH";
+            /** @enum {string} */
+            quote: "USDC";
+            /** @enum {string} */
+            basis: "finalized_pool_swap_average";
+            /** @enum {string} */
+            timeframe: "1h";
+        };
+        TradeAstraSpotObservation: {
+            /** @enum {string} */
+            model: "tradeastra-spot-consensus.1";
+            cut: number;
+            asOf: number;
+            /** @enum {string} */
+            market: "on-chain-spot";
+            /** @enum {string} */
+            base: "WETH";
+            /** @enum {string} */
+            quote: "USDC";
+            /** @enum {string} */
+            direction: "bullish" | "bearish" | "neutral";
+            votes: {
+                trend: number;
+                momentum: number;
+                channel: number;
+            };
+            referencePrice: string;
+            confidencePct: null;
+            /** @enum {string} */
+            confidenceReason: "prospective_calibration_required";
+            takeProfit: null;
+            stopLoss: null;
+            /** @enum {string} */
+            levelsReason: "reviewed_spot_cost_and_liquidity_model_required";
+            leverageSuggestion: null;
+            /** @enum {string} */
+            executionAuthority: "NONE";
+            /** @enum {boolean} */
+            hypothetical: true;
+        };
+        TradeAstraSpotBoard: {
+            /** @enum {string} */
+            source: "tradeastra-spot";
+            /** @enum {string} */
+            status: "disabled" | "unconfigured" | "warming" | "ready" | "healthy-empty" | "degraded" | "stale";
+            reason: ("feature_disabled" | "source_unconfigured" | "source_degraded" | "minimum_chunk_budget_insufficient" | "waiting_for_complete_hours" | "quality_policy_required" | "insufficient_quality" | "awaiting_evaluation" | "finalized_data_stale" | "evaluation_failed") | null;
+            sourceCount: number;
+            coverage: components["schemas"]["TradeAstraSpotCoverage"];
+            instrument: components["schemas"]["TradeAstraSpotInstrument"] | null;
+            observation: components["schemas"]["TradeAstraSpotObservation"] | null;
+            /** @enum {boolean} */
+            historyAvailable: false;
+            validUntil: number | null;
         };
     };
     responses: never;
@@ -6930,6 +7021,35 @@ export interface operations {
                 content?: never;
             };
             /** @description Invalid, denied or unavailable request */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getTradeAstraSpotBoard: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Explicit source/coverage state and current qualified descriptive observation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeAstraSpotBoard"];
+                };
+            };
+            /** @description Unavailable, denied or invalid request */
             default: {
                 headers: {
                     [name: string]: unknown;
