@@ -24,6 +24,11 @@ const label:Record<SpotBoard["status"],string>={
     disabled:"Scanner disabled",unconfigured:"Source not configured",warming:"Warming up",ready:"Qualified observation",
     "healthy-empty":"No qualified directional signal",degraded:"Scanner degraded",stale:"Finalized data stale",
 };
+const evidenceLabel:Record<NonNullable<SpotBoard["instrument"]>["evidence"],string>={
+    "finalized-hour-range-sampled-hashes":"Finalized hour ranges with sampled canonical block hashes. Individual logs are not independently verified; no per-swap timestamps.",
+    "finalized-hour-range-all-events":"Finalized hour ranges with sampled canonical block hashes. The transient ingestion receipt accounts for all normalized events returned by the reviewed source, including non-price events; only priced trades contribute to the reference price. Individual logs are not independently verified; no per-swap timestamps.",
+    "finalized-per-swap-block-headers":"Finalized per-swap block-header checks.",
+};
 const voteLabel=(v:number)=>v>0?"Bullish":v<0?"Bearish":"Neutral";
 const voteNames={trend:"Trend",momentum:"Momentum",channel:"Channel breakout"} as const;
 function Observation({value:o}:{value:SpotObservation}){
@@ -63,14 +68,12 @@ export function TradeAstraSpotPanel({refreshKey}:{refreshKey:number}){
             error instanceof SpotReadError&&error.busy?"Spot research service is busy. Wait briefly before refreshing.":"Stored spot research could not be verified."}</DataState>:
         !board?<DataState state={data.serverAt===null?"unavailable":"stale"} retry={retry}>{data.serverAt===null?"The server read clock could not be verified.":"The authorized spot read or observation expired. Refresh to verify current data rights and evidence."}</DataState>:
         <><div className="spot-status"><strong>{label[board.status]}</strong><span className="pick-caption">Stored research only · Refresh does not start a scan</span></div>
-          {board.instrument&&<p className="spot-evidence"><strong>Source evidence: </strong>{board.instrument.evidence==="finalized-hour-range-sampled-hashes"?
-            "Finalized hour ranges with sampled canonical block hashes. Individual logs are not independently verified; no per-swap timestamps.":
-            "Finalized per-swap block-header checks."}</p>}
+          {board.instrument&&<p className="spot-evidence"><strong>Source evidence: </strong>{evidenceLabel[board.instrument.evidence]}</p>}
           {board.sourceCount===1&&<div className="spot-coverage" aria-label="Finalized spot coverage">
             <div className="spot-progress-label"><strong>{board.coverage.completeHours} / {board.coverage.requiredHours}</strong><span>Traded hours in latest sealed window</span></div>
             <progress value={board.coverage.completeHours} max={board.coverage.requiredHours} aria-label="Traded hour coverage"/>
             <dl><div><dt>Quality-qualified</dt><dd>{board.coverage.qualifiedHours===null?"Not assessed":board.coverage.qualifiedHours}</dd></div>
-              <div><dt>No-trade hours</dt><dd>{board.coverage.missingHours}</dd></div>
+              <div><dt>{board.instrument?.evidence==="finalized-hour-range-all-events"?"No traded-price hours":"No-trade hours"}</dt><dd>{board.coverage.missingHours}</dd></div>
               <div><dt>Not scanned</dt><dd>{board.coverage.unscannedHours}</dd></div></dl>
             <p className="pick-caption">Last sealed cutoff: {timestamp(board.coverage.lastSealedCut)} · Last ingestion: {timestamp(board.coverage.lastIngestionAt)}. Finalized data can be delayed.</p>
           </div>}

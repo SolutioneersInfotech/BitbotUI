@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "eef96aad6ec2889700bdc791ed1429cbd13f44e1adcc682ca613ce7f6e0efc2e" as const;
+export const futuresContractDigest = "cd9993f973db7f8fc9f152e1481286e0ca022e49edee880993a7549fbf8c8dd9" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -3888,7 +3888,7 @@ export interface components {
              * @description Actual source verification mode; sampled hour-range evidence has no per-swap timestamps and does not independently verify every log.
              * @enum {string}
              */
-            evidence: "finalized-hour-range-sampled-hashes" | "finalized-per-swap-block-headers";
+            evidence: "finalized-hour-range-sampled-hashes" | "finalized-hour-range-all-events" | "finalized-per-swap-block-headers";
         };
         TradeAstraSpotObservation: {
             /** @enum {string} */
