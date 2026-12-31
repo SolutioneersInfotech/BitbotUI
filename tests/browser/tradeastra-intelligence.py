@@ -38,7 +38,7 @@ def spot_board(mode):
     ms=int(dt.datetime.now(dt.timezone.utc).timestamp()*1000)
     cut=ms//3600000*3600000
     b=dict(source="tradeastra-spot",status="ready",reason=None,sourceCount=1,
-      instrument=dict(chainId=8453,pool="0xd0b53d9277642d899df5c87a3966a349a798f224",identity="917ffcbec0424fe891c81c0430dbf13d0b264bf6ce506256f205ebe6453102f0",base="WETH",quote="USDC",basis="finalized_pool_swap_average",timeframe="1h"),
+      instrument=dict(chainId=8453,pool="0xd0b53d9277642d899df5c87a3966a349a798f224",identity="917ffcbec0424fe891c81c0430dbf13d0b264bf6ce506256f205ebe6453102f0",base="WETH",quote="USDC",basis="finalized_pool_swap_average",timeframe="1h",evidence="finalized-hour-range-sampled-hashes"),
       coverage=dict(completeHours=192,missingHours=0,unscannedHours=0,qualifiedHours=192,requiredHours=192,lastSealedCut=cut,lastIngestionAt=ms),
       observation=dict(model="tradeastra-spot-consensus.1",cut=cut,asOf=ms,market="on-chain-spot",base="WETH",quote="USDC",direction="bullish",
         votes=dict(trend=1,momentum=1,channel=0),referencePrice="1638.123456789012345678",confidencePct=None,confidenceReason="prospective_calibration_required",
@@ -54,6 +54,9 @@ def spot_board(mode):
         b.update(status="healthy-empty");b["observation"].update(direction="neutral",votes=dict(trend=1,momentum=-1,channel=0))
     elif mode=="degraded":
         b.update(status="degraded",reason="minimum_chunk_budget_insufficient",observation=None,validUntil=None)
+    elif mode=="capacity":
+        b.update(status="degraded",reason="source_capacity_insufficient",observation=None,validUntil=None)
+        b["instrument"]["evidence"]="finalized-per-swap-block-headers"
     elif mode=="expired":
         b["observation"]["asOf"]=cut;b["validUntil"]=cut+1
     elif mode=="malformed":b["observation"]["confidencePct"]=90
@@ -188,6 +191,8 @@ with sync_playwright() as pw:
         expect(spot.get_by_text("147",exact=True)).to_be_visible()
         expect(spot.locator("progress")).to_have_attribute("value","42")
         update_spot("ready","1638.123456789012345678")
+        expect(spot.get_by_text("Finalized hour ranges with sampled canonical block hashes.",exact=False)).to_be_visible()
+        expect(spot.get_by_text("no per-swap timestamps.",exact=False)).to_be_visible()
         expect(spot.get_by_text("USDC per WETH")).to_be_visible()
         expect(spot.get_by_text("Confidence requires prospective calibration",exact=False)).to_be_visible()
         expect(spot.get_by_text("Take profit, stop loss and leverage are not available",exact=False)).to_be_visible()
@@ -195,6 +200,9 @@ with sync_playwright() as pw:
         expect(spot.get_by_text("90%",exact=False)).to_have_count(0)
         expect(page.locator(".intelligence-pick")).to_have_count(2)
         update_spot("neutral","No qualified directional signal")
+        update_spot("capacity","cannot sustainably scan")
+        expect(spot.get_by_text("Finalized per-swap block-header checks.",exact=False)).to_be_visible()
+        expect(spot.locator(".spot-observation")).to_have_count(0)
         update_spot("degraded","smallest scan")
         expect(spot.locator(".spot-observation")).to_have_count(0)
         for mode,label in (("malformed","could not be verified"),("no_clock","server read clock"),("expired","expired"),("403","workspace membership"),("404","not yet available"),("busy","service is busy")):

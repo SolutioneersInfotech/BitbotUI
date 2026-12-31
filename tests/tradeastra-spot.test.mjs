@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {TradeAstraSpotBoard} from "../client/src/api/futures-validated.generated.js";
 import {coherentSpotBoard,spotReadNow,spotReadTime,spotCurrent} from "../client/src/session/tradeastra-spot-model.ts";
 const H=3600000,cut=1800000000000,now=cut+1500;
-const instrument={chainId:8453,pool:"0xd0b53d9277642d899df5c87a3966a349a798f224",identity:"917ffcbec0424fe891c81c0430dbf13d0b264bf6ce506256f205ebe6453102f0",base:"WETH",quote:"USDC",basis:"finalized_pool_swap_average",timeframe:"1h"};
+const instrument={chainId:8453,pool:"0xd0b53d9277642d899df5c87a3966a349a798f224",identity:"917ffcbec0424fe891c81c0430dbf13d0b264bf6ce506256f205ebe6453102f0",base:"WETH",quote:"USDC",basis:"finalized_pool_swap_average",timeframe:"1h",evidence:"finalized-hour-range-sampled-hashes"};
 const observation={model:"tradeastra-spot-consensus.1",cut,asOf:now,market:"on-chain-spot",base:"WETH",quote:"USDC",direction:"bullish",votes:{trend:1,momentum:1,channel:0},
  referencePrice:"1123.000000000000000001",confidencePct:null,confidenceReason:"prospective_calibration_required",takeProfit:null,stopLoss:null,levelsReason:"reviewed_spot_cost_and_liquidity_model_required",leverageSuggestion:null,executionAuthority:"NONE",hypothetical:true};
 const ready={source:"tradeastra-spot",status:"ready",reason:null,sourceCount:1,instrument,observation,historyAvailable:false,validUntil:cut+H,
@@ -14,12 +14,13 @@ test("spot source accepts exact contract and truthful unconfigured, warming, deg
  for(const b of [ready,unconfigured,{...unconfigured,status:"disabled",reason:"feature_disabled"},
   {...ready,status:"warming",reason:"waiting_for_complete_hours",observation:null,validUntil:null,coverage:{...ready.coverage,completeHours:40,missingHours:2,unscannedHours:150,qualifiedHours:null}},
   {...ready,status:"degraded",reason:"minimum_chunk_budget_insufficient",observation:null,validUntil:null},
+  {...ready,status:"degraded",reason:"source_capacity_insufficient",instrument:{...instrument,evidence:"finalized-per-swap-block-headers"},observation:null,validUntil:null},
   {...ready,status:"healthy-empty",observation:{...observation,direction:"neutral",votes:{trend:1,momentum:-1,channel:0}}}]){
    assert.equal(TradeAstraSpotBoard(b),true);assert.equal(coherentSpotBoard(b),true);
  }
 });
 test("spot data rejects invalid units, source identity, status, evidence and impossible coverage",()=>{
- for(const b of [{...ready,instrument:{...instrument,chainId:1}},{...ready,instrument:{...instrument,identity:"a".repeat(64)}},
+ for(const b of [{...ready,instrument:{...instrument,evidence:"verified-every-trade"}},{...ready,instrument:{...instrument,evidence:undefined}},{...ready,instrument:{...instrument,chainId:1}},{...ready,instrument:{...instrument,identity:"a".repeat(64)}},
   {...ready,observation:{...observation,quote:"USD"}},{...ready,observation:{...observation,confidencePct:85}},
   {...ready,observation:{...observation,takeProfit:"1400"}},{...ready,observation:{...observation,leverageSuggestion:10}},
   {...ready,observation:{...observation,referencePrice:"0.00"}},{...ready,observation:{...observation,votes:{trend:1,momentum:-1,channel:0}}},

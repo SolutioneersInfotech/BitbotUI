@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "7308176f18cea8888f65f91f637cde29ecb51b768c4f114cda26168c88ea4644" as const;
+export const futuresContractDigest = "eef96aad6ec2889700bdc791ed1429cbd13f44e1adcc682ca613ce7f6e0efc2e" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -3884,6 +3884,11 @@ export interface components {
             basis: "finalized_pool_swap_average";
             /** @enum {string} */
             timeframe: "1h";
+            /**
+             * @description Actual source verification mode; sampled hour-range evidence has no per-swap timestamps and does not independently verify every log.
+             * @enum {string}
+             */
+            evidence: "finalized-hour-range-sampled-hashes" | "finalized-per-swap-block-headers";
         };
         TradeAstraSpotObservation: {
             /** @enum {string} */
@@ -3922,7 +3927,7 @@ export interface components {
             source: "tradeastra-spot";
             /** @enum {string} */
             status: "disabled" | "unconfigured" | "warming" | "ready" | "healthy-empty" | "degraded" | "stale";
-            reason: ("feature_disabled" | "source_unconfigured" | "source_degraded" | "minimum_chunk_budget_insufficient" | "waiting_for_complete_hours" | "quality_policy_required" | "insufficient_quality" | "awaiting_evaluation" | "finalized_data_stale" | "evaluation_failed") | null;
+            reason: ("feature_disabled" | "source_unconfigured" | "source_degraded" | "minimum_chunk_budget_insufficient" | "source_capacity_insufficient" | "waiting_for_complete_hours" | "quality_policy_required" | "insufficient_quality" | "awaiting_evaluation" | "finalized_data_stale" | "evaluation_failed") | null;
             sourceCount: number;
             coverage: components["schemas"]["TradeAstraSpotCoverage"];
             instrument: components["schemas"]["TradeAstraSpotInstrument"] | null;

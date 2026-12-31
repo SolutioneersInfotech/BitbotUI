@@ -12,6 +12,7 @@ const reason:Record<NonNullable<SpotBoard["reason"]>,string>={
     source_unconfigured:"No qualified independent market-data source is configured. No spot observations are available.",
     source_degraded:"The scanner cannot verify current finalized data. No stale observation is shown.",
     minimum_chunk_budget_insufficient:"The reviewed request budget cannot complete even the smallest scan. Operator review is required.",
+    source_capacity_insufficient:"The reviewed request budget cannot sustainably scan this source with the selected verification method. Operator review is required; no spot observation is shown.",
     waiting_for_complete_hours:"Collecting finalized, traded hours. At least 192 continuous qualifying hours are needed; gaps extend warm-up.",
     quality_policy_required:"Traded-hour coverage is available, but the required data-quality review is not active.",
     insufficient_quality:"Some traded hours did not meet the reviewed quality thresholds. No directional observation is shown.",
@@ -62,6 +63,9 @@ export function TradeAstraSpotPanel({refreshKey}:{refreshKey:number}){
             error instanceof SpotReadError&&error.busy?"Spot research service is busy. Wait briefly before refreshing.":"Stored spot research could not be verified."}</DataState>:
         !board?<DataState state={data.serverAt===null?"unavailable":"stale"} retry={retry}>{data.serverAt===null?"The server read clock could not be verified.":"The authorized spot read or observation expired. Refresh to verify current data rights and evidence."}</DataState>:
         <><div className="spot-status"><strong>{label[board.status]}</strong><span className="pick-caption">Stored research only · Refresh does not start a scan</span></div>
+          {board.instrument&&<p className="spot-evidence"><strong>Source evidence: </strong>{board.instrument.evidence==="finalized-hour-range-sampled-hashes"?
+            "Finalized hour ranges with sampled canonical block hashes. Individual logs are not independently verified; no per-swap timestamps.":
+            "Finalized per-swap block-header checks."}</p>}
           {board.sourceCount===1&&<div className="spot-coverage" aria-label="Finalized spot coverage">
             <div className="spot-progress-label"><strong>{board.coverage.completeHours} / {board.coverage.requiredHours}</strong><span>Traded hours in latest sealed window</span></div>
             <progress value={board.coverage.completeHours} max={board.coverage.requiredHours} aria-label="Traded hour coverage"/>

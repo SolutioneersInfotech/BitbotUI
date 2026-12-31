@@ -17,3 +17,6 @@
 .spot-votes div{padding:.55rem;background:var(--astra-raised);border-radius:6px}
 .spot-board .pick-caption{overflow-wrap:anywhere;line-height:1.45}
 @media(max-width:520px){.spot-coverage dl,.spot-votes{grid-template-columns:1fr}.spot-observation header{display:grid}}
+
+.spot-evidence{font-size:.8rem;line-height:1.45;color:var(--astra-muted);overflow-wrap:anywhere}
+.spot-evidence strong{color:var(--astra-ink)}

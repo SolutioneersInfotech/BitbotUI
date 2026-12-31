@@ -10,7 +10,7 @@ const timestamp=(n:number)=>Number.isSafeInteger(n)&&n>0&&n<=253402300799999;
 const reasons={
     disabled:["feature_disabled"],unconfigured:["source_unconfigured"],
     warming:["waiting_for_complete_hours","quality_policy_required","awaiting_evaluation"],
-    degraded:["source_degraded","minimum_chunk_budget_insufficient","insufficient_quality","evaluation_failed"],
+    degraded:["source_degraded","minimum_chunk_budget_insufficient","source_capacity_insufficient","insufficient_quality","evaluation_failed"],
     stale:["finalized_data_stale"],ready:[null],"healthy-empty":[null],
 } as const;
 
