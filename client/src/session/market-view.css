@@ -684,3 +684,66 @@
 .ta-news-feed button:hover, .ta-news-dialog button:hover { background: var(--astra-raised); }
 
 .ta-market-source-note { color: var(--astra-muted); font-size: 12px; margin: 0; }
+
+/* Technical Analysis only. Keep the chart usable as the evidence panel grows. */
+.ta-market .ta-row button.ta-analyze {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--astra-accent);
+  color: var(--astra-bg);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ta-analysis-page .ta-inner:has(.ta-signal-strip) .ta-canvas { min-height: clamp(280px, 52dvh, 690px); }
+.ta-signal-strip, .ta-research header, .ta-crosses {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ta-signal-strip, .ta-research header { justify-content: space-between; }
+.ta-signal-strip {
+  color: var(--astra-accent);
+  padding-inline: 10px 0;
+  border-left: 3px solid;
+  min-height: 30px;
+}
+.ta-research {
+  display: grid;
+  gap: 12px;
+  padding: 18px 0 8px;
+  border-top: 1px solid var(--astra-line);
+  font-size: 13px;
+}
+.ta-research :is(small,h2 span) { color: var(--astra-muted); font-size: 12px; font-weight: 400; }
+.ta-research h2 { font-size: 23px; line-height: 1.6; }
+.ta-research h3 { font-size: 14px; margin: 4px 0 0; }
+.ta-levels, .ta-readings {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  border-radius: 9px;
+  border: 1px solid var(--astra-line);
+  overflow: hidden;
+  gap: 1px;
+  background: var(--astra-line);
+}
+.ta-research :is(.ta-levels,.ta-readings) > div, .ta-crosses span {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px;
+  background: var(--astra-nav);
+  overflow-wrap: anywhere;
+}
+.ta-levels strong { font-size: 16px; }
+.ta-crosses span { border-radius: 6px; }
+@media (max-width: 900px) {
+  .ta-levels, .ta-readings { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 800px) {
+  .ta-analysis-head .ta-end { gap: 3px; }
+  .ta-analysis-head .ta-analyze svg { display: none; }
+  .ta-analysis-head > .ta-row:first-child > strong { overflow-wrap: anywhere; }
+}

@@ -1,4 +1,5 @@
 import { volumeLabel } from "./screener";
+import type { Signal } from "./chart-research";
 import { fillMarkers } from "./market-fills";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -25,6 +26,7 @@ const time = (b: Bar) => b.time as UTCTimestamp;
 export default function Plot({
   bars,
   onOlder,
+  signals,
   studies,
   style,
   step,
@@ -33,6 +35,7 @@ export default function Plot({
   height,
 }: {
   bars: Bar[];
+  signals?: Signal[];
   onOlder?: () => void;
   studies: Study[];
   style: Style;
@@ -49,7 +52,7 @@ export default function Plot({
     () => studies.filter((s) => s.on).map((s) => ({ ...s, lines: calculate(bars, step, s) })),
     [bars, studies, step],
   );
-  const update = useRef<(bars: Bar[], data: typeof model, bot?: Report) => void>();
+  const update = useRef<(bars: Bar[], data: typeof model, bot?: Report, signals?: Signal[]) => void>();
   const older = useRef(onOlder);
   useLayoutEffect(() => { older.current = onOlder; }, [onOlder]);
   const range = useRef<ReturnType<ReturnType<IChartApi["timeScale"]>["getVisibleRange"]>>(null);
@@ -111,7 +114,7 @@ export default function Plot({
       }, 140);
     }
     scale.subscribeVisibleLogicalRangeChange(checkEdge);
-    update.current = (data, models, report) => {
+    update.current = (data, models, report, events) => {
       const logical = scale.getVisibleLogicalRange();
       const anchor = logical && anchoredRange(rendered, data, logical);
       rendered = data;
@@ -134,7 +137,12 @@ export default function Plot({
           value: +b.close,
         })),
       );
-      pins.setMarkers(fillMarkers(report, data, step));
+      pins.setMarkers(report || !events ? fillMarkers(report, data, step) : events.map(event => ({
+        time:event.time as UTCTimestamp, color:event.up ? green : red,
+        position:event.up ? "belowBar" : "aboveBar",
+        shape:event.setup ? "square" : event.up ? "arrowUp" : "arrowDown",
+        size:event.setup ? 1 : 0.65,
+      })));
       models.forEach((s, i) =>
         s.lines.forEach((l, j) => {
           const layer = layers[i][j];
@@ -185,7 +193,7 @@ export default function Plot({
       layout: { background: { color: dark ? "#101722" : "#ffffff" }, textColor: dark ? "#adbed4" : "#40516b" },
     });
   }, [theme, style, studies, step]);
-  useEffect(() => update.current?.(bars, model, bot), [bars, model, bot, style]);
+  useEffect(() => update.current?.(bars, model, bot, signals), [bars, model, bot, signals, style]);
   const idx = bars.findIndex((b) => b.time === hover),
     i = idx < 0 ? bars.length - 1 : idx,
     b = bars[i];
@@ -225,6 +233,7 @@ export default function Plot({
         </div>
       </div>
       <div className="ta-row ta-legend">
+        {signals && <span>{signals.filter(event => event.time === b.time).map(event => event.text).join(" · ") || "No signal"}</span>}
         {model.map((s) => (
           <span key={s.name} style={{ borderLeft: "3px solid " + s.color }}>
             {s.name} {s.params.join("/")} ·{" "}
