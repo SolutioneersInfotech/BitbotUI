@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "cd9993f973db7f8fc9f152e1481286e0ca022e49edee880993a7549fbf8c8dd9" as const;
+export const futuresContractDigest = "053c04e98853c5d40acf09948134dfaffdaf97144c993c26e474b3adf3ade29c" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -3512,6 +3512,18 @@ export interface components {
                     currency: string;
                     realizedOpen: components["schemas"]["TestnetPerformanceValue"];
                     unrealized: components["schemas"]["TestnetPerformanceValue"];
+                }[];
+            };
+            /** @description Accept application/json; history=closed-positions-v1 with accountPnlEvidence=v1. Exchange-reported final position P&L across all account fills in the verified window, grouped by settlement currency. */
+            closedPositions?: {
+                /** Format: date-time */
+                from: string;
+                /** Format: date-time */
+                observedAt: string;
+                byCurrency: {
+                    currency: string;
+                    value: string;
+                    closes: number;
                 }[];
             };
             historicalRealized: {

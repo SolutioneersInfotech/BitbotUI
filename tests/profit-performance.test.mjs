@@ -20,11 +20,13 @@ const value={
 test("read-only client uses typed exact deployed contract and rejects contradictory value and reason",async()=>{
     assert.equal(TestnetPerformance(value),true);
     let payload=value,calls=[];
-    const client=createFuturesClient(async req=>{calls.push([req.method,new URL(req.url).pathname,new URL(req.url).search,req.headers.get("X-CSRF-Token")]);return Response.json(payload);});
+    const client=createFuturesClient(async req=>{assert.equal(req.headers.get("Accept"),"application/json; history=closed-positions-v1");calls.push([req.method,new URL(req.url).pathname,new URL(req.url).search,req.headers.get("X-CSRF-Token")]);return Response.json(payload);});
     const api=futuresApi({client,options:{baseUrl:"https://workspace.invalid/api/v1",signal:new AbortController().signal},headers:()=>{throw Error("Unexpected mutation");},
         checked:async(send,validate)=>{const result=await send();if(!result.response.ok||!validate(result.data))throw Error("Invalid response");return result.data;}});
     assert.deepEqual(await api.testnetPerformance(),value);
     assert.deepEqual(calls,[["GET","/api/v1/testnet/performance","?accountPnlEvidence=v1",null]]);
+    payload={...value,closedPositions:{from:observedAt,observedAt,byCurrency:[{currency:"USD",value:"0",closes:1}]}};
+    assert.deepEqual(await api.testnetPerformance(),payload);
     payload={...value,bots:[{...value.bots[0],realized:{value:null,reason:"available"}}]};
     await assert.rejects(()=>api.testnetPerformance(),/Invalid response/);
     payload={...value,bots:[{...value.bots[0],fees:{value:"0",reason:"missing_evidence"}}]};

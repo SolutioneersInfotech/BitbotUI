@@ -36,7 +36,7 @@ with sync_playwright() as pw:
             if urlsplit(e["request"]["url"]).path=="/api/v1/testnet/performance" else None)
         page.on("pageerror",lambda e:errors.append(str(e)))
         state=dict(cut=stamp(),hint="Fixture A",revision="4",perf_revision="4",failure=None,flat=False,stale_cut=False,
-                   allowed=True,old_cut=None,missing=False,position_proof_mode=None,flat_mode="single",pnl_marker="valid")
+                   allowed=True,old_cut=None,missing=False,position_proof_mode=None,flat_mode="single",pnl_marker="valid",closed_history=False)
         # Time-controlled synthetic evidence avoids fixture expiry while testing
         # long UI sequences; CDP still measures real monotonic wire cadence.
         epoch=dt.datetime.now(dt.timezone.utc)
@@ -106,6 +106,8 @@ with sync_playwright() as pw:
                         dict(id=bot_ids[1],revision="4",currency="USD",realized=known("0"),unrealized=known("0"),fees=known("0")),
                         dict(id=bot_ids[2],revision="4",currency=None,realized=missing("incomplete_journal"),
                              unrealized=missing("incomplete_journal"),fees=missing("missing_evidence"))])
+                if state["closed_history"]:
+                    result["closedPositions"]={"from":cut,"observedAt":cut,"byCurrency":[dict(currency="USD",value="-8.25",closes=2)]}
                 if state["pnl_marker"] not in ("legacy","bot_only"):
                     result["accountPnlEvidence"]=dict(revision="verified-account-pnl.1",observedAt="2000-01-01T00:00:00.000Z" if state["pnl_marker"]=="wrong_account_cut" else cut)
                 if state["pnl_marker"] not in ("legacy","account_only"):
@@ -148,7 +150,7 @@ with sync_playwright() as pw:
         reason=table.get_by_text("A verified current position mark is missing.",exact=True)
         assert reason.evaluate("""e=>{const value=e.parentElement.getBoundingClientRect(),r=e.getBoundingClientRect();
             return getComputedStyle(e).textAlign==='right'&&Math.abs(value.right-r.right)<2}""")
-        expect(panel.get_by_text("Historical account realized P&L",exact=True)).to_be_visible()
+        expect(panel.get_by_text("Verified closed-position realized P&L",exact=True)).to_be_visible()
         expect(panel.locator(".profit-history")).to_contain_text("Unavailable")
         expect(journal.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         expect(journal.get_by_text("0.2 USD",exact=True)).to_be_visible()
@@ -182,9 +184,14 @@ with sync_playwright() as pw:
         page.wait_for_timeout(3200)
         assert calls.count("/testnet/performance")==stable
 
+        state["closed_history"]=True;manual_read()
+        expect(panel.locator(".profit-history")).to_contain_text("-8.25 USD")
+        expect(panel.locator(".profit-history")).to_contain_text("not a lifetime total")
         # Legacy API / transient failure: retain route and inventory, hide all
         # prior performance amounts rather than falling back to legacy totals.
         state["failure"]=404;manual_read()
+        expect(panel.locator(".profit-history")).not_to_contain_text("-8.25 USD")
+        state["closed_history"]=False
         expect(panel).to_contain_text("does not support qualified performance evidence")
         expect(page.get_by_text(formatted,exact=True)).to_have_count(0)
         expect(journal.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
