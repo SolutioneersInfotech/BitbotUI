@@ -184,3 +184,18 @@
 .profit-performance .profit-history {display:grid;gap:.35rem;padding:.6rem 0;margin-bottom:0;border-bottom:1px solid var(--astra-line)}
 .profit-performance .profit-history small,.profit-performance .profit-snapshot {font-size:.8rem}
 .profit-performance h3 {font-size:.9rem;font-weight:600;margin:.2rem 0}
+
+.attribution-missing {display:inline-flex;align-items:center;gap:.2rem;color:var(--astra-muted)}
+.profit-performance .attribution-info {
+  display:inline-grid;place-items:center;vertical-align:middle;
+  width:1.65rem;height:1.65rem;padding:0;border:0;border-radius:50%;
+  color:var(--astra-muted);background:transparent;cursor:help;
+}
+.profit-performance .attribution-info:is(:hover,:focus-visible,[data-state="instant-open"]) {
+  background:var(--astra-raised);color:var(--astra-ink);outline:1px solid var(--astra-line);
+}
+.attribution-tip {
+  z-index:50;max-width:min(20rem,calc(100vw - 2rem));padding:.6rem .8rem;
+  border:1px solid var(--astra-line);border-radius:.5rem;background:var(--astra-raised);
+  color:var(--astra-ink);font-size:.85rem;line-height:1.5;box-shadow:0 4px 16px #0003;
+}

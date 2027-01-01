@@ -154,8 +154,15 @@ with sync_playwright() as pw:
         expect(journal.get_by_text("0.2 USD",exact=True)).to_be_visible()
         expect(journal.get_by_text("0.05 USD",exact=True)).to_be_visible()
         expect(journal.get_by_text("0 USD",exact=True)).to_have_count(3)
-        expect(journal.get_by_text("Confirmed execution evidence is incomplete or ambiguous.",exact=True)).to_have_count(2)
-        expect(page.get_by_role("region",name="Bot attribution")).to_contain_text("funding and holding costs are excluded")
+        info=journal.get_by_role("button",name="Unrealized P&L unavailable",exact=True).first
+        info.hover()
+        expect(page.get_by_role("tooltip")).to_contain_text("could not be matched")
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("tooltip")).to_have_count(0)
+        help_button=page.get_by_role("button",name="How bot P&L is calculated")
+        help_button.focus()
+        expect(page.get_by_role("tooltip")).to_contain_text("Funding and holding costs are excluded")
+        page.keyboard.press("Escape")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         button=panel.get_by_role("button",name="Refresh performance")
         def manual_read():

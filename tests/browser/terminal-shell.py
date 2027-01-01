@@ -1333,13 +1333,26 @@ with sync_playwright() as pw:
           const [reg]=await navigator.serviceWorker.getRegistrations();
           return (await reg.getNotifications()).map(n=>[n.title,n.body,n.tag]);
         }"""
-        assert p.evaluate(notices)==[['TradeAstra','Device alerts are enabled.','tradeastra-test']]
+        # Chromium updates the notification list asynchronously. Check the
+        # count and privacy-sensitive payloads together on the same read.
+        def expect_notices(expected):
+            from time import monotonic
+            deadline=monotonic()+8
+            while True:
+                actual=sorted(p.evaluate(notices))
+                if actual==sorted(expected):
+                    return
+                if monotonic()>=deadline:
+                    raise AssertionError((expected,actual))
+                p.wait_for_timeout(100)
+        enabled=['TradeAstra','Device alerts are enabled.','tradeastra-test']
+        activity=['TradeAstra','New workspace activity. Open your inbox to review.','tradeastra-inbox']
+        expect_notices([enabled])
         inbox.update(items=[notice('b'),notice('a')],unreadCount=2)
         button('Refresh').click()
-        p.wait_for_function("async()=> (await ("+notices+")()).length===2")
-        assert ['TradeAstra','New workspace activity. Open your inbox to review.','tradeastra-inbox'] in p.evaluate(notices)
+        expect_notices([enabled,activity])
         button('Turn off').click()
-        p.wait_for_function("async()=> (await ("+notices+")()).length===0")
+        expect_notices([])
         expect(button('Enable alerts')).to_be_visible()
         inbox.update(items=[notice('c')],unreadCount=1)
         button('Refresh').click()
