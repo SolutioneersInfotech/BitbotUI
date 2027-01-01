@@ -52,12 +52,12 @@ export function TestnetProfitPerformance({account,bots,rows,performance}:{accoun
                 {allowed&&!!account&&<Button onClick={refresh} disabled={query.isFetching||!ready}>Refresh performance</Button>}</div>
             {accountEvidence&&evidence?.observedAt&&<p role="status" className="profit-snapshot">Verified broker snapshot · <time dateTime={evidence.observedAt}>{new Date(evidence.observedAt).toLocaleString()}</time></p>}
             {status&&<p role={query.isError?"alert":"status"}>{status}</p>}
-            <div className="profit-history"><strong>Historical account realized P&amp;L</strong>{verifiedHistory?<>
+            <div className="profit-history"><strong>Verified closed-position realized P&amp;L</strong>{verifiedHistory?<>
                 {verifiedHistory.byCurrency.map(row=><span key={row.currency}>
                     <b>{formatDecimal(row.value," "+row.currency)}</b> · {row.closes} closed {row.closes===1?"position":"positions"}
                 </span>)}
-                <small>Manual and bot trades · {new Date(verifiedHistory.from).toLocaleString()} – {new Date(verifiedHistory.observedAt).toLocaleString()}</small>
-                <small>Includes fully closed positions in verified exchange history. Excludes open positions and separate wallet adjustments.</small>
+                <small>Manual and bot trades · <time dateTime={verifiedHistory.from}>{new Date(verifiedHistory.from).toLocaleString()}</time> – <time dateTime={verifiedHistory.observedAt}>{new Date(verifiedHistory.observedAt).toLocaleString()}</time></small>
+                <small>Exchange-reported P&amp;L for fully closed positions, not a lifetime total. Open positions and separate wallet adjustments are excluded; fees and funding are not independently reconciled.</small>
             </>:<>
                 <span>Unavailable</span>
                 <small>No complete exchange history with verified closed positions. Refresh the broker to check again.</small>

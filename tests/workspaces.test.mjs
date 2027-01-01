@@ -29,10 +29,13 @@ test("workspace projections distinguish missing balances and merge journal evide
         performance:{query:{},evidence:{mode:"TESTNET",observedAt,closedPositions,accountPnlEvidence:{revision:"verified-account-pnl.1",observedAt},account:{state:"flat",byCurrency},bots:[]}}
     }));
     assert.match(flatReport([]),/Verified flat · No open positions. Settlement denomination unavailable/);
-    assert.match(flatReport([]),/Historical account realized P&amp;L<\/strong><span>Unavailable/);
+    assert.match(flatReport([]),/Verified closed-position realized P&amp;L<\/strong><span>Unavailable/);
     const closed={from:observedAt,observedAt,byCurrency:[{currency:"USD",value:"-8.25",closes:2}]};
     assert.match(flatReport([],null,[],null,closed),/-8.25 USD<\/b> · 2 closed positions/);
     assert.doesNotMatch(flatReport([],null,[],null,{...closed,observedAt:"2020-01-01T00:00:00.000Z"}),/-8.25 USD/);
+    assert.match(flatReport([],null,[],null,{...closed,byCurrency:[{currency:"USD",value:"0",closes:1}]}),/0 USD<\/b> · 1 closed position/);
+    assert.doesNotMatch(flatReport([],null,[],null,{...closed,byCurrency:[...closed.byCurrency,...closed.byCurrency]}),/-8.25 USD/);
+    assert.doesNotMatch(flatReport([],null,[],null,{...closed,from:"2999-01-01T00:00:00.000Z"}),/-8.25 USD/);
     assert.doesNotMatch(flatReport([{size:"-1"}]),/No open positions/);
     assert.match(flatReport([],"0.01"),/Open-position realized and unrealized P&amp;L: Unavailable/);
     assert.doesNotMatch(flatReport([],"0.01"),/Verified flat/);
