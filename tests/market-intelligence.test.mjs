@@ -96,6 +96,13 @@ test("five gauge zones, actual counts, independent news ordering and unsupported
  const {IntelligencePanels,intelligenceRequest,accessDenied,reusableFeed}=await server.ssrLoadModule("/client/src/session/market-intelligence.tsx");
  assert.equal(reusableFeed(evidence,now,now+29999),true);
  assert.equal(reusableFeed(evidence,now,now+30000),false);
+ const nearlyExpiredObservation={...evidence,news:{...evidence.news,observedAt:now-899_999}};
+ assert.equal(reusableFeed(nearlyExpiredObservation,now,now),true);
+ assert.equal(reusableFeed(nearlyExpiredObservation,now,now+1),false);
+ const nearlyExpiredArticle={...evidence,news:{...evidence.news,items:[evidence.news.items[0],
+  {...evidence.news.items[1],publishedAt:new Date(now-48*3600_000+1).toISOString()}]}};
+ assert.equal(reusableFeed(nearlyExpiredArticle,now,now),true);
+ assert.equal(reusableFeed(nearlyExpiredArticle,now,now+1),false);
  for(const change of [{observedAt:now-900000},{observedAt:now+1},{items:[]},{grounding:{}},
   {items:[{...article,publishedAt:new Date(now-48*3600000).toISOString()}]}]){
   assert.equal(reusableFeed({...evidence,news:{...evidence.news,...change}},now,now),false);
