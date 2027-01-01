@@ -55,10 +55,11 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
    if(explicit){if(display!=="google-search-v2")throw Error("wrong display header");window.requests++;}
    window.lastFrame=q.frame;
    const direction=q.frame==="1h"?-1:1;
-   const result={revision:"1",asOf:Date.now(),technicalState:"fresh",
+   const result={revision:window.instrumentRevision||"1",asOf:Date.now(),technicalState:"fresh",
     technical:{classification:direction===1?"Bullish":"Bearish",observedAt:Date.now(),neutral:1,bullish:direction===1?3:1,bearish:direction===1?1:3,
       votes:{ema10vs40:direction,closeVsEma40:direction,change1:-direction,momentum20:direction,channel20:0}},
     news:{state:"unavailable",items:[]},availability:{news:"grounding_display_required",ai:window.denied?"permission_denied":null}};
+   if(!explicit && window.holdRead)await new Promise(resolve=>window.finishRead=resolve);
    if(window.articles)return {...result,news:{source:"NewsAPI",state:"available",observedAt:Date.now(),overallSentiment:"neutral",
       items:Array.from({length:8},(_,i)=>({title:"Article "+i,source:"Publisher",publishedAt:new Date().toISOString(),
         url:i?"https://publisher.invalid/"+i:"javascript:alert(1)",summary:"Full details "+i,impact:["high","medium","low",null][i%4]}))}};
@@ -70,7 +71,6 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
        mode:"native",text:lines.join("\\n"),supports,suggestionsHtml:'<a href="https://www.google.com/search?q=Ethereum">Search</a>',
        citations:lines.map((_,i)=>({title:i===4?"Other coverage":"Publisher "+i,url:"https://publisher.invalid/"+i,publisher:"publisher.invalid",publishedAt:null}))}}};
    }
-   if(!explicit && window.holdRead)await new Promise(resolve=>window.finishRead=resolve);
    if(!explicit)return result;
    if(window.hold)await new Promise(resolve=>window.release=resolve);
    if(window.reason)return {...result,availability:{news:window.reason}};
@@ -305,10 +305,22 @@ with sync_playwright() as p:
                 page.get_by_role("button",name=symbol,exact=True).click()
                 page.wait_for_function("n=>requests===n",arg=index)
                 expect(frame).to_be_visible()
-            page.get_by_label("Sentiment timeframe").select_option("1h")
+            selector = page.get_by_label("Sentiment timeframe")
+            expect(selector.locator("optgroup")).to_have_count(0)
+            displayed = frame.element_handle()
+            page.evaluate("holdRead=true")
+            selector.select_option("1h")
+            page.wait_for_function("typeof finishRead === 'function'")
+            assert displayed.evaluate("el=>el.isConnected")
+            page.evaluate("holdRead=false;finishRead()")
+            expect(page.get_by_role("meter",name="Technical sentiment")).to_have_attribute("aria-valuetext","Bearish")
+            assert displayed.evaluate("el=>el.isConnected")
+            assert '"grounding":' not in page.evaluate("cached()")
             expect(button).to_be_visible()
             page.evaluate("refresh()")
             assert page.evaluate("requests") == 3
+            page.evaluate("instrumentRevision='2';refresh()")
+            expect(frame).to_have_count(0)
         # A saved choice works even on a fresh URL with no navigation history.
         def settings(tab, selected, choose=None):
             trigger = tab.get_by_role("button", name="Market settings")
@@ -437,6 +449,15 @@ with sync_playwright() as p:
         fresh_visit(articles=True)
         expect(feed.locator("article").first).to_contain_text("Article 0")
         settings(page, "on")
+        assert page.evaluate("requests") == 0
+        article = feed.locator("article").first.element_handle()
+        page.evaluate("holdRead=true")
+        selector.select_option("30m")
+        page.wait_for_function("typeof finishRead === 'function'")
+        assert article.evaluate("el=>el.isConnected")
+        page.evaluate("holdRead=false;finishRead()")
+        expect(button).to_be_visible()
+        expect(feed.locator("article").first).to_contain_text("Article 0")
         assert page.evaluate("requests") == 0
         # A fullscreen chart hides the panel. Defer search until it is visible.
         page.goto("https://terminal.invalid/markets?symbol=ETHUSD")
