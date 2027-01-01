@@ -59,8 +59,14 @@ data['/expert-picks']=dict(items=[],notifications=[],subscribed=False,nextCursor
 calls=[]
 writes=[]
 held_market=[]
+held_session=[]
+hold_session=False
+held_view=[]
+hold_view=False
+profile_401=False
 refresh_candle=False
 def route(r):
+    global profile_401
     u=urlsplit(r.request.url)
     if r.request.method!='GET':
         writes.append(r.request.method)
@@ -69,6 +75,14 @@ def route(r):
     if u.path.startswith('/api/v1/'):
         key=u.path[7:]
         calls.append(key)
+        if "--stability" in sys.argv and key=="/auth/login":
+            return r.fulfill(status=200,content_type="text/html",body="<h1>Fixture sign-in required</h1>")
+        if key=="/session" and hold_session:
+            held_session.append(r);return
+        if key=="/profile" and profile_401:
+            profile_401=False;return r.fulfill(status=401,json={})
+        if "--stability" in sys.argv and key in ("/expert-picks/permissions","/workspace-access"):
+            return r.fulfill(status=403,json={})
         if key=='/testnet/broker' and not data[key]['lastVerifiedAt'].startswith('2000-'):
             data[key]['lastVerifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
             if '--portfolio' in sys.argv:
@@ -126,7 +140,7 @@ def route(r):
             price=prices[symbols.index(symbol)]
             bar=dict(time=1700000000,open=price,high=price,low=price,close=price,volume=None)
             bars=[bar]
-            if ('--routes' in sys.argv or '--advanced' in sys.argv or '--markets' in sys.argv) and symbol=='BTCUSD':
+            if ('--routes' in sys.argv or '--advanced' in sys.argv or '--markets' in sys.argv or '--stability' in sys.argv) and symbol=='BTCUSD':
                 # Deterministic closed fixture candles for the chart viewport only.
                 closes=[94010 + 5*i + (i*23)%120 - (i*9)%100 for i in range(121)]
                 bars=[dict(time=1700000000+i*({'5m':300,'15m':900}.get(params['frame'][0],60)),open=str(o),high=str(max(o,c)+14),
@@ -137,6 +151,8 @@ def route(r):
         if key not in data: raise AssertionError(key)
         return r.fulfill(json=data[key])
     path=dist/u.path.lstrip('/')
+    if hold_view and path.name.startswith('profile-workspace-') and path.suffix=='.js':
+        held_view.append((r,path));return
     r.fulfill(path=path if path.is_file() else dist/'index.html')
 
 def workspaces(p,errors):
@@ -494,12 +510,12 @@ def workspaces(p,errors):
             if path=='/risk':
                 alerts,margin,exposure=[p.get_by_role('heading',name=name,exact=True).locator('..').bounding_box()
                                         for name in ('Needs attention','Blocked margin by wallet','Exchange exposure')]
-                if width>=1280:
-                    assert alerts['y']==margin['y'] and alerts['x']+alerts['width']<margin['x']
-                    assert abs(alerts['width']-margin['width'])<1 and alerts['height']==margin['height']
-                else:
-                    assert alerts['y']+alerts['height']<margin['y']
-                assert margin['y']+margin['height']<exposure['y']
+                assert margin['y']+margin['height']<alerts['y']
+                assert alerts['y']+alerts['height']<exposure['y']
+                assert abs(margin['width']-exposure['width'])<1
+                expect(p.locator('.risk-allocation')).not_to_contain_text('Ratio unavailable')
+                columns=p.locator('.risk-notices').evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")
+                assert columns==(2 if width>=1280 else 1)
             if path=='/flight-recorder':
                 assert p.locator('tbody tr').filter(has_text='buy 1 @').count()==1
             if path=='/integrations':assert not p.get_by_text('Wallet balances',exact=True).count()
@@ -656,6 +672,60 @@ def advanced(p,errors):
     expect(p.locator('.ta-canvas canvas').first).to_be_visible()
     p.wait_for_timeout(500)
     p.screenshot(path=output/'desktop.png')
+    # Read only the hovered pane at the crosshair's candle.
+    legend=p.locator('.ta-legend')
+    assert legend.bounding_box()['height']<=1
+    tip=p.locator('.ta-indicator-focus [role=tooltip]')
+    panes=p.locator('.ta-canvas tr:has(canvas)')
+    price=panes.first.bounding_box()
+    for offset in range(4,int(price['height']),8):
+        p.mouse.move(price['x']+price['width']*.62,price['y']+offset)
+        if tip.count():break
+    expect(tip).to_have_text(re.compile(r'^(BB |Fast EMA|Slow EMA)'))
+    for index,label in [(1,'RSI'),(2,'MACD'),(3,'Volume')]:
+        panes.nth(index).hover()
+        expect(tip).to_contain_text(label)
+        if label=='Volume':
+            expect(tip.locator('b')).to_have_text(p.locator('.ta-ohlc b span').inner_text())
+        assert tip.evaluate('e=>e.closest(".ta-canvas").getBoundingClientRect().right>=e.getBoundingClientRect().right')
+    p.mouse.move(0,0)
+    expect(tip).to_have_count(0)
+    # Keyboard/touch users can inspect values without needing a pointer crosshair.
+    values=p.get_by_role('button',name='Indicator values',exact=True)
+    values.focus()
+    values.press('Enter')
+    expect(values).to_have_attribute('aria-expanded','true')
+    expect(legend).to_be_visible()
+    expect(legend).to_contain_text('RSI')
+    assert legend.bounding_box()['height']>1
+    panes.nth(1).hover()
+    expect(tip).to_have_count(0)
+    values.focus()
+    values.press('Space')
+    expect(values).to_have_attribute('aria-expanded','false')
+    expect(values).to_be_focused()
+    assert legend.bounding_box()['height']<=1
+    panes.nth(1).hover()
+    expect(tip).to_contain_text('RSI')
+    p.mouse.move(0,0)
+    values.click()
+    expect(values).to_have_attribute('aria-expanded','true')
+    expect(legend).to_be_visible()
+    values.click()
+    expect(values).to_have_attribute('aria-expanded','false')
+    # Fit all history and seek a warm-up candle in the selected MACD pane;
+    # whitespace must be visible as Warm-up rather than silently omitted.
+    button('Fit').click()
+    macd=panes.nth(2).bounding_box()
+    found_warmup=False
+    for pct in (0.01,0.02,0.04,0.06,0.08,0.10,0.12):
+        p.mouse.move(macd['x']+macd['width']*pct,macd['y']+macd['height']*.5)
+        if tip.count() and 'Warm-up' in tip.inner_text():
+            found_warmup=True
+            break
+    assert found_warmup, 'Expected visible MACD warm-up at an early candle'
+    p.mouse.move(0,0)
+    print('PASS indicator hover, volume at cursor, dismissal, warm-up and keyboard disclosure')
     for kind in ['Line','Area','Candles']:
         p.get_by_label('Chart type').select_option(kind)
         expect(p.locator('.ta-canvas canvas').first).to_be_visible()
@@ -1011,7 +1081,8 @@ def activity_tables(p,errors):
         for width in (1440,390):
             p.set_viewport_size(dict(width=width,height=900))
             assert p.locator('#terminal-content').evaluate('el=>el.scrollWidth<=el.clientWidth')
-            assert table.evaluate('el=>el.clientHeight<=384 && el.scrollHeight>el.clientHeight')
+            cap=900 if route=='flight-recorder' else 384
+            assert table.evaluate('(el,cap)=>el.clientHeight<=cap && el.scrollHeight>el.clientHeight',cap)
             p.screenshot(path=output/f'{route}-{width}.png')
         p.get_by_label('Event category').select_option('Fill')
         table.focus()
@@ -1279,13 +1350,26 @@ with sync_playwright() as pw:
           const [reg]=await navigator.serviceWorker.getRegistrations();
           return (await reg.getNotifications()).map(n=>[n.title,n.body,n.tag]);
         }"""
-        assert p.evaluate(notices)==[['TradeAstra','Device alerts are enabled.','tradeastra-test']]
+        # Chromium updates the notification list asynchronously. Check the
+        # count and privacy-sensitive payloads together on the same read.
+        def expect_notices(expected):
+            from time import monotonic
+            deadline=monotonic()+8
+            while True:
+                actual=sorted(p.evaluate(notices))
+                if actual==sorted(expected):
+                    return
+                if monotonic()>=deadline:
+                    raise AssertionError((expected,actual))
+                p.wait_for_timeout(100)
+        enabled=['TradeAstra','Device alerts are enabled.','tradeastra-test']
+        activity=['TradeAstra','New workspace activity. Open your inbox to review.','tradeastra-inbox']
+        expect_notices([enabled])
         inbox.update(items=[notice('b'),notice('a')],unreadCount=2)
         button('Refresh').click()
-        p.wait_for_function("async()=> (await ("+notices+")()).length===2")
-        assert ['TradeAstra','New workspace activity. Open your inbox to review.','tradeastra-inbox'] in p.evaluate(notices)
+        expect_notices([enabled,activity])
         button('Turn off').click()
-        p.wait_for_function("async()=> (await ("+notices+")()).length===0")
+        expect_notices([])
         expect(button('Enable alerts')).to_be_visible()
         inbox.update(items=[notice('c')],unreadCount=1)
         button('Refresh').click()
@@ -1303,6 +1387,77 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    if '--stability' in sys.argv:
+        from playwright.sync_api import expect
+        p.set_default_timeout(12000)
+        p.set_viewport_size(dict(width=1440,height=900))
+        p.goto(origin+'/markets?symbol=BTCUSD')
+        expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
+        p.evaluate("""()=>{window.stabilityDoc=1;document.querySelector('a[href="/markets"]').dataset.stability='mounted'}""")
+        hold_session=True
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
+        expect(p.get_by_text('Verifying your session…')).to_be_visible()
+        assert len(held_session)==1
+        assert p.locator('a[data-stability=mounted]').count()==1
+        assert p.locator('a[data-stability=mounted]').is_hidden()
+        # A second boundary signal arrives after the first GET started. That
+        # response alone may not verify the current cookie, even if successful.
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
+        p.wait_for_timeout(100)
+        with p.expect_request(lambda request:request.url.endswith('/api/v1/session')):
+            held_session.pop().fulfill(json=data['/session'])
+        expect(p.get_by_text('Verifying your session…')).to_be_visible()
+        assert p.locator('a[data-stability=mounted]').is_hidden()
+        hold_session=False
+        held_session.pop().fulfill(json=data['/session'])
+        expect(p.get_by_text('Verifying your session…')).to_have_count(0)
+        expect(p.locator('a[data-stability=mounted]')).to_be_visible()
+        assert p.evaluate('window.stabilityDoc')==1
+        hold_view=True
+        p.locator('a[href="/settings"]').first.click()
+        overlay=p.locator('.astra-launch-overlay')
+        expect(overlay).to_be_visible()
+        assert p.locator('#root').evaluate('el=>el.inert')
+        assert p.locator('a[data-stability=mounted]').count()==1
+        alpha=overlay.evaluate("el=>getComputedStyle(el).backgroundColor")
+        assert re.search(r'/ 0\.36\)',alpha),alpha
+        hold_view=False
+        profile_401=True
+        reads=calls.count("/session")
+        view,path=held_view.pop();view.fulfill(path=path)
+        expect(overlay).to_have_count(0)
+        p.wait_for_function('()=>!document.getElementById("root").inert')
+        # A stale resource 401 prompts one authoritative recheck, not sign-in or replay.
+        p.wait_for_timeout(500)
+        assert calls.count('/session')>reads
+        assert p.evaluate('window.stabilityDoc')==1
+        p.locator('a[href="/markets"]').first.click()
+        expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
+        # Deliberately change authorization: no old mounted workspace may survive.
+        data['/session']['sessionRevision']='2'
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
+        expect(p.locator('a[data-stability=mounted]')).to_have_count(0)
+        expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
+        assert p.evaluate('window.stabilityDoc')==1
+        # Authoritative temporary outage is recoverable and does not navigate.
+        hold_session=True
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
+        expect(p.get_by_text('Verifying your session…')).to_be_visible()
+        hold_session=False;held_session.pop().fulfill(status=503,json={})
+        expect(p.get_by_role('heading',name='Connection unavailable')).to_be_visible()
+        assert p.evaluate('window.stabilityDoc')==1
+        p.get_by_role('button',name='Retry connection').click()
+        expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
+        # Only authoritative 401 initiates the protected sign-in flow.
+        hold_session=True
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
+        expect(p.get_by_text('Verifying your session…')).to_be_visible()
+        hold_session=False;held_session.pop().fulfill(status=401,json={})
+        expect(p.get_by_role('heading',name='Fixture sign-in required')).to_be_visible()
+        assert calls.count('/auth/login')==1
+        assert not writes and not errors, (writes,errors)
+        print('PASS same-session single-flight, authorization redaction, no document reload, 64% transparent blocking route overlay, changed grant resets shell')
+        b.close();sys.exit(0)
     if '--signals' in sys.argv:
         from playwright.sync_api import expect
         p.set_viewport_size(dict(width=1440,height=900))

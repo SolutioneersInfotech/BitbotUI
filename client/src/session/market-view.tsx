@@ -8,6 +8,7 @@ import { ResearchPanel } from "./chart-research-panel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQuotes, useQuoteTime } from "./ticker";
 import { useSessionFoundation } from "./provider";
+import { isTransientWorkspaceError } from "./workspace";
 import { DataState } from "@/components/terminal/states";
 import * as Popover from "@radix-ui/react-popover";
 import { ArrowUpRight, Search, X, Maximize, Minimize, Star, List, ChartNoAxesCombined } from "lucide-react";
@@ -401,8 +402,9 @@ export default function MarketView({
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
-  const ticks = new Map(instruments?.map(i => [i.symbol, i.tick]));
-  const rows = q.data?.quotes ?? [],
+  const ticks = useMemo(()=>new Map(instruments?.map(i => [i.symbol, i.tick])),[instruments]);
+  const quoteFailure=q.isError&&!(isTransientWorkspaceError(q.error));
+  const rows = quoteFailure?[]:q.data?.quotes ?? [],
     selected = params.get("symbol");
   // Shared public feed selection. Fixed bot charts never publish their symbol.
   const cache = useQueryClient();
@@ -471,16 +473,16 @@ export default function MarketView({
   const history = useQuery({
     queryKey: workspace.viewKey("bars:" + symbol + ":" + frame),
     queryFn: () => workspace.marketBars(symbol, frame),
-    enabled: !!current && q.isSuccess,
+    enabled: !!current && !quoteFailure,
     staleTime: 15000,
     retry: 1,
     refetchInterval: 30000,
   });
-  const bars = history.data?.bars ?? [],
+  const bars = history.isError&&!(isTransientWorkspaceError(history.error))?[]:history.data?.bars ?? [],
     last = bars.at(-1);
   const href = (s: string) =>
     "/analysis?symbol=" + encodeURIComponent(s);
-  if (q.isPending || q.isError || !rows.length) {
+  if (q.isPending || quoteFailure || !rows.length) {
     const state = q.isPending ? "loading" : q.isError ? "error" : "empty";
     return <section className="terminal-panel b16-market ta-market ta-market-state" aria-label="Public TESTNET market" aria-busy={q.isPending}>
       <DataState state={state} retry={!q.isPending ? () => void q.refetch() : undefined}>
@@ -649,19 +651,19 @@ export default function MarketView({
                 <span>{current.transport === "websocket" ? "WS" : "REST"} · {new Date(current.at).toISOString().slice(11, 19)} UTC</span>
                 <span>24h <span data-move={current.change === null ? 0 : Math.sign(+current.change)} title={current.change ?? undefined}>{changeLabel(current.change)}</span></span>
                 <span>Vol <span title={current.volume ?? undefined}>{volumeLabel(current.volume)}</span></span>
-                <span className="ta-age" data-delayed={quoteDelayed(current.at, now)}>{quoteDelayed(current.at, now) ? "Stale quote" : "Current"}</span>
+                <span className="ta-age" data-delayed={q.isError||quoteDelayed(current.at, now)}>{q.isError?"Refresh failed":quoteDelayed(current.at, now) ? "Stale quote" : "Current"}</span>
               </p>
             </div>
             {!analysis && <div className="ta-row ta-tools">{chartFilters}{watchActions}</div>}
             {history.isPending ? (
-              <p>Loading candles…</p>
+              <div className="ta-chart-placeholder" role="status">Loading candles…</div>
             ) : history.isError && !last ? (
-              <p role="alert">History unavailable. Retrying automatically.</p>
+              <div className="ta-chart-placeholder" role="alert">History unavailable. Retrying automatically.</div>
             ) : !last ? (
-              <p>No closed candles</p>
+              <div className="ta-chart-placeholder">No closed candles</div>
             ) : (
               <>
-                <Suspense fallback={<p>Loading chart…</p>}>
+                <Suspense fallback={<div className="ta-chart-placeholder" role="status">Loading chart…</div>}>
                   <HistoryPlot
                     key={JSON.stringify([key, symbol, frame, bot?.id, bot?.instrumentId])}
                     {...{ symbol, frame, bars, studies, style, large: analysis }}

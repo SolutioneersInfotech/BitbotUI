@@ -42,6 +42,7 @@ jobs:
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/terminal-shell.py "$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/terminal-shell-shots" --expert-picks-route
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/terminal-shell.py "$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/terminal-shell-shots" --markets-heading
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/terminal-shell.py "$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/terminal-shell-shots" --signals
+          TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/terminal-shell.py "$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/terminal-shell-shots" --stability
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" TA_STANDARD_DIST="$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/terminal-shell.py "$RUNNER_TEMP/standard-dist" "$RUNNER_TEMP/terminal-shell-shots" --device-alerts
           TA_CHROMIUM_BIN="$(command -v google-chrome || command -v chromium)" "$RUNNER_TEMP/ta-browser-venv/bin/python" tests/browser/grounded-news.py
       - run: npm ci --ignore-scripts --no-audit
@@ -56,7 +57,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: SolutioneersInfotech/predator
-          ref: f30f28eb67bcf7b835087998ccc786fdb86b5770
+          ref: 56059860e1bafea6a8ae664d71b7c6d54bc77e6c
           path: futures-contract-source
           persist-credentials: false
       - run: npm ci --ignore-scripts --no-audit

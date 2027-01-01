@@ -82,7 +82,11 @@ with sync_playwright() as pw:
                 metrics=dict(strategyId=ids[0],netPct=str(bars),drawdownPct="1",trades=3,winRate="33.33",profitFactor="2",
                     sharpe=None,sortino=None,holdout="-1",curve=[dict(time=1714435200,netPct="0"),dict(time=1714521600,netPct=str(bars))],
                     regimes=[dict(name=n,bars=bars if n=="bull" else 0,contribution=str(bars) if n=="bull" else None) for n in ["bull","bear","sideways"]])
-                return r.fulfill(json=dict(status="ready",report=dict(**body,bars=bars,model="close-replay.1",benchmark="2",generatedAt=iso(now()),
+                provenance=dict(model="close-replay.2",artifactKind="compiled-js",nodeVersion="v24.22.3",simulatorHash="e"*64,codeHash="f"*64,
+                    files=[dict(path=name+".js",sha256="e"*64) for name in ["strategyDaily/model","strategy/candleSignals","quantitative/decimal","derivatives/futuresProfiles","strategy/research/features","quantitative/trendFeatures","strategyDaily/history","strategyDaily/compute","strategyDaily/schedule"]],
+                    datasetId="archive",provider="Fixture",instrument="BTCUSD",quote="USD",frame="1d",tick="0.01",feeBps=5,slippageBps=2,
+                    archive=dict(first="2023-12-01",end="2024-05-01",sha256="c"*64),warmupBars=22,initialUnits=3,positionUnits=3)
+                return r.fulfill(json=dict(status="ready",report=dict(**body,bars=bars,model="close-replay.2",provenance=provenance,benchmark="2",generatedAt=iso(now()),
                     results=[dict(strategyId=i,metrics=metrics if i==ids[0] else None) for i in ids])))
             if r.request.method!="GET":writes.append(r.request.method);return r.abort()
             if not u.path.startswith("/api/v1/"):
@@ -92,6 +96,7 @@ with sync_playwright() as pw:
                 strategy_calls.append(key)
                 assert state["allowed"],"Denied scope must not request catalogue evidence"
                 assert not u.query,"Daily catalogue GET must not send caller identity or period"
+                if state["failure"]=="invalid_json":return r.fulfill(status=200,content_type="application/json",body="{")
                 if state["failure"]:return r.fulfill(status=state["failure"],json={})
             result=fixture(key)
             return r.fulfill(json=result) if result is not None else r.fulfill(status=503,json={})
@@ -182,9 +187,11 @@ with sync_playwright() as pw:
         expect(second.get_by_test_id("strategy-net-return")).to_have_text("-7.25%")
         # Explicit resource denial cannot retain an earlier number or reset the whole shell.
         state["failure"]=503;refresh.click()
-        expect(panel.get_by_text("Simulation evidence could not be read",exact=False)).to_be_visible()
-        expect(page.locator("dd[data-sign]")).to_have_count(0)
-        state["failure"]=404;panel.get_by_role("button",name="Retry").click()
+        expect(panel.get_by_text("Showing the last validated synthetic snapshot",exact=False)).to_be_visible()
+        expect(second.get_by_text("Prior run")).to_be_visible()
+        expect(first.locator("dd[data-sign]")).to_have_count(0)
+        expect(second.get_by_test_id("strategy-net-return")).to_have_text("-7.25%")
+        state["failure"]=404;panel.get_by_role("button",name="Refresh results").click()
         expect(panel.get_by_text("not available on this deployment",exact=False)).to_be_visible()
         state["failure"]=403;panel.get_by_role("button",name="Retry").click()
         expect(panel.get_by_text("require catalogue read access",exact=False)).to_be_visible()
@@ -192,6 +199,14 @@ with sync_playwright() as pw:
         assert panel.get_by_role("button",name="Retry").count()==0
         state["failure"]=None;state["board"]=ready_board()
         page.reload();lab.click()
+        expect(first.get_by_test_id("strategy-net-return")).to_have_text("+2.25%")
+        # Malformed JSON cannot be treated as recoverable transport failure.
+        state["failure"]="invalid_json"
+        panel.get_by_role("button",name="Refresh results").click()
+        expect(panel.get_by_text("Simulation evidence could not be read",exact=False)).to_be_visible()
+        expect(page.locator("dd[data-sign]")).to_have_count(0)
+        state["failure"]=None
+        panel.get_by_role("button",name="Retry").click()
         expect(first.get_by_test_id("strategy-net-return")).to_have_text("+2.25%")
         # Invalid origin/duplicate/cross-window payload fails closed.
         bad=ready_board();bad["periods"][0]["end"]=bad["periods"][0]["start"]

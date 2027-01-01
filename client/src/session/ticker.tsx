@@ -5,11 +5,12 @@ import {InstrumentIcon} from "./instrument-icon";
 import {Link} from "wouter";
 import {useQuery} from "@tanstack/react-query";
 import {useSessionFoundation} from "./provider";
+import {isTransientWorkspaceError} from "./workspace";
 import {quoteDelayed,signedChange,scheduleQuoteExpiry} from "./market";
 
 export function useQuotes(poll=false){
   const {workspace,stream:{delivery}}=useSessionFoundation();
-  const {market}=useSyncExternalStore(delivery.listen,delivery.snapshot);
+  const market=useSyncExternalStore(delivery.listen,()=>delivery.snapshot().market);
   // A partial watch cannot replace screener discovery or 24-hour statistics.
   const query=useQuery({queryKey:workspace.viewKey("delta-public"),queryFn:()=>workspace.marketQuotes(),staleTime:10000,
     retry:1});
@@ -29,7 +30,7 @@ export function useQuotes(poll=false){
   },[delivery,poll,query.data]);
   // Both consumers rerender on useQuoteTime deadlines even when payloads are unchanged.
   const sampledAt=Date.now();
-  const data=query.data&&{sampledAt,quotes:overlayQuotes(query.data.quotes,market,sampledAt)};
+  const data=(!query.isError||isTransientWorkspaceError(query.error))&&query.data?{sampledAt,quotes:overlayQuotes(query.data.quotes,market,sampledAt)}:undefined;
   return {...query,data,market};
 }
 

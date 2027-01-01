@@ -20,12 +20,12 @@ export function Records({id,mode,kind}:{id:string;mode:Mode;kind:"fills"|"audit"
             <span>{kind==="fills"?"Simulated executions":"Scoped event log"}</span></div>
         {query.error instanceof DemoRequestError&&query.error.status===410?
             <DataState state="stale" retry={()=>setHistory([undefined])}>The page cursor expired. Reload from the first page.</DataState>
-        :kind==="fills"?<FuturesData query={fills}>{page=>page.items.length?<><Table label="Confirmed execution history"
+        :kind==="fills"?<FuturesData readOnly query={fills}>{page=>page.items.length?<><Table label="Confirmed execution history"
             labels={["Side","Contract","Lots","Price","Fee","Synthetic cut"]}>
             {page.items.map(f=><tr key={f.id}><td><span className={f.side==="buy"?"futures-buy":"futures-sell"}>{f.side}</span></td>
                 <td>{f.contractId}</td><td>{f.lots}</td><td>{formatDecimal(f.price)}</td><td>{money(f.feeUSD)}</td><td>{cutLabel(f.cut)}</td></tr>)}
             </Table>{pager(page.nextCursor)}</>:<DataState state="empty">No confirmed fills yet.</DataState>}</FuturesData>
-        :<FuturesData query={audit}>{page=>page.items.length?<><Table label="Audit history" labels={["Sequence","Event","Recorded UTC"]}>
+        :<FuturesData readOnly query={audit}>{page=>page.items.length?<><Table label="Audit history" labels={["Sequence","Event","Recorded UTC"]}>
             {page.items.map(e=><tr key={e.id}><td>{e.sequence}</td><td>{e.type}</td><td>{e.recordedAt}</td></tr>)}
         </Table>{pager(page.nextCursor)}</>:<DataState state="empty">No audit events yet.</DataState>}</FuturesData>}
     </section>;

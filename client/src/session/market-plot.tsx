@@ -1,7 +1,7 @@
 import { volumeLabel } from "./screener";
 import type { Signal } from "./chart-research";
 import { fillMarkers } from "./market-fills";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   createChart,
   CandlestickSeries,
@@ -12,6 +12,7 @@ import {
   CrosshairMode,
   type UTCTimestamp,
   type IChartApi,
+  type MouseEventParams,
 } from "lightweight-charts";
 import { useTerminalTheme } from "@/components/terminal/theme";
 import { calculate, type Study } from "./studies";
@@ -23,6 +24,11 @@ export type Report = Models["TestnetBotReport"];
 const green = "#12b39a",
   red = "#f05c73";
 const time = (b: Bar) => b.time as UTCTimestamp;
+type IndicatorHit = {
+  label: string; color: string; value?: number; missing?: string[];
+  x: number; y: number; top: number; width: number; height: number;
+};
+
 export default function Plot({
   bars,
   onOlder,
@@ -50,6 +56,9 @@ export default function Plot({
     api = useRef<IChartApi | null>(null);
   const { theme } = useTerminalTheme();
   const [hover, setHover] = useState<number>();
+  const [hit, setHit] = useState<IndicatorHit>();
+  const [showValues, setShowValues] = useState(false);
+  const valuesId = useId();
   const model = useMemo(
     () => studies.filter((s) => s.on).map((s) => ({ ...s, lines: calculate(bars, step, s) })),
     [bars, studies, step],
@@ -102,9 +111,11 @@ export default function Plot({
             priceLineVisible: false,
             lastValueVisible: s.pane,
           };
-          return l.histogram
+          const series = l.histogram
             ? chart.addSeries(HistogramSeries, options, index)
-            : chart.addSeries(LineSeries, { ...options, lineWidth: 1 }, index);
+            : chart.addSeries(LineSeries, { ...options, lineWidth: 1, crosshairMarkerVisible: false }, index);
+          const name = s.name === "MACD" && l.name !== s.name ? "MACD " + l.name : l.name;
+          return { series, index, label: [name, s.params.join("/")].join(" ").trim(), color: l.color, missingLabel: s.name === "Volume" ? "Unavailable" : "Warm-up" };
         });
       });
     chart.panes()[0].setStretchFactor(3.5);
@@ -151,7 +162,7 @@ export default function Plot({
       })));
       models.forEach((s, i) =>
         s.lines.forEach((l, j) => {
-          const layer = layers[i][j];
+          const layer = layers[i][j].series;
           if (!["ADX", "RSI", "Volume"].includes(s.name)) {
             const digits = s.pane ? Math.min(12, precision + 2) : precision;
             layer.applyOptions({ priceFormat: { ...priceFormat, precision: digits, minMove: 10 ** -digits } });
@@ -181,13 +192,68 @@ export default function Plot({
       else scale.fitContent();
       checkEdge();
     };
-    const move = ({ time: t }: { time?: unknown }) => setHover(typeof t === "number" ? t : undefined);
+    const indicators = layers.flat();
+    type Layer = typeof indicators[number]["series"];
+    let highlighted: Layer | undefined;
+    function highlight(next?: Layer) {
+      if (highlighted === next) return;
+      const previous = highlighted;
+      highlighted = next;
+      if (previous?.seriesType() === "Line") previous.applyOptions({ lineWidth: 1 });
+      if (next?.seriesType() === "Line") next.applyOptions({ lineWidth: 3 });
+    }
+    function move({ time: t, point, paneIndex, seriesData }: MouseEventParams) {
+      setHover(typeof t === "number" ? t : undefined);
+      const pane = paneIndex === undefined ? undefined : chart.panes()[paneIndex];
+      const element = pane?.getHTMLElement();
+      const x = typeof t === "number" ? scale.timeToCoordinate(t) : null;
+      if (!point || !pane || !element || x === null || !host.current) {
+        highlight();
+        return setHit(undefined);
+      }
+
+      // Price overlays share the candle pane. Only pick a nearby line there.
+      // Oscillator panes report the closest component at the cursor's bar.
+      let distance = paneIndex === 0 ? 10 : Infinity;
+      let selected: Layer | undefined;
+      let nearest: IndicatorHit | undefined;
+      const missing: string[] = [];
+      for (const { series, index, label, color, missingLabel } of indicators) {
+        if (index !== paneIndex) continue;
+        const datum = seriesData.get(series);
+        if (!datum || !("value" in datum) || typeof datum.value !== "number" || !Number.isFinite(datum.value)) {
+          missing.push(`${label} · ${missingLabel}`);
+          continue;
+        }
+        const y = series.priceToCoordinate(datum.value);
+        if (y === null || y < 0 || y > pane.getHeight() || Math.abs(y - point.y) >= distance) continue;
+        distance = Math.abs(y - point.y);
+        selected = series;
+        nearest = {
+          label, value: datum.value, color: typeof datum.color === "string" ? datum.color : color,
+          x, y, width: chart.paneSize(index).width, height: pane.getHeight(),
+          top: element.getBoundingClientRect().top - host.current.getBoundingClientRect().top,
+        };
+      }
+      // Keep visible absence evidence at the hovered candle; a partially
+      // initialized multi-line pane retains its numeric hit plus missing states.
+      if (missing.length) {
+        if (nearest) nearest.missing = missing;
+        else nearest = { label: "Indicator status", color: "var(--astra-muted)", missing,
+          x, y: Math.max(0, Math.min(pane.getHeight(), point.y)), width: chart.paneSize(paneIndex!).width,
+          height: pane.getHeight(), top: element.getBoundingClientRect().top - host.current.getBoundingClientRect().top };
+      }
+      highlight(selected);
+      setHit(nearest);
+    }
     chart.subscribeCrosshairMove(move);
     return () => {
       clearTimeout(timer);
       scale.unsubscribeVisibleLogicalRangeChange(checkEdge);
       range.current = scale.getVisibleRange();
       chart.unsubscribeCrosshairMove(move);
+      setHit(undefined);
+      setHover(undefined);
       pins.detach();
       chart.remove();
       api.current = null;
@@ -238,8 +304,11 @@ export default function Plot({
           </button>
         </div>
       </div>
-      <div className="ta-row ta-legend">
-        {signals && <span>{signals.filter(event => event.time === b.time).map(event => event.text).join(" · ") || "No signal"}</span>}
+      {(signals || model.length > 0) && <div className="ta-row ta-indicator-access">
+        {signals && <div className="ta-signal-readout">{signals.filter(event => event.time === b.time).map(event => event.text).join(" · ") || "No signal"}</div>}
+        {model.length > 0 && <button type="button" aria-controls={valuesId} aria-expanded={showValues} onClick={() => setShowValues(v => !v)}>Indicator values</button>}
+      </div>}
+      <div id={valuesId} className={`ta-legend ${showValues && model.length ? "ta-indicator-values" : "sr-only"}`}>
         {model.map((s) => (
           <span key={s.name} style={{ borderLeft: "3px solid " + s.color }}>
             {s.name} {s.params.join("/")} ·{" "}
@@ -260,7 +329,20 @@ export default function Plot({
           minHeight: expanded ? `calc(36px + ${priceHeight} * ${1 + paneCount / 3.5})`
             : 200 + paneCount * 92,
         }}
-      />
+      >
+        {hit && !showValues && <div className="ta-indicator-focus" style={{ top: hit.top, width: hit.width, height: hit.height, color: hit.color }}>
+          {hit.value !== undefined && <i style={{ left: hit.x, top: hit.y }} />}
+          <div role="tooltip" style={{
+            left: hit.x > hit.width / 2 ? undefined : hit.x + 12,
+            right: hit.x > hit.width / 2 ? hit.width - hit.x + 12 : undefined,
+            top: Math.max(2, Math.min(hit.height - 48, hit.y - 22)),
+            borderColor: hit.color,
+          }}>
+            {hit.label}{hit.value !== undefined && <b>{Number(hit.value.toPrecision(8))}</b>}
+            {hit.missing?.map(message => <span className="ta-indicator-missing" key={message}>{message}</span>)}
+          </div>
+        </div>}
+      </div>
     </div>
   );
 }

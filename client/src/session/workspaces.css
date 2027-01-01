@@ -98,3 +98,7 @@
 .history-card dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:0 0 10px}
 .history-card dt{color:var(--astra-muted);font-size:12px}
 .history-card dd{margin:0;font-weight:600}
+.risk-notices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;align-items:start}
+.risk-notices[data-scroll=true]{max-height:min(45vh,18rem);overflow-y:auto;overscroll-behavior:contain;padding:4px;scrollbar-gutter:stable}
+.risk-notices[data-scroll=true]>*{min-height:3.25rem}
+@media(max-width:900px){.risk-notices{grid-template-columns:minmax(0,1fr)}}

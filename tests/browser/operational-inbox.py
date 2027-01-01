@@ -27,7 +27,7 @@ with sync_playwright() as pw:
             items=[item(i) for i in range(20)]+[item(20,"testnet","execution","ORDER_UNCERTAIN",False),
                 item(21,"testnet","execution","PARTIAL_FILL",False),item(22,"paper","risk","RISK_HALT",False)],
             muted=[],deny=False,fail=False)
-        calls=[];mutations=[];external=[];errors=[];watches=[];held=[]
+        calls=[];mutations=[];external=[];errors=[];watches=[];held=[];held_root=[]
         page.on("pageerror",lambda e:errors.append(str(e)))
         def scope():return dict(tenantId=state["tenant"],accountId=state["account"],mode="PAPER")
         def inbox(q):
@@ -62,6 +62,7 @@ with sync_playwright() as pw:
                     return r.fulfill(json=inbox({}))
                 assert req.method=="GET" and set(q)<=set(["category","severity","cursor"])
                 if state.get("hold_filtered") and "category" in q:held.append((r,q));return
+                if state.get("hold_root") and not q:held_root.append((r,inbox(q)));return
                 return r.fulfill(json=inbox(q))
             if key=="/ws-tickets":
                 assert req.method=="POST";return r.fulfill(json=dict(ticket=uid(),expiresAt=expiry,path="/ws/v1"))
@@ -118,7 +119,18 @@ with sync_playwright() as pw:
             page.wait_for_timeout(50)
         assert watches,"No notification digest watch on eligible shared PAPER stream"
         # Count includes unseen later page. A socket update re-reads REST, never uses digest as data.
-        state["items"].append(item(23,"testnet","reconciliation","RECONCILIATION_REQUIRED",False));change_digest("b")
+        # Freeze an in-flight GET with the prior count; a newer digest must
+        # schedule a trailing read rather than merely joining that old request.
+        state["hold_root"]=True;change_digest("b")
+        for _ in range(100):
+            if held_root:break
+            page.wait_for_timeout(50)
+        assert held_root,"Expected held notification GET"
+        state["items"].append(item(23,"testnet","reconciliation","RECONCILIATION_REQUIRED",False));change_digest("e")
+        page.wait_for_timeout(150)
+        state["hold_root"]=False
+        for response,body in held_root:response.fulfill(json=body)
+        held_root.clear()
         expect(page.get_by_role("button",name="Notifications, 4 unread")).to_be_visible()
         bell=page.get_by_role("button",name="Notifications, 4 unread");bell.click()
         drawer=page.get_by_role("dialog",name="Notifications");expect(drawer).to_be_visible()

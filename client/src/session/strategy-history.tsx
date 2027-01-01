@@ -42,7 +42,11 @@ export function useHistory(enabled:boolean,mode:string){
    const value=await workspace.replayHistory(body,signal);
    if(value.status==="ready"){
     const r=value.report;
-    if(r.id!==body.id||r.sha256!==body.sha256||r.start!==body.start||r.end!==body.end||
+    const provenance=r.provenance;
+    if(!d||r.id!==body.id||r.sha256!==body.sha256||r.start!==body.start||r.end!==body.end||
+       provenance.datasetId!==d.id||provenance.archive.sha256!==d.sha256||provenance.archive.end!==d.end||
+       provenance.provider!==d.provider||provenance.instrument!==d.instrument||provenance.quote!==d.quote||provenance.frame!==d.frame||
+       provenance.feeBps!==d.feeBps||provenance.slippageBps!==d.slippageBps||provenance.model!==r.model||
        new Set(r.results.map(x=>x.strategyId)).size!==r.results.length||r.results.some(x=>x.metrics&&x.metrics.strategyId!==x.strategyId))
       throw Error("Historical scope mismatch");
    }
@@ -102,7 +106,7 @@ export function HistoryCard({id,report}:{id:string;report?:Report}){
   </svg>
   <dl>{[["Max drawdown",m.drawdownPct+"%"],["Round trips",m.trades],["Win rate",m.winRate===null?"—":m.winRate+"%"],["Profit factor",m.profitFactor],["Sharpe",m.sharpe],["Sortino",m.sortino]].map(([label,v])=><div key={label}><dt>{label}</dt><dd>{v??"—"}</dd></div>)}</dl>
   <details><summary>Holdout {pct(m.holdout)} · Regimes</summary>
-   <p>Final quarter replayed from flat. Annualized ratios require 30 bars and a nonzero denominator. A dash means insufficient evidence.</p>
+   <p>Final quarter replayed from flat. A missing holdout means insufficient data or an invalid fresh-capital replay, not a zero return. Annualized ratios require 30 bars and a nonzero denominator.</p>
    <p>Contribution by prior 20-bar return (bull above 2%, bear below −2%).</p>
    {m.regimes.map(r=><p key={r.name}>{r.name} · {r.bars} bars · {pct(r.contribution)}</p>)}
   </details>

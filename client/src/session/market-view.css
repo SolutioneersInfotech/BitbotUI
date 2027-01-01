@@ -86,7 +86,7 @@
   gap: 6px;
   min-width: 132px;
 }
-.ta-legend span {
+.ta-signal-readout {
   padding: 0 7px;
   color: var(--astra-muted);
   font-size: 11px;
@@ -381,8 +381,29 @@
 .ta-plot .ta-bar { flex-wrap: nowrap; }
 .ta-ohlc { min-width: 0; display: flex; flex-direction: column; }
 .ta-ohlc > span { color: var(--astra-muted); font-size: 11px; }
-.ta-ohlc b,.ta-legend { white-space: nowrap; overflow: auto; scrollbar-width: thin; }
-.ta-plot .ta-legend { flex-wrap: nowrap; }
+.ta-ohlc b { white-space: nowrap; overflow: auto; scrollbar-width: thin; }
+.ta-canvas { position: relative; isolation: isolate; }
+.ta-indicator-access { justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.ta-indicator-values { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 6px; color: var(--astra-muted); font-size: 11px; }
+.ta-indicator-values span { padding-left: 5px; }
+.ta-indicator-focus {
+  position: absolute; left: 0; z-index: 5; pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.ta-indicator-focus i {
+  position: absolute; transform: translate(-50%,-50%); width: 10px; height: 10px;
+  border-radius: 50%; background: currentColor; border: 2px solid var(--astra-ink);
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 25%, transparent);
+}
+.ta-indicator-focus [role=tooltip] {
+  position: absolute; padding: 5px 9px; border-left: 3px solid; border-radius: 5px;
+  background: var(--astra-panel); color: var(--astra-ink); box-shadow: 0 2px 12px #0004;
+  line-height: 17px; font-size: 12px; width: max-content; max-width: calc(50% - 14px);
+  overflow-wrap: anywhere;
+}
+.ta-indicator-focus b, .ta-indicator-missing { display: block; }
+.ta-indicator-missing { color: var(--astra-muted); font-size: 11px; }
 .ta-bar .ta-end { flex: none; gap: 3px; }
 .ta-inner [data-radix-popper-content-wrapper] { z-index: 20 !important; }
 .ta-inner .ta-settings {
@@ -784,3 +805,5 @@
 @media (max-width: 760px) {
   .ta-research header { grid-template-columns: minmax(0, 1fr); }
 }
+
+.ta-chart-placeholder{min-height:var(--ta-chart-height,clamp(300px,64dvh,510px));display:grid;place-items:center;color:var(--astra-muted);text-align:center}

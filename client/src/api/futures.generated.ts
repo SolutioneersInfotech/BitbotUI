@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "5b7190c950b51daa0219516c59f55edefe45ff4d8b04cb4a2fab6341eb994a77" as const;
+export const futuresContractDigest = "f1c457161ce36de5c19639537463c636f6aaa3a6070051f074cd11f9fd6f229f" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1468,7 +1468,7 @@ export interface paths {
         };
         get: operations["getHistoryCatalogue"];
         put?: never;
-        /** @description Idempotent cached UTC replay request. End exclusive. Requires catalog.read and research.read. */
+        /** @description Idempotent cached UTC replay request. End exclusive. Requires catalog.read, research.read and research.run. */
         post: operations["requestHistoryReplay"];
         delete?: never;
         options?: never;
@@ -3531,6 +3531,18 @@ export interface components {
                     unrealized: components["schemas"]["TestnetPerformanceValue"];
                 }[];
             };
+            /** @description Accept application/json; history=closed-positions-v1 with accountPnlEvidence=v1. Exchange-reported final position P&L across all account fills in the verified window, grouped by settlement currency. */
+            closedPositions?: {
+                /** Format: date-time */
+                from: string;
+                /** Format: date-time */
+                observedAt: string;
+                byCurrency: {
+                    currency: string;
+                    value: string;
+                    closes: number;
+                }[];
+            };
             historicalRealized: {
                 value: null;
                 /** @constant */
@@ -4009,7 +4021,7 @@ export interface components {
             end: string;
             sha256: string;
             /** @enum {string} */
-            model: "close-replay.1";
+            model: "close-replay.2";
             /** Format: date-time */
             generatedAt: string;
             bars: number;
@@ -4018,6 +4030,41 @@ export interface components {
                 strategyId: string;
                 metrics: components["schemas"]["HistoryMetrics"] | null;
             }[];
+            provenance: {
+                /** @enum {string} */
+                model: "close-replay.2";
+                /** @enum {string} */
+                artifactKind: "typescript-source" | "compiled-js";
+                nodeVersion: string;
+                simulatorHash: string;
+                codeHash: string;
+                files: {
+                    path: string;
+                    sha256: string;
+                }[];
+                datasetId: string;
+                provider: string;
+                instrument: string;
+                quote: string;
+                /** @enum {string} */
+                frame: "1d" | "4h" | "1h";
+                tick: string;
+                feeBps: number;
+                slippageBps: number;
+                archive: {
+                    /** Format: date */
+                    first: string;
+                    /** Format: date */
+                    end: string;
+                    sha256: string;
+                };
+                /** @enum {integer} */
+                warmupBars: 22;
+                /** @enum {integer} */
+                initialUnits: 3;
+                /** @enum {integer} */
+                positionUnits: 3;
+            };
         };
         HistoryResponse: {
             /** @enum {string} */

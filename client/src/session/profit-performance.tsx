@@ -1,3 +1,6 @@
+import {useState} from "react";
+import {Info} from "lucide-react";
+import * as Tooltip from "@radix-ui/react-tooltip";
 import {formatDecimal} from "@/components/terminal/financial";
 import {Button,Table} from "./futures/shared";
 import {botPerformanceAt,qualifiedAccountPerformance,performanceReason,validCurrency,type Account,type Bot,type PerformanceValue} from "./profit-performance-model";
@@ -37,6 +40,11 @@ function ScopedUnrealized({projection,performance}:{projection:ReturnType<typeof
 export function TestnetProfitPerformance({account,bots,rows,performance}:{account:Account|null;bots:Bot[];rows:Life[];performance:ReturnType<typeof useTestnetPerformance>}){
     const {evidence,allowed,ready,status,query,refresh}=performance;
     const accountEvidence=qualifiedAccountPerformance(account,evidence);
+    const history=evidence?.closedPositions;
+    const verifiedHistory=accountEvidence&&accountEvidence.state!=="unverified_currency"&&history&&
+        history.observedAt===evidence?.observedAt&&Date.parse(history.from)<=Date.parse(history.observedAt)&&
+        history.byCurrency.length>0&&history.byCurrency.every(row=>validCurrency(row.currency))&&
+        new Set(history.byCurrency.map(row=>row.currency)).size===history.byCurrency.length?history:null;
     const flat=accountEvidence?.state==="flat";
     return <>
         <section className="ws-panel profit-performance" aria-label="Account performance">
@@ -44,8 +52,16 @@ export function TestnetProfitPerformance({account,bots,rows,performance}:{accoun
                 {allowed&&!!account&&<Button onClick={refresh} disabled={query.isFetching||!ready}>Refresh performance</Button>}</div>
             {accountEvidence&&evidence?.observedAt&&<p role="status" className="profit-snapshot">Verified broker snapshot · <time dateTime={evidence.observedAt}>{new Date(evidence.observedAt).toLocaleString()}</time></p>}
             {status&&<p role={query.isError?"alert":"status"}>{status}</p>}
-            <div className="profit-history"><strong>Historical account realized P&amp;L</strong><span>Unavailable</span>
-                <small>Complete historical account settlement and funding evidence is not available. Open-position realized below is not a lifetime total.</small>
+            <div className="profit-history"><strong>Verified closed-position realized P&amp;L</strong>{verifiedHistory?<>
+                {verifiedHistory.byCurrency.map(row=><span key={row.currency}>
+                    <b>{formatDecimal(row.value," "+row.currency)}</b> · {row.closes} closed {row.closes===1?"position":"positions"}
+                </span>)}
+                <small>Manual and bot trades · <time dateTime={verifiedHistory.from}>{new Date(verifiedHistory.from).toLocaleString()}</time> – <time dateTime={verifiedHistory.observedAt}>{new Date(verifiedHistory.observedAt).toLocaleString()}</time></small>
+                <small>Exchange-reported P&amp;L for fully closed positions, not a lifetime total. Open positions and separate wallet adjustments are excluded; fees and funding are not independently reconciled.</small>
+            </>:<>
+                <span>Unavailable</span>
+                <small>No complete exchange history with verified closed positions. Refresh the broker to check again.</small>
+            </>}
             </div>
             <h3>Open positions · by settlement currency</h3>
             {flat&&!!accountEvidence?.byCurrency.length&&<p>No open positions in the verified broker snapshot.</p>}
@@ -61,29 +77,59 @@ export function TestnetProfitPerformance({account,bots,rows,performance}:{accoun
     </>;
 }
 
+function AttributionInfo({label,detail}:{label:string;detail:string}){
+    const [open,setOpen]=useState(false);
+    const [trigger,setTrigger]=useState<HTMLButtonElement|null>(null);
+    return <Tooltip.Root open={open} onOpenChange={setOpen}>
+        <Tooltip.Trigger ref={setTrigger} type="button" className="attribution-info" aria-label={label}
+            onClick={event=>{event.preventDefault();setOpen(true);}}>
+            <Info size={16} aria-hidden="true"/>
+        </Tooltip.Trigger>
+        <Tooltip.Portal container={trigger?.closest("section")}>
+            <Tooltip.Content className="attribution-tip" sideOffset={6} collisionPadding={12}>{detail}</Tooltip.Content>
+        </Tooltip.Portal>
+    </Tooltip.Root>;
+}
+
+function MissingAttribution({field,reason}:{field:string;reason:string}){
+    return <span className="attribution-missing"><span aria-hidden="true">—</span>
+        <AttributionInfo label={field+" unavailable"} detail={reason}/>
+    </span>;
+}
+
 export function BotAttribution({bots,rows,performance,showStatus=false}:{
     bots:Bot[];rows:Life[];performance:ReturnType<typeof useTestnetPerformance>;showStatus?:boolean;
 }){
     const {evidence,allowed,ready,status,query,refresh}=performance;
-    return <section className="ws-panel profit-performance" aria-label="Bot attribution">
-            <div className="futures-section-title"><h2>Bot attribution</h2>
+    return <Tooltip.Provider delayDuration={200}><section className="ws-panel profit-performance" aria-label="Bot attribution">
+            <div className="futures-section-title"><h2>Bot attribution <AttributionInfo label="How bot P&L is calculated"
+                    detail="Lots come from confirmed bot trades. Realized P&L includes opening and closing commissions. Funding and holding costs are excluded. Figures reflect the last verified snapshot. Do not add them to account P&L."/></h2>
                 {showStatus&&allowed&&bots.length>0&&<Button onClick={refresh} disabled={!ready||query.isFetching}>Refresh performance</Button>}
             </div>
             {showStatus&&bots.length>0&&status&&<p role={query.isError?"alert":"status"}>{status}</p>}
-            <p>Confirmed bot trading journal only. Realized is net of evidenced commissions, including opening fees; funding and holding costs are excluded. Do not add bot amounts to account P&amp;L.</p>
-            {bots.length?<Table label="Bot trading journal P&L" labels={["Bot","Instrument","Confirmed journal inventory · lots","Settlement currency","Realized · net commissions","Unrealized · remaining lots","Confirmed commissions"]}>
+            {bots.length?<Table label="Bot trading journal P&L" labels={["Bot","Instrument","Lots","Currency","Realized P&L","Unrealized P&L","Commissions"]}>
                 {bots.map(bot=>{
                     const life=rows.find(r=>r.id===bot.id&&r.revision===bot.revision&&r.instrumentId===bot.instrumentId);
                     const perf=botPerformanceAt(evidence,bot,rows);
-                    const missing="Current bot revision and complete scoped attribution are required.";
-                    return <tr key={bot.id}><td>{bot.id.slice(-8)}</td><td>{bot.symbol}</td><td>{life?.confirmedLots??"Unavailable"}</td>
-                        <td>{perf?.currency??"Unavailable"}</td>
-                        <td><PerformanceAmount value={perf?.realized} currency={perf?.currency??null} missing={missing}/></td>
-                        <td><PerformanceAmount value={perf?.unrealized} currency={perf?.currency??null} missing={missing}/></td>
-                        <td><PerformanceAmount value={perf?.fees} currency={perf?.currency??null} missing={missing}/></td>
+                    const missing=life?.quarantined||life?.lifecycle==="quarantined"?"This bot is quarantined. Its trades cannot be verified.":
+                        life?.disposition||life?.lifecycle==="archived"?"This bot no longer has active trade attribution.":
+                        "We couldn’t verify this bot against the latest broker snapshot. Refresh performance to check again.";
+                    const amount=(field:string,value?:PerformanceValue)=>{
+                        if(value?.reason==="available"&&perf&&validCurrency(perf.currency))
+                            return <PerformanceAmount value={value} currency={perf.currency}/>;
+                        const reason=!value?missing:value.reason==="available"?"The settlement currency is unverified.":
+                            value.reason==="inventory_mismatch"?"We can’t confirm that the entire open position belongs to this bot. Manual trades or other bots may share this instrument.":
+                            value.reason==="incomplete_journal"?"Some bot trades are missing or could not be matched to exchange fills.":performanceReason[value.reason];
+                        return <MissingAttribution field={field} reason={reason}/>;
+                    };
+                    return <tr key={bot.id}><td>{bot.id.slice(-8)}</td><td>{bot.symbol}</td>
+                        <td>{life?.confirmedLots??<MissingAttribution field="Lots" reason={life?"The bot’s trade history does not confirm its remaining lots.":missing}/>}</td>
+                        <td>{perf?.currency??<MissingAttribution field="Currency" reason={perf?"The settlement currency could not be verified.":missing}/>}</td>
+                        <td>{amount("Realized P&L",perf?.realized)}</td>
+                        <td>{amount("Unrealized P&L",perf?.unrealized)}</td>
+                        <td>{amount("Commissions",perf?.fees)}</td>
                     </tr>;
                 })}
             </Table>:<p>No active bot reports.</p>}
-            <small>Amounts reflect the displayed bot revision and verified snapshot, not a guaranteed exchange settlement or a real-time position cut.</small>
-        </section>;
+        </section></Tooltip.Provider>;
 }
