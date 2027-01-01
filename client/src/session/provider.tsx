@@ -242,7 +242,10 @@ function StandardSessionGate(){
             {recovery&&<a className="astra-auth-recovery" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password?</a>}
         </AuthGateFrame>;
     }
-    return <ScopedWorkspace key={JSON.stringify(workspace.viewKey("standard-session"))} onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>;
+    return <><div ref={node=>{if(node)node.inert=!!state.checking;}} aria-hidden={state.checking||undefined}
+        style={{display:"contents",visibility:state.checking?"hidden":undefined}}>
+        <ScopedWorkspace key={JSON.stringify(workspace.viewKey("standard-session"))} onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>
+    </div>{state.checking&&<Launch message="Verifying your session…" secure/>}</>;
 }
 
 
@@ -323,7 +326,7 @@ function ScopedWorkspace({onSignOut,signingOut=false}:{onSignOut?:()=>void;signi
             <OnboardingGuide workspace={workspace} key={JSON.stringify([state.session!.userId,tenant])} userId={state.session!.userId} tenantId={tenant} permissions={state.session!.permissions}/>
             {notificationAccess(state.session!.permissions)&&<NotificationCentre key={workspace.viewKey("notifications").join(":")} workspace={workspace} delivery={stream.delivery}/>}</>}
         ticker={selection.active.mode==="read"?<span>{selection.active.label} · Account and market observations only</span>:state.session!.permissions.includes("account.read")?<Ticker key={workspace.viewKey("ticker").join(":")}/>:<span>Market access unavailable</span>}>
-        {standardEnabled&&<Suspense fallback={<Launch message="Opening your workspace…"/>}><StandardWorkspace selection={selection} key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
+        {standardEnabled&&<Suspense fallback={<Launch message="Opening your workspace…" overlay/>}><StandardWorkspace selection={selection} key={workspace.viewKey("normal-workspace").join(":")}/></Suspense>}
     </TerminalShell>;
 }
 

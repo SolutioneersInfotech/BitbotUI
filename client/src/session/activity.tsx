@@ -27,7 +27,7 @@ export function Drawer({opener,title,close,children}:{opener:HTMLButtonElement|u
  </Dialog>;
 }
 
-export type EventRow={at:string|null;symbol:string;bot:string;category:string;summary:string;detail:string};
+export type EventRow={identity?:string;at:string|null;symbol:string;bot:string;category:string;summary:string;detail:string};
 function timestamp(raw:string|null){
  if(!raw)return null;
  const ms=/^\d{16}$/.test(raw)?Number(raw.slice(0,13)):/^\d{13}$/.test(raw)?Number(raw):/^\d{4}-\d\d-\d\dT/.test(raw)?Date.parse(raw):NaN;
@@ -50,14 +50,14 @@ export function events(bots:Models["TestnetBotReport"][],account:Models["Testnet
    const key="order:"+o.productId+":"+o.id;
    if(seen.has(key))continue;
    seen.add(key);
-   items.push({at:null,symbol:o.symbol,bot:owners.get(key)??"",category:"Order",summary:(o.side??"Order")+" · "+o.state,
+   items.push({identity:key,at:null,symbol:o.symbol,bot:owners.get(key)??"",category:"Order",summary:(o.side??"Order")+" · "+o.state,
     detail:`Order ${o.id} · ${o.remaining} of ${o.size} remaining · Limit ${amount(o.limitPrice)}`});
   }
   for(const f of source.fills){
    const key="fill:"+f.productId+":"+f.id;
    if(seen.has(key))continue;
    seen.add(key);
-   items.push({at:timestamp(f.createdAt),symbol:f.symbol,bot:owners.get(key)??"",category:"Fill",
+   items.push({identity:key,at:timestamp(f.createdAt),symbol:f.symbol,bot:owners.get(key)??"",category:"Fill",
     summary:`${f.side??"Fill"} ${f.size} @ ${amount(f.price)}`,detail:`Fill ${f.id} · Fee ${amount(f.fee)}`});
   }
  }
@@ -72,7 +72,7 @@ export function paperEvents(bots:Models["BrokerBotReport"][]){
  for(const b of bots){
   const base={bot:b.id,symbol:b.instrument};
   for(const s of b.signals)rows.push({...base,at:timestamp(String(s.cut)),category:"Signal",summary:s.reason,detail:"Decision cut "+s.cut+" · Target lots · "+(s.lots??"Unavailable")});
-  for(const o of b.orders)rows.push({...base,at:null,category:"Order",summary:o.state+" · "+o.reason,detail:o.id+" · "+o.filled+" / "+o.lots+" lots filled"});
+  for(const o of b.orders)rows.push({...base,identity:"paper-order:"+o.id,at:null,category:"Order",summary:o.state+" · "+o.reason,detail:o.id+" · "+o.filled+" / "+o.lots+" lots filled"});
   for(const f of b.fills)rows.push({...base,at:timestamp(String(f.cut)),category:"Fill",summary:f.lots+" lots @ "+amount(f.price),detail:"Fill cut "+f.cut+" · "+f.orderId+" · Fee "+amount(f.fee)});
  }
  return rows;
@@ -85,7 +85,7 @@ export function Activity({items,recent=false,fees=false,ledger}:{items:EventRow[
  const [filter,set]=useState<Record<string,string>>({});
  const keys=["symbol","bot","category"] as const;
  const ordered=items.filter(r=>(!date||r.at?.startsWith(date))&&keys.every(k=>!filter[k]||r[k]===filter[k])&&
-  Object.values(r).join(" ").toLowerCase().includes(text.trim().toLowerCase()))
+  [r.at,r.symbol,r.bot,r.category,r.summary,r.detail].join(" ").toLowerCase().includes(text.trim().toLowerCase()))
   .sort((a,b)=>(b.at??"").localeCompare(a.at??""));
  return <section className={ledger?"ws-panel windowed-table flight-ledger":recent?"ws-panel":"ws-panel windowed-table"}>
  <h2>{recent?"Recent activity":fees?"Reported fills & fees":"Event ledger"}</h2>
@@ -112,12 +112,16 @@ function ActivityTable({ordered,fees,recent,open,emptyMessage,fillViewport}:{
  ordered:EventRow[];fees:boolean;recent:boolean;emptyMessage?:string;fillViewport:boolean;open:(button:HTMLButtonElement,row:EventRow)=>void;
 }){
  const {shown,onScroll,scrollRef}=useTableWindow(ordered.length);
+ const occurrences=new Map<string,number>();
  return <>
  <Table scrollRef={fillViewport?scrollRef:undefined} onScroll={recent?undefined:onScroll} label="Activity evidence" labels={["Time · UTC","Instrument","Source","Category",fees?"Fee evidence":"Outcome"]}>
- {ordered.slice(0,recent?5:shown).map((r,i)=><tr key={i}>
+ {ordered.slice(0,recent?5:shown).map(r=>{
+  const identity=r.identity??JSON.stringify([r.at,r.symbol,r.bot,r.category,r.summary,r.detail]);
+  const ordinal=occurrences.get(identity)??0;occurrences.set(identity,ordinal+1);
+  return <tr key={JSON.stringify([identity,ordinal])}>
   <td>{r.at?.replace("T"," ").slice(0,19)??"Undated"}</td><td>{r.symbol}</td><td>{r.bot?r.bot.slice(-8):"Account"}</td>
-  <td>{r.category}</td><td><button key={JSON.stringify(r)} className="ws-link" onClick={e=>open(e.currentTarget,r)}>{fees?r.detail:r.summary}</button></td>
- </tr>)}{!ordered.length&&<tr><td colSpan={5}>{emptyMessage??"No matching observations in this window."}</td></tr>}</Table>
+  <td>{r.category}</td><td><button className="ws-link" onClick={e=>open(e.currentTarget,r)}>{fees?r.detail:r.summary}</button></td>
+ </tr>})}{!ordered.length&&<tr><td colSpan={5}>{emptyMessage??"No matching observations in this window."}</td></tr>}</Table>
  {!recent&&<small role="status">{shown} of {ordered.length} matching records</small>}
  </>;
 }

@@ -784,3 +784,5 @@
 @media (max-width: 760px) {
   .ta-research header { grid-template-columns: minmax(0, 1fr); }
 }
+
+.ta-chart-placeholder{min-height:var(--ta-chart-height,clamp(300px,64dvh,510px));display:grid;place-items:center;color:var(--astra-muted);text-align:center}

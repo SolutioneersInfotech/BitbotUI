@@ -8,7 +8,7 @@ export default function Marketplace({route}:{route:string}) {
     const [category,setCategory]=useState(""),[search,setSearch]=useState("");
     return <div className="terminal-page futures-terminal futures-stack">
         <Header title={route==="/markets"?"Markets":"Strategies"} description="Explore synthetic PAPER capabilities."/>
-        <FuturesData query={query}>{data=><>
+        <FuturesData readOnly query={query}>{data=><>
             <p className="terminal-mode">PAPER · {data.origin} · Simulated execution</p>
             <section className="futures-panel futures-form-grid" aria-label="Catalogue filters">
                 <label>Category<select value={category} onChange={e=>setCategory(e.target.value)}>

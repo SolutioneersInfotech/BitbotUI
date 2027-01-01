@@ -12,7 +12,7 @@ export type BacktestPeriod=components["schemas"]["StrategyBacktestPeriod"];
 export type BacktestBoard=components["schemas"]["StrategyBacktestBoard"];
 export type BacktestState=
  | {kind:"loading"|"denied"|"unavailable"|"error";refreshing?:false}
- | {kind:"board";board:BacktestBoard;refreshing:boolean};
+ | {kind:"board";board:BacktestBoard;refreshing:boolean;refreshFailed?:boolean};
 
 export function isPeriodId(value:string):value is PeriodId {
  return lookbacks.some(p=>p.id===value);

@@ -38,9 +38,10 @@ export function useTestnetSync(available:boolean){
         const changed=()=>{
             const next=delivery.snapshot().testnet;
             if(next===previous)return;
+            const evidenceChanged=next?.digest!==previous?.digest||!previous||!next||Date.now()-previous.at>=11000;
             previous=next;
             setStreaming(!!next);
-            refresh();
+            if(evidenceChanged)refresh();
         };
         const release=delivery.listen(changed);
         if(available)delivery.requestTestnet(true);

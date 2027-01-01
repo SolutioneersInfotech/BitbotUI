@@ -9,3 +9,10 @@
  .astra-launch .astra-candle:last-child{animation-delay:.36s}
 }
 @keyframes price-beat{50%{transform:translateY(-3px);opacity:.46}}
+
+.astra-launch-overlay{background:color-mix(in srgb,var(--astra-bg) 36%,transparent);z-index:1000}
+.astra-launch-card{display:grid;place-items:center;gap:8px}
+.astra-launch-overlay .astra-launch-card{background:var(--astra-bg);border:1px solid var(--astra-muted);border-radius:16px;padding:24px 32px;box-shadow:0 16px 48px #0005}
+
+.astra-launch-secure{z-index:2147483647}
+body:has(> .astra-launch-secure)>:not(.astra-launch-secure){visibility:hidden!important;pointer-events:none!important}

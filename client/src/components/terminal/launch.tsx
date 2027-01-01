@@ -1,4 +1,5 @@
-import {Component,type ReactNode,useEffect,useState} from "react";
+import {Component,type ReactNode,useEffect,useLayoutEffect,useState} from "react";
+import {createPortal} from "react-dom";
 import "./launch.css";
 
 export function AstraGlyph(){
@@ -12,17 +13,36 @@ export function AstraGlyph(){
   </svg>;
 }
 
-export function Launch({message}:{message:string}){
+let blockingCount=0;
+let observer:MutationObserver|undefined;
+const priorInert=new Map<HTMLElement,boolean>();
+function blockBackground(){
+  for(const node of Array.from(document.body.children)){
+    if(!(node instanceof HTMLElement)||node.matches(".astra-launch-overlay,.astra-launch-secure"))continue;
+    if(!priorInert.has(node))priorInert.set(node,node.inert);
+    node.inert=true;
+  }
+}
+export function Launch({message,overlay=false,secure=false}:{message:string;overlay?:boolean;secure?:boolean}){
   const [slow,setSlow]=useState(false);
   useEffect(()=>{
     const timer=setTimeout(()=>setSlow(true),15000);
     return ()=>clearTimeout(timer);
   },[]);
-  return <div className="astra-launch" role="status">
-    <AstraGlyph/><strong>TradeAstra</strong>
+  useLayoutEffect(()=>{
+    if(!overlay&&!secure)return;
+    if(blockingCount++===0){observer=new MutationObserver(blockBackground);observer.observe(document.body,{childList:true});}
+    blockBackground();
+    return ()=>{if(--blockingCount===0){observer?.disconnect();observer=undefined;
+      priorInert.forEach((prior,node)=>{node.inert=prior;});
+      priorInert.clear();}};
+  },[overlay,secure]);
+  const content=<div className={"astra-launch"+(secure?" astra-launch-secure":overlay?" astra-launch-overlay":"")} role="status" aria-live="polite">
+    <div className="astra-launch-card"><AstraGlyph/><strong>TradeAstra</strong>
     {slow?<><p>Taking longer than expected. Check your connection.</p>
-      <button className="terminal-button" onClick={()=>location.reload()}>Reload workspace</button></>:<p>{message}</p>}
+      <button className="terminal-button" onClick={()=>location.reload()}>Reload workspace</button></>:<p>{message}</p>}</div>
   </div>;
+  return overlay||secure?createPortal(content,document.body):content;
 }
 
 // A rejected lazy import bypasses Suspense. Never show raw exception text.

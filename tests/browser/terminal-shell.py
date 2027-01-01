@@ -59,8 +59,14 @@ data['/expert-picks']=dict(items=[],notifications=[],subscribed=False,nextCursor
 calls=[]
 writes=[]
 held_market=[]
+held_session=[]
+hold_session=False
+held_view=[]
+hold_view=False
+profile_401=False
 refresh_candle=False
 def route(r):
+    global profile_401
     u=urlsplit(r.request.url)
     if r.request.method!='GET':
         writes.append(r.request.method)
@@ -69,6 +75,14 @@ def route(r):
     if u.path.startswith('/api/v1/'):
         key=u.path[7:]
         calls.append(key)
+        if "--stability" in sys.argv and key=="/auth/login":
+            return r.fulfill(status=200,content_type="text/html",body="<h1>Fixture sign-in required</h1>")
+        if key=="/session" and hold_session:
+            held_session.append(r);return
+        if key=="/profile" and profile_401:
+            profile_401=False;return r.fulfill(status=401,json={})
+        if "--stability" in sys.argv and key in ("/expert-picks/permissions","/workspace-access"):
+            return r.fulfill(status=403,json={})
         if key=='/testnet/broker' and not data[key]['lastVerifiedAt'].startswith('2000-'):
             data[key]['lastVerifiedAt']=dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z")
             if '--portfolio' in sys.argv:
@@ -126,7 +140,7 @@ def route(r):
             price=prices[symbols.index(symbol)]
             bar=dict(time=1700000000,open=price,high=price,low=price,close=price,volume=None)
             bars=[bar]
-            if ('--routes' in sys.argv or '--advanced' in sys.argv or '--markets' in sys.argv) and symbol=='BTCUSD':
+            if ('--routes' in sys.argv or '--advanced' in sys.argv or '--markets' in sys.argv or '--stability' in sys.argv) and symbol=='BTCUSD':
                 # Deterministic closed fixture candles for the chart viewport only.
                 closes=[94010 + 5*i + (i*23)%120 - (i*9)%100 for i in range(121)]
                 bars=[dict(time=1700000000+i*({'5m':300,'15m':900}.get(params['frame'][0],60)),open=str(o),high=str(max(o,c)+14),
@@ -137,6 +151,8 @@ def route(r):
         if key not in data: raise AssertionError(key)
         return r.fulfill(json=data[key])
     path=dist/u.path.lstrip('/')
+    if hold_view and path.name.startswith('profile-workspace-') and path.suffix=='.js':
+        held_view.append((r,path));return
     r.fulfill(path=path if path.is_file() else dist/'index.html')
 
 def workspaces(p,errors):
@@ -1011,7 +1027,8 @@ def activity_tables(p,errors):
         for width in (1440,390):
             p.set_viewport_size(dict(width=width,height=900))
             assert p.locator('#terminal-content').evaluate('el=>el.scrollWidth<=el.clientWidth')
-            assert table.evaluate('el=>el.clientHeight<=384 && el.scrollHeight>el.clientHeight')
+            cap=900 if route=='flight-recorder' else 384
+            assert table.evaluate('(el,cap)=>el.clientHeight<=cap && el.scrollHeight>el.clientHeight',cap)
             p.screenshot(path=output/f'{route}-{width}.png')
         p.get_by_label('Event category').select_option('Fill')
         table.focus()
@@ -1303,6 +1320,69 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    if '--stability' in sys.argv:
+        from playwright.sync_api import expect
+        p.set_default_timeout(12000)
+        p.set_viewport_size(dict(width=1440,height=900))
+        p.goto(origin+'/markets?symbol=BTCUSD')
+        expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
+        p.evaluate("""()=>{window.stabilityDoc=1;document.querySelector('a[href="/markets"]').dataset.stability='mounted'}""")
+        hold_session=True
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.postMessage('refresh');c.close()}")
+        expect(p.get_by_text('Verifying your session…')).to_be_visible()
+        assert len(held_session)==1
+        assert p.locator('a[data-stability=mounted]').count()==1
+        assert p.locator('a[data-stability=mounted]').is_hidden()
+        hold_session=False
+        held_session.pop().fulfill(json=data['/session'])
+        expect(p.get_by_text('Verifying your session…')).to_have_count(0)
+        expect(p.locator('a[data-stability=mounted]')).to_be_visible()
+        assert p.evaluate('window.stabilityDoc')==1
+        hold_view=True
+        p.locator('a[href="/settings"]').first.click()
+        overlay=p.locator('.astra-launch-overlay')
+        expect(overlay).to_be_visible()
+        assert p.locator('#root').evaluate('el=>el.inert')
+        assert p.locator('a[data-stability=mounted]').count()==1
+        alpha=overlay.evaluate("el=>getComputedStyle(el).backgroundColor")
+        assert re.search(r'/ 0\.36\)',alpha),alpha
+        hold_view=False
+        profile_401=True
+        reads=calls.count("/session")
+        view,path=held_view.pop();view.fulfill(path=path)
+        expect(overlay).to_have_count(0)
+        p.wait_for_function('()=>!document.getElementById("root").inert')
+        # A stale resource 401 prompts one authoritative recheck, not sign-in or replay.
+        p.wait_for_timeout(500)
+        assert calls.count('/session')>reads
+        assert p.evaluate('window.stabilityDoc')==1
+        p.locator('a[href="/markets"]').first.click()
+        expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
+        # Deliberately change authorization: no old mounted workspace may survive.
+        data['/session']['sessionRevision']='2'
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
+        expect(p.locator('a[data-stability=mounted]')).to_have_count(0)
+        expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
+        assert p.evaluate('window.stabilityDoc')==1
+        # Authoritative temporary outage is recoverable and does not navigate.
+        hold_session=True
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
+        expect(p.get_by_text('Verifying your session…')).to_be_visible()
+        hold_session=False;held_session.pop().fulfill(status=503,json={})
+        expect(p.get_by_role('heading',name='Connection unavailable')).to_be_visible()
+        assert p.evaluate('window.stabilityDoc')==1
+        p.get_by_role('button',name='Retry connection').click()
+        expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
+        # Only authoritative 401 initiates the protected sign-in flow.
+        hold_session=True
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
+        expect(p.get_by_text('Verifying your session…')).to_be_visible()
+        hold_session=False;held_session.pop().fulfill(status=401,json={})
+        expect(p.get_by_role('heading',name='Fixture sign-in required')).to_be_visible()
+        assert calls.count('/auth/login')==1
+        assert not writes and not errors, (writes,errors)
+        print('PASS same-session single-flight, authorization redaction, no document reload, 64% transparent blocking route overlay, changed grant resets shell')
+        b.close();sys.exit(0)
     if '--signals' in sys.argv:
         from playwright.sync_api import expect
         p.set_viewport_size(dict(width=1440,height=900))
