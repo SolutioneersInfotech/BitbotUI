@@ -508,8 +508,9 @@ def workspaces(p,errors):
                 assert not button("Start").count()
                 expect(p.get_by_text("Quarantined",exact=True).last).to_be_visible()
             if path=='/risk':
-                alerts,margin,exposure=[p.get_by_role('heading',name=name,exact=True).locator('..').bounding_box()
-                                        for name in ('Needs attention','Blocked margin by wallet','Exchange exposure')]
+                alerts,exposure=[p.get_by_role('heading',name=name,exact=True).locator('..').bounding_box()
+                                 for name in ('Needs attention','Exchange exposure')]
+                margin=p.locator('.risk-allocation').filter(has=p.get_by_role('heading',name='Blocked margin by wallet')).bounding_box()
                 assert margin['y']+margin['height']<alerts['y']
                 assert alerts['y']+alerts['height']<exposure['y']
                 assert abs(margin['width']-exposure['width'])<1

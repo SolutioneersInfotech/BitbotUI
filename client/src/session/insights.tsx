@@ -61,7 +61,7 @@ export function StrategyCatalogue({items,mode,ready,state,period,selectPeriod,re
   </div>
  </section>;
 }
-export function WalletMargins({balances}:{balances:Account["balances"]}){
+export function WalletMargins({balances,additional=false}:{balances:Account["balances"];additional?:boolean}){
  const chips=balances.map(b=>{
   const ratio=usage(b.blockedMargin,b.balance);
   if(!ratio)return null;
@@ -73,21 +73,25 @@ export function WalletMargins({balances}:{balances:Account["balances"]}){
  }).filter(Boolean);
  if(!chips.length)return null;
  return <div className="portfolio-margin">
-  <span>Blocked margin</span>
+  {!additional&&<span>Blocked margin</span>}
   <ul aria-label="Blocked margin by wallet">{chips}</ul>
  </div>;
 }
 function Allocation({account}:{account:Account}){
- const wallets=account.balances.map(b=>({wallet:b,ratio:usage(b.blockedMargin,b.balance)}));
- const calculable=wallets.filter(w=>w.ratio!==null),unavailable=wallets.filter(w=>w.ratio===null);
- return <section className="ws-panel risk-allocation"><h2>Blocked margin by wallet</h2>
-  {calculable.map(({wallet:b,ratio})=><div key={b.asset}><p>{b.asset} · {amount(b.blockedMargin)} / {amount(b.balance)} · {ratio}</p>
-   <meter aria-label={b.asset+" margin utilization"} max={100} value={parseFloat(ratio!)}/></div>)}
-  {unavailable.length>0&&<div role="group" aria-label="Wallet ratios unavailable"><p>Margin utilization unavailable for {unavailable.length} reported wallet{unavailable.length===1?"":"s"}.</p>
-   {unavailable.map(({wallet:b})=><p key={b.asset}>{b.asset} · Blocked {amount(b.blockedMargin)} / Balance {amount(b.balance)} · Ratio unavailable</p>)}
-  </div>}
-  {!wallets.length&&<p>No wallet balances reported.</p>}
-  <small>Blocked margin divided by reported balance, truncated to two decimal places. No currency conversion.</small></section>;
+ const first=account.balances.findIndex(b=>usage(b.blockedMargin,b.balance)!==null);
+ if(first<0)return null;
+ const wallet=account.balances[first];
+ const ratio=usage(wallet.blockedMargin,wallet.balance)!;
+ return <section className="ws-panel risk-allocation">
+  <div className="risk-margin-header">
+   <h2>Blocked margin by wallet</h2>
+   <WalletMargins additional balances={account.balances.slice(first+1)}/>
+  </div>
+  <div>
+   <p>{wallet.asset} · {amount(wallet.blockedMargin)} / {amount(wallet.balance)} · {ratio}</p>
+   <meter aria-label={wallet.asset+" margin utilization"} max={100} value={parseFloat(ratio)}/>
+  </div>
+ </section>;
 }
 export function usage(part:string|null,total:string|null){
  if(!part||!total||![part,total].every(x=>/^\d+(\.\d+)?$/.test(x)))return null;
