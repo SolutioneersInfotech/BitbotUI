@@ -656,6 +656,25 @@ def advanced(p,errors):
     expect(p.locator('.ta-canvas canvas').first).to_be_visible()
     p.wait_for_timeout(500)
     p.screenshot(path=output/'desktop.png')
+    # Read only the hovered pane at the crosshair's candle.
+    legend=p.locator('.ta-legend')
+    assert legend.bounding_box()['height']<=1
+    tip=p.locator('.ta-indicator-focus [role=tooltip]')
+    panes=p.locator('.ta-canvas tr:has(canvas)')
+    price=panes.first.bounding_box()
+    for offset in range(4,int(price['height']),8):
+        p.mouse.move(price['x']+price['width']*.62,price['y']+offset)
+        if tip.count():break
+    expect(tip).to_have_text(re.compile(r'^(BB |Fast EMA|Slow EMA)'))
+    for index,label in [(1,'RSI'),(2,'MACD'),(3,'Volume')]:
+        panes.nth(index).hover()
+        expect(tip).to_contain_text(label)
+        if label=='Volume':
+            expect(tip.locator('b')).to_have_text(p.locator('.ta-ohlc b span').inner_text())
+        assert tip.evaluate('e=>e.closest(".ta-canvas").getBoundingClientRect().right>=e.getBoundingClientRect().right')
+    p.mouse.move(0,0)
+    expect(tip).to_have_count(0)
+    print('PASS indicator hover, volume at cursor and dismissal')
     for kind in ['Line','Area','Candles']:
         p.get_by_label('Chart type').select_option(kind)
         expect(p.locator('.ta-canvas canvas').first).to_be_visible()

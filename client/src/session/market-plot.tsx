@@ -12,6 +12,7 @@ import {
   CrosshairMode,
   type UTCTimestamp,
   type IChartApi,
+  type MouseEventParams,
 } from "lightweight-charts";
 import { useTerminalTheme } from "@/components/terminal/theme";
 import { calculate, type Study } from "./studies";
@@ -23,6 +24,11 @@ export type Report = Models["TestnetBotReport"];
 const green = "#12b39a",
   red = "#f05c73";
 const time = (b: Bar) => b.time as UTCTimestamp;
+type IndicatorHit = {
+  label: string; color: string; value: number;
+  x: number; y: number; top: number; width: number; height: number;
+};
+
 export default function Plot({
   bars,
   onOlder,
@@ -50,6 +56,7 @@ export default function Plot({
     api = useRef<IChartApi | null>(null);
   const { theme } = useTerminalTheme();
   const [hover, setHover] = useState<number>();
+  const [hit, setHit] = useState<IndicatorHit>();
   const model = useMemo(
     () => studies.filter((s) => s.on).map((s) => ({ ...s, lines: calculate(bars, step, s) })),
     [bars, studies, step],
@@ -102,9 +109,11 @@ export default function Plot({
             priceLineVisible: false,
             lastValueVisible: s.pane,
           };
-          return l.histogram
+          const series = l.histogram
             ? chart.addSeries(HistogramSeries, options, index)
-            : chart.addSeries(LineSeries, { ...options, lineWidth: 1 }, index);
+            : chart.addSeries(LineSeries, { ...options, lineWidth: 1, crosshairMarkerVisible: false }, index);
+          const name = s.name === "MACD" && l.name !== s.name ? "MACD " + l.name : l.name;
+          return { series, index, label: [name, s.params.join("/")].join(" ").trim(), color: l.color };
         });
       });
     chart.panes()[0].setStretchFactor(3.5);
@@ -151,7 +160,7 @@ export default function Plot({
       })));
       models.forEach((s, i) =>
         s.lines.forEach((l, j) => {
-          const layer = layers[i][j];
+          const layer = layers[i][j].series;
           if (!["ADX", "RSI", "Volume"].includes(s.name)) {
             const digits = s.pane ? Math.min(12, precision + 2) : precision;
             layer.applyOptions({ priceFormat: { ...priceFormat, precision: digits, minMove: 10 ** -digits } });
@@ -181,13 +190,56 @@ export default function Plot({
       else scale.fitContent();
       checkEdge();
     };
-    const move = ({ time: t }: { time?: unknown }) => setHover(typeof t === "number" ? t : undefined);
+    const indicators = layers.flat();
+    type Layer = typeof indicators[number]["series"];
+    let highlighted: Layer | undefined;
+    function highlight(next?: Layer) {
+      if (highlighted === next) return;
+      const previous = highlighted;
+      highlighted = next;
+      if (previous?.seriesType() === "Line") previous.applyOptions({ lineWidth: 1 });
+      if (next?.seriesType() === "Line") next.applyOptions({ lineWidth: 3 });
+    }
+    function move({ time: t, point, paneIndex, seriesData }: MouseEventParams) {
+      setHover(typeof t === "number" ? t : undefined);
+      const pane = paneIndex === undefined ? undefined : chart.panes()[paneIndex];
+      const element = pane?.getHTMLElement();
+      const x = typeof t === "number" ? scale.timeToCoordinate(t) : null;
+      if (!point || !pane || !element || x === null || !host.current) {
+        highlight();
+        return setHit(undefined);
+      }
+
+      // Price overlays share the candle pane. Only pick a nearby line there.
+      // Oscillator panes report the closest component at the cursor's bar.
+      let distance = paneIndex === 0 ? 10 : Infinity;
+      let selected: Layer | undefined;
+      let nearest: IndicatorHit | undefined;
+      for (const { series, index, label, color } of indicators) {
+        if (index !== paneIndex) continue;
+        const datum = seriesData.get(series);
+        if (!datum || !("value" in datum) || typeof datum.value !== "number") continue;
+        const y = series.priceToCoordinate(datum.value);
+        if (y === null || y < 0 || y > pane.getHeight() || Math.abs(y - point.y) >= distance) continue;
+        distance = Math.abs(y - point.y);
+        selected = series;
+        nearest = {
+          label, value: datum.value, color: typeof datum.color === "string" ? datum.color : color,
+          x, y, width: chart.paneSize(index).width, height: pane.getHeight(),
+          top: element.getBoundingClientRect().top - host.current.getBoundingClientRect().top,
+        };
+      }
+      highlight(selected);
+      setHit(nearest);
+    }
     chart.subscribeCrosshairMove(move);
     return () => {
       clearTimeout(timer);
       scale.unsubscribeVisibleLogicalRangeChange(checkEdge);
       range.current = scale.getVisibleRange();
       chart.unsubscribeCrosshairMove(move);
+      setHit(undefined);
+      setHover(undefined);
       pins.detach();
       chart.remove();
       api.current = null;
@@ -238,8 +290,8 @@ export default function Plot({
           </button>
         </div>
       </div>
-      <div className="ta-row ta-legend">
-        {signals && <span>{signals.filter(event => event.time === b.time).map(event => event.text).join(" · ") || "No signal"}</span>}
+      {signals && <div className="ta-signal-readout">{signals.filter(event => event.time === b.time).map(event => event.text).join(" · ") || "No signal"}</div>}
+      <div className="ta-legend sr-only">
         {model.map((s) => (
           <span key={s.name} style={{ borderLeft: "3px solid " + s.color }}>
             {s.name} {s.params.join("/")} ·{" "}
@@ -260,7 +312,19 @@ export default function Plot({
           minHeight: expanded ? `calc(36px + ${priceHeight} * ${1 + paneCount / 3.5})`
             : 200 + paneCount * 92,
         }}
-      />
+      >
+        {hit && <div className="ta-indicator-focus" style={{ top: hit.top, width: hit.width, height: hit.height, color: hit.color }}>
+          <i style={{ left: hit.x, top: hit.y }} />
+          <div role="tooltip" style={{
+            left: hit.x > hit.width / 2 ? undefined : hit.x + 12,
+            right: hit.x > hit.width / 2 ? hit.width - hit.x + 12 : undefined,
+            top: Math.max(2, Math.min(hit.height - 48, hit.y - 22)),
+            borderColor: hit.color,
+          }}>
+            {hit.label}<b>{Number(hit.value.toPrecision(8))}</b>
+          </div>
+        </div>}
+      </div>
     </div>
   );
 }
