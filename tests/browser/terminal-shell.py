@@ -105,6 +105,19 @@ def route(r):
             from urllib.parse import parse_qs
             params=parse_qs(u.query)
             symbol=params['symbol'][0]
+            if '--signals' in sys.argv:
+                import math
+                cut=int(now.timestamp())//300*300
+                end=int(params.get('before',[cut])[0])
+                index=(end-cut)//300+200
+                bars=[]
+                cents=10000
+                for i in range(index):
+                    cents+=8+round(math.sin(i)*36)
+                    if i>=index-160:
+                        bars.append(dict(time=cut+(i-200)*300,open=str((cents-8)/100),close=str(cents/100),
+                            high=str(cents/100+1),low=str(cents/100-1),volume=str(10+i%13)))
+                return r.fulfill(json=dict(source='DELTA_INDIA_TESTNET',symbol=symbol,frame=params['frame'][0],bars=bars))
             if 'before' in params:
                 return r.fulfill(json=dict(source='DELTA_INDIA_TESTNET',symbol=symbol,frame=params['frame'][0],bars=[]))
             if '--advanced' in sys.argv and symbol=='ETHUSD' and not held_market:
@@ -1223,6 +1236,41 @@ with sync_playwright() as pw:
     p.set_default_timeout(3500)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    if '--signals' in sys.argv:
+        from playwright.sync_api import expect
+        p.set_viewport_size(dict(width=1440,height=900))
+        p.goto(origin+'/')
+        p.get_by_role('button',name='Skip tour').click()
+        chart=p.get_by_label('Chart instrument',exact=True)
+        chart.select_option('ETHUSD')
+        nav=p.locator('a[href="/analysis"]').first
+        nav.click()
+        expect(chart).to_have_value('ETHUSD')
+        p.locator('a[href="/markets"]').first.click()
+        p.get_by_role('button',name='SOLUSD',exact=True).click()
+        nav.click()
+        expect(chart).to_have_value('SOLUSD')
+        p.get_by_role('button',name='Analyze',exact=True).click()
+        report=p.get_by_role('region',name='Technical analysis results')
+        expect(report).to_contain_text('Buy')
+        expect(report).to_contain_text('Target 2')
+        expect(report).to_contain_text('MACD ↑')
+        for width in (1440,390):
+            p.set_viewport_size(dict(width=width,height=900))
+            p.wait_for_timeout(250)
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            assert report.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            p.screenshot(path=output/f'research-{width}.png')
+            p.get_by_role('button',name='View evidence',exact=False).click()
+            expect(report.get_by_text('Indicator evidence')).to_be_in_viewport()
+            p.screenshot(path=output/f'evidence-{width}.png')
+            p.locator('#terminal-content').evaluate('el=>el.scrollTop=0')
+        chart.select_option('ETHUSD')
+        expect(report).to_have_count(0)
+        assert not errors and not writes,(errors,writes)
+        print('PASS instrument handoff, history, signals, responsive evidence and reset')
+        b.close()
+        sys.exit(0)
     if '--ticker' in sys.argv:
         ticker(p,errors)
         b.close()

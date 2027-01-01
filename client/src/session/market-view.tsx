@@ -3,7 +3,9 @@ import { MarketIntelligence } from "./market-intelligence";
 import type { Choice } from "./workspace-selection";
 import { type ComponentProps, useMemo, useEffect, useState, useRef, lazy, Suspense } from "react";
 import { Link, useSearchParams } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { analyzeChart, historyBudget } from "./chart-research";
+import { ResearchPanel } from "./chart-research-panel";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQuotes, useQuoteTime } from "./ticker";
 import { useSessionFoundation } from "./provider";
 import { DataState } from "@/components/terminal/states";
@@ -17,7 +19,7 @@ import "./market-view.css";
 
 const Plot = lazy(() => import("./market-plot"));
 // Keyed by scope, symbol and resolution. Live polling only refreshes the head.
-function HistoryPlot({ symbol, frame, bars: head, ...props }: ComponentProps<typeof Plot> & {symbol:string; frame:Frame}) {
+function HistoryPlot({ symbol, frame, bars: head, research, failed, tick, ...props }: ComponentProps<typeof Plot> & {symbol:string; frame:Frame; research:boolean; failed:boolean; tick?:string}) {
   const { workspace } = useSessionFoundation();
   const [retained, retain] = useState<Bar[]>([]);
   const [before, request] = useState<number>();
@@ -41,8 +43,36 @@ function HistoryPlot({ symbol, frame, bars: head, ...props }: ComponentProps<typ
       request(undefined);
     } else if (retained.length && retained !== bars) retain(bars);
   }, [page.data, before, retained, bars]);
+  const [pages, count] = useState(0);
+  const [elapsed, expire] = useState(0);
+  const deadline = (head[head.length-1].time + 2*props.step)*1000;
+  useEffect(() => {
+    if (!research || deadline <= Date.now()) return;
+    const timer = setTimeout(() => expire(deadline), deadline - Date.now() + 1);
+    return () => clearTimeout(timer);
+  }, [research, deadline]);
+  const stale = Math.max(elapsed, Date.now()) >= deadline;
+  const result = useMemo(() => research && !failed ?
+    analyzeChart(bars, props.step, props.studies, stale ? deadline : Date.now(), tick) : undefined,
+    [research, failed, bars, props.step, props.studies, stale, deadline, tick]);
+  const needsHistory = result?.need && !ended && pages < historyBudget;
+  useEffect(() => {
+    if (needsHistory && before === undefined) {
+      count(n => n+1);
+      request(bars[0].time);
+    }
+  }, [needsHistory, before, bars]);
+  const report = result?.report;
   return <>
-    <Plot {...props} bars={bars} onOlder={ended || before !== undefined ? undefined : () => request(bars[0].time)} />
+    {research && <div className="ta-signal-strip" role="status">
+      {report ? <><strong>{symbol} · {frame} · {report.verdict} · Closed candle</strong>
+        <button onClick={()=>document.getElementById("ta-evidence")?.scrollIntoView({block:"nearest"})}>View evidence ↓</button></>
+        : failed ? "Refresh failed. Waiting for verified candles." :
+        result?.need && (needsHistory || before !== undefined) && !page.isError ?
+          `Loading closed candles · ${bars.length} / ${result.need}` : result?.issue}
+    </div>}
+    <Plot signals={report?.signals} {...props} bars={bars} onOlder={ended || before !== undefined ? undefined : () => request(bars[0].time)} />
+    {report && <div id="ta-evidence"><ResearchPanel {...{report, symbol, frame, step:props.step}} /></div>}
     {bars.some((b, i) => i && b.time - bars[i - 1].time !== frames[frame]) &&
       <small>Gaps in history · studies restart after gaps</small>}
     {page.isError && <small>Earlier candles unavailable. <button onClick={() => void page.refetch()}>Retry</button></small>}
@@ -374,13 +404,25 @@ export default function MarketView({
   const ticks = new Map(instruments?.map(i => [i.symbol, i.tick]));
   const rows = q.data?.quotes ?? [],
     selected = params.get("symbol");
-  const symbol = fixed || selected || rows.find((r) => r.symbol === prefs.symbol)?.symbol || rows[0]?.symbol || "";
+  // Shared public feed selection. Fixed bot charts never publish their symbol.
+  const cache = useQueryClient();
+  const selectionKey = workspace.viewKey("public-chart-symbol");
+  const { data: shared } = useQuery<string>({
+    queryKey: selectionKey, enabled: false, gcTime: Infinity,
+  });
+  const symbol = fixed || selected || rows.find(r => r.symbol === shared)?.symbol || rows.find((r) => r.symbol === prefs.symbol)?.symbol || rows[0]?.symbol || "";
   // Snapshot consent before quotes arrive. A quote outage can temporarily
   // unmount the news panel without starting a new visit.
   const preferenceKey = newsScope && choice && marketNewsPreferenceKey(workspace.snapshot(), choice);
   const newsOpening = useMemo(() => newsScope && preferenceKey ?
     {scope: newsScope, preferenceKey, modeAtArrival: newsPreference(preferenceKey)} : undefined,
     [newsScope, preferenceKey, selected]);
+  const researchKey = JSON.stringify([selectionKey, symbol, frame]);
+  const [requested, analyze] = useState<string>();
+  const activeResearch = requested === researchKey;
+  useEffect(() => {
+    if (requested && !activeResearch) analyze(undefined);
+  }, [requested, activeResearch]);
   const current = rows.find((x) => x.symbol === symbol);
   const { stream: { delivery } } = useSessionFoundation();
   useEffect(() => {
@@ -408,6 +450,7 @@ export default function MarketView({
   }
   useEffect(() => {
     if (fixed || !current || !q.isSuccess) return;
+    if (shared !== symbol) cache.setQueryData(selectionKey, symbol);
     if (symbol !== prefs.symbol) {
       const next = { ...prefs, symbol };
       set(next);
@@ -418,7 +461,7 @@ export default function MarketView({
       updated.set("symbol", symbol);
       setParams(updated, { replace: true, state: window.history.state });
     }
-  }, [fixed, current, selected, symbol, q.isSuccess, params, setParams, prefs, key]);
+  }, [fixed, current, selected, symbol, q.isSuccess, params, setParams, prefs, key, shared, cache, selectionKey]);
   const history = useQuery({
     queryKey: workspace.viewKey("bars:" + symbol + ":" + frame),
     queryFn: () => workspace.marketBars(symbol, frame),
@@ -510,6 +553,11 @@ export default function MarketView({
   );
   const watchActions = !fixed && (
     <div className="ta-row ta-end">
+      {analysis && <button className="ta-analyze" aria-pressed={activeResearch} disabled={!last}
+        onClick={() => {
+          analyze(activeResearch ? undefined : researchKey);
+          if (!activeResearch && (history.isError || history.isStale)) void history.refetch({cancelRefetch:false});
+        }}><ChartNoAxesCombined size={15} aria-hidden="true"/>{activeResearch ? "Hide analysis" : "Analyze"}</button>}
       <button aria-label={favoriteLabel} title={favoriteLabel} aria-pressed={favorite} onClick={() => star(symbol)}>
         <Star size={16} fill={favorite ? "currentColor" : "none"}/>
       </button>
@@ -607,6 +655,7 @@ export default function MarketView({
                   <HistoryPlot
                     key={JSON.stringify([key, symbol, frame, bot?.id, bot?.instrumentId])}
                     {...{ symbol, frame, bars, studies, style, large: analysis }}
+                    research={analysis && activeResearch} failed={history.isError} tick={ticks.get(symbol)}
                     height={full ? undefined : chartHeight}
                     bot={fixed === symbol && bot?.symbol === symbol ? bot : undefined}
                     step={frames[frame]}
