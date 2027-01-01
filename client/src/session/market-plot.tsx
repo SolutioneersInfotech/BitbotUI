@@ -25,7 +25,7 @@ const green = "#12b39a",
   red = "#f05c73";
 const time = (b: Bar) => b.time as UTCTimestamp;
 type IndicatorHit = {
-  label: string; color: string; value: number;
+  label: string; color: string; value?: number; missing?: string[];
   x: number; y: number; top: number; width: number; height: number;
 };
 
@@ -115,7 +115,7 @@ export default function Plot({
             ? chart.addSeries(HistogramSeries, options, index)
             : chart.addSeries(LineSeries, { ...options, lineWidth: 1, crosshairMarkerVisible: false }, index);
           const name = s.name === "MACD" && l.name !== s.name ? "MACD " + l.name : l.name;
-          return { series, index, label: [name, s.params.join("/")].join(" ").trim(), color: l.color };
+          return { series, index, label: [name, s.params.join("/")].join(" ").trim(), color: l.color, missingLabel: s.name === "Volume" ? "Unavailable" : "Warm-up" };
         });
       });
     chart.panes()[0].setStretchFactor(3.5);
@@ -217,10 +217,14 @@ export default function Plot({
       let distance = paneIndex === 0 ? 10 : Infinity;
       let selected: Layer | undefined;
       let nearest: IndicatorHit | undefined;
-      for (const { series, index, label, color } of indicators) {
+      const missing: string[] = [];
+      for (const { series, index, label, color, missingLabel } of indicators) {
         if (index !== paneIndex) continue;
         const datum = seriesData.get(series);
-        if (!datum || !("value" in datum) || typeof datum.value !== "number") continue;
+        if (!datum || !("value" in datum) || typeof datum.value !== "number" || !Number.isFinite(datum.value)) {
+          missing.push(`${label} · ${missingLabel}`);
+          continue;
+        }
         const y = series.priceToCoordinate(datum.value);
         if (y === null || y < 0 || y > pane.getHeight() || Math.abs(y - point.y) >= distance) continue;
         distance = Math.abs(y - point.y);
@@ -230,6 +234,14 @@ export default function Plot({
           x, y, width: chart.paneSize(index).width, height: pane.getHeight(),
           top: element.getBoundingClientRect().top - host.current.getBoundingClientRect().top,
         };
+      }
+      // Keep visible absence evidence at the hovered candle; a partially
+      // initialized multi-line pane retains its numeric hit plus missing states.
+      if (missing.length) {
+        if (nearest) nearest.missing = missing;
+        else nearest = { label: "Indicator status", color: "var(--astra-muted)", missing,
+          x, y: Math.max(0, Math.min(pane.getHeight(), point.y)), width: chart.paneSize(paneIndex!).width,
+          height: pane.getHeight(), top: element.getBoundingClientRect().top - host.current.getBoundingClientRect().top };
       }
       highlight(selected);
       setHit(nearest);
@@ -319,14 +331,15 @@ export default function Plot({
         }}
       >
         {hit && !showValues && <div className="ta-indicator-focus" style={{ top: hit.top, width: hit.width, height: hit.height, color: hit.color }}>
-          <i style={{ left: hit.x, top: hit.y }} />
+          {hit.value !== undefined && <i style={{ left: hit.x, top: hit.y }} />}
           <div role="tooltip" style={{
             left: hit.x > hit.width / 2 ? undefined : hit.x + 12,
             right: hit.x > hit.width / 2 ? hit.width - hit.x + 12 : undefined,
             top: Math.max(2, Math.min(hit.height - 48, hit.y - 22)),
             borderColor: hit.color,
           }}>
-            {hit.label}<b>{Number(hit.value.toPrecision(8))}</b>
+            {hit.label}{hit.value !== undefined && <b>{Number(hit.value.toPrecision(8))}</b>}
+            {hit.missing?.map(message => <span className="ta-indicator-missing" key={message}>{message}</span>)}
           </div>
         </div>}
       </div>

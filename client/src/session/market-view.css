@@ -402,7 +402,8 @@
   line-height: 17px; font-size: 12px; width: max-content; max-width: calc(50% - 14px);
   overflow-wrap: anywhere;
 }
-.ta-indicator-focus b { display: block; }
+.ta-indicator-focus b, .ta-indicator-missing { display: block; }
+.ta-indicator-missing { color: var(--astra-muted); font-size: 11px; }
 .ta-bar .ta-end { flex: none; gap: 3px; }
 .ta-inner [data-radix-popper-content-wrapper] { z-index: 20 !important; }
 .ta-inner .ta-settings {

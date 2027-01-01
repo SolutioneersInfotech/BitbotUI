@@ -697,7 +697,19 @@ def advanced(p,errors):
     expect(legend).to_be_visible()
     values.click()
     expect(values).to_have_attribute('aria-expanded','false')
-    print('PASS indicator hover, volume at cursor, dismissal and keyboard disclosure')
+    # Fit all history and seek a warm-up candle in the selected MACD pane;
+    # whitespace must be visible as Warm-up rather than silently omitted.
+    button('Fit').click()
+    macd=panes.nth(2).bounding_box()
+    found_warmup=False
+    for pct in (0.01,0.02,0.04,0.06,0.08,0.10,0.12):
+        p.mouse.move(macd['x']+macd['width']*pct,macd['y']+macd['height']*.5)
+        if tip.count() and 'Warm-up' in tip.inner_text():
+            found_warmup=True
+            break
+    assert found_warmup, 'Expected visible MACD warm-up at an early candle'
+    p.mouse.move(0,0)
+    print('PASS indicator hover, volume at cursor, dismissal, warm-up and keyboard disclosure')
     for kind in ['Line','Area','Candles']:
         p.get_by_label('Chart type').select_option(kind)
         expect(p.locator('.ta-canvas canvas').first).to_be_visible()
