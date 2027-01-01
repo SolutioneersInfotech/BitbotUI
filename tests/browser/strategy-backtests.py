@@ -36,13 +36,13 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
     for width,height in [(1920,1080),(1440,900),(1280,800),(390,844)]:
         tenant,user,account=[str(uuid.uuid4()) for _ in range(3)]
-        state=dict(board=ready_board(),failure=None,allowed=True,mode="TESTNET",revision="1")
-        calls=[];writes=[];errors=[];strategy_calls=[]
+        state=dict(board=ready_board(),failure=None,allowed=True,mode="TESTNET",revision="1",history_pending=False,can_run=True)
+        calls=[];writes=[];errors=[];strategy_calls=[];history_reads=[]
         page=browser.new_page(viewport=dict(width=width,height=height),service_workers="block",reduced_motion="reduce")
         page.on("pageerror",lambda error:errors.append(str(error)))
         def fixture(key):
             if key=="/session":return dict(userId=user,tenantId=tenant,sessionRevision=state["revision"],csrfToken="x"*43,expiresAt=iso(now()+timedelta(hours=1)),
-                permissions=["account.read","bot.manage","audit.read"]+(["catalog.read","research.read"] if state["allowed"] else []))
+                permissions=["account.read","bot.manage","audit.read"]+(["catalog.read","research.read"]+(["research.run"] if state["can_run"] else []) if state["allowed"] else []))
             if key=="/tenants":return dict(items=[dict(tenantId=tenant,displayName="Isolated strategies fixture",state="active")])
             if key=="/broker-connections":return dict(items=[])
             if key.startswith("/modes/") and key.endswith("/accounts"):
@@ -73,9 +73,11 @@ with sync_playwright() as pw:
                 if r.request.method=="GET":
                     return r.fulfill(json=dict(datasets=[dict(id="archive",provider="Fixture",instrument="BTCUSD",quote="USD",frame="1d",
                         start="2024-01-01",end="2024-05-01",sha256="c"*64,feeBps=5,slippageBps=2,expiresAt=iso(now()+timedelta(days=1)))]))
-                assert r.request.method=="POST" and r.request.headers["x-csrf-token"]=="x"*43
+                assert state["can_run"] and r.request.method=="POST" and r.request.headers["x-csrf-token"]=="x"*43
                 body=r.request.post_data_json
                 assert body["id"]=="archive" and body["sha256"]=="c"*64
+                history_reads.append(body)
+                if state["history_pending"]:return r.fulfill(json={"status":"pending"})
                 bars=(datetime.fromisoformat(body["end"])-datetime.fromisoformat(body["start"])).days
                 metrics=dict(strategyId=ids[0],netPct=str(bars),drawdownPct="1",trades=3,winRate="33.33",profitFactor="2",
                     sharpe=None,sortino=None,holdout="-1",curve=[dict(time=1714435200,netPct="0"),dict(time=1714521600,netPct=str(bars))],
@@ -98,6 +100,48 @@ with sync_playwright() as pw:
         expect(page.get_by_role("heading",name="Strategies",exact=True)).to_be_visible(timeout=20000)
         lab=page.get_by_role("button",name="Synthetic LAB",exact=True)
         expect(page.get_by_text("Net return +30%",exact=True)).to_be_visible()
+        if width==1920:
+            # Analysts can inspect licensed coverage without triggering any POST.
+            state["can_run"]=False;prior=len(history_reads)
+            read_only=browser.new_page(viewport=dict(width=width,height=height),service_workers="block",reduced_motion="reduce")
+            read_only.route("**/*",route);read_only.goto(origin+"/strategies?mode=testnet")
+            expect(read_only.get_by_text("Historical data coverage is visible.",exact=False)).to_be_visible()
+            expect(read_only.get_by_role("combobox",name="Market and interval")).to_be_visible()
+            expect(read_only.get_by_role("combobox",name="Lookback")).to_have_count(0)
+            expect(read_only.get_by_text("Net return +30%",exact=True)).to_have_count(0)
+            assert len(history_reads)==prior
+            read_only.close();state["can_run"]=True
+            # A separate fresh page keeps fake-clock polling isolated from the normal fixture.
+            state["history_pending"]=True;history_reads.clear()
+            pending_page=browser.new_page(viewport=dict(width=width,height=height),service_workers="block",reduced_motion="reduce")
+            pending_page.on("pageerror",lambda error:errors.append(str(error)))
+            pending_page.route("**/*",route);pending_page.clock.install(time=now())
+            is_replay=lambda res:urlsplit(res.url).path=="/api/v1/strategy-backtests/history" and res.request.method=="POST"
+            with pending_page.expect_response(is_replay) as initial_pending:
+                pending_page.goto(origin+"/strategies?mode=testnet")
+            assert initial_pending.value.ok;pending_page.clock.run_for(50)
+            historical=pending_page.get_by_role("region",name="Historical market research")
+            assert len(history_reads)==1
+            initial_body=history_reads[0]
+            for count in range(2,41):
+                expect(historical.get_by_text("Preparing historical comparison…")).to_be_visible()
+                with pending_page.expect_response(is_replay) as next_read:
+                    pending_page.clock.fast_forward(5001)
+                assert next_read.value.ok;pending_page.clock.run_for(50)
+                assert len(history_reads)==count,history_reads
+                assert history_reads[-1]==initial_body
+            expect(historical.get_by_text("Replay still pending. Check again later.",exact=False)).to_be_visible()
+            expect(historical.get_by_role("button",name="Check again")).to_be_visible()
+            pending_page.clock.fast_forward(10001);assert len(history_reads)==40
+            state["history_pending"]=False
+            with pending_page.expect_response(is_replay) as requested:
+                historical.get_by_role("button",name="Check again").click()
+            assert requested.value.ok;pending_page.clock.run_for(50)
+            expect(pending_page.get_by_text("Net return +30%",exact=True)).to_be_visible()
+            pending_page.clock.fast_forward(10001);assert len(history_reads)==41
+            pending_page.close()
+            print("PASS 40 identical pending results, visible retry, bounded polling and manual recovery",flush=True)
+
         page.get_by_role("combobox",name="Lookback",exact=True).select_option("7")
         expect(page.get_by_text("Net return +7%",exact=True)).to_be_visible()
         page.get_by_role("combobox",name="Lookback",exact=True).select_option("0")

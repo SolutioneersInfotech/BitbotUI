@@ -13,6 +13,7 @@ export function useHistory(enabled:boolean,mode:string){
  const session=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
  const allowed=enabled&&mode==="testnet"&&session.phase==="ready"&&
   !!session.session?.permissions.includes("catalog.read")&&session.session.permissions.includes("research.read");
+ const canRun=allowed&&!!session.session?.permissions.includes("research.run");
  const scope=workspace.viewKey("strategy-history");
  const [selection,select]=useState("");
  const [period,setPeriod]=useState(30);
@@ -34,10 +35,10 @@ export function useHistory(enabled:boolean,mode:string){
  const length=interval?(Date.parse(interval.end)-Date.parse(interval.start))/day:0;
  const body=d&&interval&&length>=7&&length<=366?{id:d.id,sha256:d.sha256,start:interval.start,end:interval.end}:undefined;
  const [attempt,retry]=useState(0);
- const queryKey=[...scope,d,body,attempt];
- const query=useQuery({queryKey,enabled:!!body,gcTime:0,retry:false,staleTime:60000,
+ const queryKey=[...scope,d,body,attempt,canRun];
+ const query=useQuery({queryKey,enabled:canRun&&!!body,gcTime:0,retry:false,staleTime:60000,
   queryFn:async({signal})=>{
-   if(!body)throw Error("Missing historical window");
+   if(!canRun||!body)throw Error("Historical replay unavailable");
    const value=await workspace.replayHistory(body,signal);
    if(value.status==="ready"){
     const r=value.report;
@@ -49,23 +50,25 @@ export function useHistory(enabled:boolean,mode:string){
   },
   refetchInterval:q=>q.state.status==="success"&&q.state.data?.status==="pending"&&q.state.dataUpdateCount<40?5000:false,
   refetchIntervalInBackground:false});
- const result=body&&query.isSuccess?query.data:undefined;
+ // Observe the update clock even when identical pending bodies share data.
+ const readCount=query.dataUpdatedAt>0?(workspace.queries.getQueryState(queryKey)?.dataUpdateCount??0):0;
+ const result=canRun&&body&&query.isSuccess?query.data:undefined;
  const report=result?.status==="ready"?result.report:undefined;
  const reason=mode!=="testnet"?"PAPER uses different strategy rules. Historical comparisons cover TESTNET candle rules only.":
   !allowed?"Catalogue and research read access required.":catalogue.isError?"Cannot verify historical data access.":
   catalogue.isPending?"Checking data coverage…":!d?"No approved historical data for this workspace. Ask the workspace owner to connect a licensed archive.":null;
  if(reason||!d)return {controls:<p role="status">{reason} {allowed&&catalogue.isError&&<button onClick={()=>void catalogue.refetch()}>Retry</button>}</p>};
  const issue=query.isError?"Could not verify results. Check access and retry.":result?.status==="failed"?"Archive validation or replay failed. Contact the workspace owner.":
-  result?.status==="busy"?"Research queue full. Retry later.":result?.status==="pending"&&(workspace.queries.getQueryState(queryKey)?.dataUpdateCount??0)>=40?"Replay still pending. Check again later.":null;
+  result?.status==="busy"?"Research queue full. Retry later.":result?.status==="pending"&&readCount>=40?"Replay still pending. Check again later.":null;
  return {report,controls:<section aria-label="Historical market research" className="history-panel">
   <div className="history-options">
    <label>Market and interval<select value={d.id} onChange={e=>select(e.target.value)}>
     {datasets.map(x=><option key={x.id} value={x.id}>{x.instrument} · {x.frame} · {x.provider} · {x.quote}</option>)}
    </select></label>
-   <label>Lookback<select value={range} onChange={e=>setPeriod(Number(e.target.value))}>
+   {canRun&&<label>Lookback<select value={range} onChange={e=>setPeriod(Number(e.target.value))}>
     {periods.map(p=><option key={p} disabled={p>days} value={p}>{p} days</option>)}<option value={0}>Custom</option>
-   </select></label>
-   {!range&&<form className="history-options" key={key} onSubmit={e=>{
+   </select></label>}
+   {canRun&&!range&&<form className="history-options" key={key} onSubmit={e=>{
     e.preventDefault();const form=new FormData(e.currentTarget);
     apply({key,start:String(form.get("start")),end:String(form.get("end"))});
    }}>
@@ -74,7 +77,7 @@ export function useHistory(enabled:boolean,mode:string){
     <button className="terminal-button">Run backtest</button>
    </form>}
   </div>
-  <p role="status">{!body?"Choose 7–366 complete UTC days.":issue?<>{issue} <button onClick={()=>retry(n=>n+1)}>Check again</button></>:report?
+  <p role="status">{!canRun?"Historical data coverage is visible. Running or retrieving a replay requires research run access.":!body?"Choose 7–366 complete UTC days.":issue?<>{issue} <button onClick={()=>retry(n=>n+1)}>Check again</button></>:report?
    <>{report.start} → {report.end} (exclusive) · {report.bars} candles · Buy &amp; hold {pct(report.benchmark)} · Calculated {report.generatedAt.slice(0,16).replace("T"," ")} UTC</>:"Preparing historical comparison…"}</p>
   <details><summary>Hypothetical · {d.feeBps} bps fees + {d.slippageBps} bps slippage per side</summary>
    <p>Closed signals fill at the next open. Up to three units, fixed 2% stop and 4% target at close, exit at the final close. No funding, margin or liquidity model. These are research estimates, not account returns.</p>

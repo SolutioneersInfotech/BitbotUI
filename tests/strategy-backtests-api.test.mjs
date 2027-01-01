@@ -63,8 +63,11 @@ test("historical windows require both grants and never reuse a revoked workspace
  assert.throws(()=>workspace.strategyHistory(signal),WorkspaceAuthError);
  active=session(org,"2",["catalog.read","research.read"]);await workspace.refresh();
  assert.deepEqual(await workspace.strategyHistory(signal),{datasets:[]});
+ assert.throws(()=>workspace.replayHistory(body,signal),WorkspaceAuthError);
+ assert.equal(reads,1);
+ active=session(org,"3",["catalog.read","research.read","research.run"]);await workspace.refresh();
  assert.deepEqual(await workspace.replayHistory(body,signal),{status:"pending"});
- active=session(other,"3",["research.read"]);await workspace.refresh();
+ active=session(other,"4",["research.read"]);await workspace.refresh();
  assert.throws(()=>workspace.replayHistory(body,signal),WorkspaceAuthError);
  assert.equal(reads,2);
 });
