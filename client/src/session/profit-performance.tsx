@@ -25,7 +25,7 @@ function ScopedUnrealized({projection,performance}:{projection:ReturnType<typeof
     if(projection.state==="unverified_currency")return <small>{performanceReason.unverified_currency}</small>;
     if(projection.state==="flat"){
         const row=projection.byCurrency[0];
-        return row?<>{formatDecimal(row.unrealized.value," "+row.currency)} · No open positions</>:<small>Verified flat · Settlement denomination unavailable</small>;
+        return row?<>{formatDecimal(row.unrealized.value," "+row.currency)} · No open positions</>:<small>No open positions</small>;
     }
     if(projection.state!=="open_positions"||!projection.byCurrency.length)return "Unavailable";
     return <>{projection.byCurrency.map(({currency,unrealized})=>

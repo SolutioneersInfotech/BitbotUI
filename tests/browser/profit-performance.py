@@ -231,7 +231,7 @@ with sync_playwright() as pw:
         # than infer zero from the display-only empty inventory.
         metric=lambda:page.locator('.futures-metrics').get_by_text('Unrealized P&L',exact=True).locator('../dd')
         state.update(flat_mode="multi",cut=current_cut());page.goto(origin+"/?mode=testnet")
-        expect(metric()).to_have_text("Verified flat · Settlement denomination unavailable",timeout=15000)
+        expect(metric()).to_have_text("No open positions",timeout=15000)
         state.update(flat_mode="unknown",cut=current_cut());page.goto(origin+"/?mode=testnet")
         expect(metric()).to_contain_text("Settlement currency or contract terms are unverified",timeout=15000)
         state.update(flat_mode="multi",failure=404,cut=current_cut());page.goto(origin+"/?mode=testnet")
