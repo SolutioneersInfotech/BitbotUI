@@ -82,7 +82,7 @@ type NewsProps = { data?: Evidence; message?: string; search?: Search; opening?:
 
 // A frame change temporarily clears the technical query. Keep the current
 // display mounted within its authorized scope, including its search attribution.
-function ScopedNews({ updatedAt, ...props }: NewsProps & { updatedAt?: number }) {
+function ScopedNews({ updatedAt, ...props }: NewsProps & { updatedAt?: number; frame: Frame }) {
   const { data } = props;
   const [previous, setPrevious] = useState<{ revision: Evidence["revision"]; feed?: Evidence; received: number }>();
   useEffect(() => {
@@ -95,14 +95,19 @@ function ScopedNews({ updatedAt, ...props }: NewsProps & { updatedAt?: number })
   }, [data, updatedAt]);
   const feed = previous?.feed;
   const retained = !data && feed && reusableFeed(feed, previous.received) ? feed : undefined;
-  return <NewsPanel key={data?.revision ?? previous?.revision} {...props} data={data ?? retained}/>;
+  useEffect(() => {
+    if (data || !previous?.feed) return;
+    return watchFeedExpiry(previous.feed, previous.received,
+      () => setPrevious(current => current === previous ? {...current, feed: undefined} : current));
+  }, [data, previous]);
+  return <NewsPanel key={data?.revision ?? previous?.revision} {...props} data={data ?? retained} bridging={!data}/>;
 }
 
-function NewsPanel({ data, message, search, opening }: NewsProps) {
+function NewsPanel({ data, message, search, opening, bridging, frame }: NewsProps & { bridging: boolean; frame: Frame }) {
   // This is transient display state. Never give the search answer to QueryClient.
   const active = useRef<AbortController>();
   const panel = useRef<HTMLElement>(null);
-  const [result, show] = useState<NewsEvidence>();
+  const [result, show] = useState<NewsEvidence & { received: number; frame: Frame }>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   useEffect(() => {
@@ -129,7 +134,7 @@ function NewsPanel({ data, message, search, opening }: NewsProps) {
         setError("Instrument revision changed. Wait for the latest market data and retry.");
         return;
       }
-      show({ news, availability, asOf, revision });
+      show({ news, availability, asOf, revision, received: Date.now(), frame });
       setError(undefined);
     } catch (cause) {
       if (!task.signal.aborted) { show(undefined); setError(failure(cause)); }
@@ -158,8 +163,17 @@ function NewsPanel({ data, message, search, opening }: NewsProps) {
     };
   }, [opening, data, search]);
 
-  const newerFeed = data && result && data.asOf > result.asOf && data.news.state !== "unavailable";
-  const evidence = !result?.news.grounding && newerFeed ? data : result ?? data;
+  // Explicit search may return independently licensed article cards instead
+  // of grounding. Apply the same time limits to those during a frame bridge,
+  // without clearing a transient grounded answer or its required attribution.
+  const bridgingArticle = (bridging || result?.frame !== frame) && result?.news.state === "available" && !result.news.grounding;
+  useEffect(() => {
+    if (!bridgingArticle || !result) return;
+    return watchFeedExpiry(result, result.received, () => show(current => current === result ? undefined : current));
+  }, [bridgingArticle, result]);
+  const displayed = bridgingArticle && result && !reusableFeed(result, result.received) ? undefined : result;
+  const newerFeed = data && displayed && data.asOf > displayed.asOf && data.news.state !== "unavailable";
+  const evidence = !displayed?.news.grounding && newerFeed ? data : displayed ?? data;
   const news = evidence?.news;
   return <section ref={panel} className="ws-panel ta-news-panel" aria-busy={pending}>
     <div className="ta-intelligence-heading">
@@ -168,7 +182,7 @@ function NewsPanel({ data, message, search, opening }: NewsProps) {
         if (opening) markOpened(opening.scope);
         void requestNews();
       }}
-        newsLabel={pending ? "Searching…" : error || result?.news.state === "unavailable" ? "Retry news" : "Search news"}/>}
+        newsLabel={pending ? "Searching…" : error || displayed?.news.state === "unavailable" ? "Retry news" : "Search news"}/>}
     </div>
     {error && <p role="status">{error}</p>}
     {pending && news?.state === "unavailable" ? <p role="status">Searching for recent news…</p> : news?.grounding ? (
@@ -183,7 +197,7 @@ function NewsPanel({ data, message, search, opening }: NewsProps) {
           <small>{explanation(evidence.availability.ai, "AI analysis")}</small>}
         {news.state === "empty" ? <p>No matching recent articles.</p> :
           <NewsCards stories={news.items}/>}
-      </> : !result && search && !message && data?.availability?.news === "grounding_display_required" ?
+      </> : !displayed && search && !message && data?.availability?.news === "grounding_display_required" ?
         <p>Choose Search news for recent coverage from Google Search.</p> :
         <p>{message ?? explanation(evidence?.availability?.news, "News") ?? "Verified news unavailable for this instrument."}</p>}
   </section>;
@@ -229,21 +243,47 @@ export function IntelligencePanels({ data, updatedAt, message, frame, scope, sea
       {control?.unsaved && <small role="status">Timeframe changed for this view only. Browser storage is unavailable.</small>}
       {tech ? <SentimentGauges technical={tech} observed={localObservation(tech.observedAt)} stale={data?.technicalState === "stale" || Date.now() >= deadline}/> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
     </section>
-    <ScopedNews key={scope} updatedAt={updatedAt} data={data} message={message} search={search} opening={opening}/>
+    <ScopedNews key={scope} frame={frame} updatedAt={updatedAt} data={data} message={message} search={search} opening={opening}/>
   </div>;
 }
 
 // Reuse only short-lived, independently licensed articles on a return visit.
 // Never extend the server's 15-minute observation or 48-hour publication window.
 const returnWindow = 30_000;
-export function reusableFeed(data: Evidence | undefined, updated: number, now = Date.now()) {
-  const news = data?.news;
-  return now >= updated && now - updated < returnWindow && news?.state === "available" &&
-    !news.grounding && news.observedAt !== null && now >= news.observedAt &&
-    now - news.observedAt < 900_000 && news.items.length > 0 && news.items.every(item => {
-      const age = now - Date.parse(item.publishedAt);
-      return age >= 0 && age < 48 * 3600_000;
-    });
+const observationWindow = 900_000;
+const publicationWindow = 48 * 3600_000;
+function feedExpiry(data: Pick<Evidence, "news">, updated: number) {
+  const observedExpiry = data.news.observedAt === null ? 0 : data.news.observedAt + observationWindow;
+  return data.news.items.reduce((earliest, item) => Math.min(earliest, Date.parse(item.publishedAt) + publicationWindow),
+    Math.min(updated + returnWindow, observedExpiry));
+}
+export function reusableFeed(data: Pick<Evidence, "news"> | undefined, updated: number, now = Date.now()) {
+  if (!data) return false;
+  const news = data.news;
+  return now >= updated && news.state === "available" && !news.grounding &&
+    news.observedAt !== null && now >= news.observedAt && news.items.length > 0 &&
+    news.items.every(item => now >= Date.parse(item.publishedAt)) &&
+    now < feedExpiry(data, updated);
+}
+
+function watchFeedExpiry(feed: Pick<Evidence, "news">, received: number, onExpire: () => void) {
+  let timer: ReturnType<typeof setTimeout>;
+  const expire = () => {
+    clearTimeout(timer);
+    // Recheck the clock on wake, including after background throttling.
+    const now = Date.now();
+    if (!reusableFeed(feed, received, now)) {
+      onExpire();
+      return;
+    }
+    timer = setTimeout(expire, feedExpiry(feed, received) - now);
+  };
+  expire();
+  document.addEventListener("visibilitychange", expire);
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", expire);
+  };
 }
 
 type IntelligenceProps = { choice: Choice; symbol?: string; frame: Frame; newsOpening?: NewsOpening };
