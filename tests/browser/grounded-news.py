@@ -60,8 +60,9 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
       votes:{ema10vs40:direction,closeVsEma40:direction,change1:-direction,momentum20:direction,channel20:0}},
     news:{state:"unavailable",items:[]},availability:{news:"grounding_display_required",ai:window.denied?"permission_denied":null}};
    if(!explicit && window.holdRead)await new Promise(resolve=>window.finishRead=resolve);
-   if(window.articles)return {...result,news:{source:"NewsAPI",state:"available",observedAt:Date.now(),overallSentiment:"neutral",
-      items:Array.from({length:8},(_,i)=>({title:"Article "+i,source:"Publisher",publishedAt:new Date().toISOString(),
+   if(!explicit && window.forbidRead)throw Object.assign(new Error("permission denied"),{status:403});
+   if(window.articles || (explicit && window.explicitArticles))return {...result,news:{source:"NewsAPI",state:"available",observedAt:Date.now()-(window.observationAge||0),overallSentiment:"neutral",
+      items:Array.from({length:8},(_,i)=>({title:"Article "+i,source:"Publisher",publishedAt:new Date(Date.now()-(i===7?window.oldestArticleAge||0:0)).toISOString(),
         url:i?"https://publisher.invalid/"+i:"javascript:alert(1)",summary:"Full details "+i,impact:["high","medium","low",null][i%4]}))}};
    if(window.events){
      const lines=["[Very High] Ethereum network upgrade — Éther","[High] Ethereum fund flows","[Medium] Exchange activity","[Neutral] Routine maintenance","[Unknown] Legacy item [High]"];
@@ -490,4 +491,93 @@ with sync_playwright() as p:
         settings(page, "off")
         context.close()
         print(width, "passed")
+    # The previous qualified article feed is only a bounded bridge while the
+    # next frame request is unresolved. No new render or provider response is
+    # needed to expire it, and a late verified replacement may still display.
+    for flags, elapsed in (
+        ({}, 31_000),
+        ({"observationAge": 898_000}, 3_000),
+        ({"oldestArticleAge": 48 * 3_600_000 - 2_000}, 3_000),
+    ):
+        context = browser.new_context()
+        page = context.new_page()
+        page.route("**/*", respond)
+        page.goto("https://terminal.invalid/markets")
+        page.clock.install()
+        page.evaluate("flags=>Object.assign(window,{articles:true},flags)", flags)
+        page.evaluate(bundle["js"])
+        feed = page.locator(".ta-news-panel article")
+        expect(feed.first).to_contain_text("Article 0")
+        selector = page.get_by_label("Sentiment timeframe")
+        page.evaluate("holdRead=true")
+        selector.select_option("1h")
+        page.wait_for_function("typeof finishRead === 'function'")
+        expect(feed.first).to_contain_text("Article 0")
+        page.clock.fast_forward(elapsed)
+        expect(feed).to_have_count(0)
+        assert page.evaluate("reads===2 && requests===0")
+        page.evaluate("observationAge=0;oldestArticleAge=0;holdRead=false;finishRead()")
+        expect(feed.first).to_contain_text("Article 0")
+        expect(page.get_by_role("meter",name="Technical sentiment")).to_have_attribute("aria-valuetext","Bearish")
+        # Authorization failure before expiry clears the bridge immediately.
+        page.evaluate("holdRead=true;delete window.finishRead")
+        selector.select_option("30m")
+        page.wait_for_function("typeof finishRead === 'function'")
+        expect(feed.first).to_contain_text("Article 0")
+        page.evaluate("forbidRead=true;holdRead=false;finishRead()")
+        expect(feed).to_have_count(0)
+        expect(page.get_by_text("Access denied.",exact=False).first).to_be_visible()
+        assert page.evaluate("reads===3 && requests===0")
+        context.close()
+    # A manually requested search can return structured articles as well.
+    # They must not outlive the same bridge window; grounded answers retain
+    # their existing separate transient display and attribution behavior.
+    context = browser.new_context()
+    page = context.new_page()
+    page.route("**/*", respond)
+    page.goto("https://terminal.invalid/markets")
+    page.clock.install()
+    page.evaluate("window.explicitArticles=true")
+    page.evaluate(bundle["js"])
+    page.get_by_role("button",name="Search news").click()
+    feed = page.locator(".ta-news-panel article")
+    expect(feed.first).to_contain_text("Article 0")
+    page.evaluate("holdRead=true")
+    page.get_by_label("Sentiment timeframe").select_option("1h")
+    page.wait_for_function("typeof finishRead === 'function'")
+    expect(feed.first).to_contain_text("Article 0")
+    page.evaluate("holdRead=false;finishRead()")
+    expect(page.get_by_role("meter",name="Technical sentiment")).to_have_attribute("aria-valuetext","Bearish")
+    # A successful technical-only read does not re-age the old structured
+    # search response from another frame.
+    expect(feed.first).to_contain_text("Article 0")
+    page.clock.fast_forward(31_000)
+    expect(feed).to_have_count(0)
+    assert page.evaluate("reads===2 && requests===1")
+    expect(page.get_by_role("button",name="Search news")).to_be_visible()
+    assert page.evaluate("requests===1")
+    context.close()
+
+    # Completing a refresh before the previous feed's deadline replaces the
+    # bridge and cancels its timer; the old timer cannot hide fresh articles.
+    context = browser.new_context()
+    page = context.new_page()
+    page.route("**/*", respond)
+    page.goto("https://terminal.invalid/markets")
+    page.clock.install()
+    page.evaluate("articles=true;observationAge=895000")
+    page.evaluate(bundle["js"])
+    feed = page.locator(".ta-news-panel article")
+    expect(feed.first).to_contain_text("Article 0")
+    page.evaluate("holdRead=true")
+    page.get_by_label("Sentiment timeframe").select_option("1h")
+    page.wait_for_function("typeof finishRead === 'function'")
+    expect(feed.first).to_contain_text("Article 0")
+    page.evaluate("observationAge=0;holdRead=false;finishRead()")
+    expect(page.get_by_role("meter",name="Technical sentiment")).to_have_attribute("aria-valuetext","Bearish")
+    page.clock.fast_forward(6_000)
+    expect(feed.first).to_contain_text("Article 0")
+    assert page.evaluate("reads===2 && requests===0")
+    context.close()
+    print("retained feed deadlines, explicit result, replacement and denial passed")
     browser.close()
