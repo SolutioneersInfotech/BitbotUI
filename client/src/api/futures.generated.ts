@@ -1,7 +1,7 @@
 // Generated from Predator futures-v1 OpenAPI. Edit the specification and regenerate.
 import createClient, {type ClientOptions} from "openapi-fetch";
 export const futuresContractVersion = "1.0.0" as const;
-export const futuresContractDigest = "cd9993f973db7f8fc9f152e1481286e0ca022e49edee880993a7549fbf8c8dd9" as const;
+export const futuresContractDigest = "5b7190c950b51daa0219516c59f55edefe45ff4d8b04cb4a2fab6341eb994a77" as const;
 export function createFuturesClient(transport: NonNullable<ClientOptions["fetch"]>) {
     if (typeof transport !== "function") throw new TypeError("Explicit transport required");
     return createClient<paths>({baseUrl:"/api/v1",fetch:transport});
@@ -1453,6 +1453,23 @@ export interface paths {
         get: operations["getTradeAstraSpotBoard"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-backtests/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHistoryCatalogue"];
+        put?: never;
+        /** @description Idempotent cached UTC replay request. End exclusive. Requires catalog.read and research.read. */
+        post: operations["requestHistoryReplay"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3935,6 +3952,80 @@ export interface components {
             /** @enum {boolean} */
             historyAvailable: false;
             validUntil: number | null;
+        };
+        HistoryWindow: {
+            id: string;
+            /** Format: date */
+            start: string;
+            /** Format: date */
+            end: string;
+            sha256: string;
+        };
+        HistoryCatalogue: {
+            datasets: {
+                id: string;
+                /** Format: date */
+                start: string;
+                /** Format: date */
+                end: string;
+                sha256: string;
+                provider: string;
+                instrument: string;
+                quote: string;
+                /** @enum {string} */
+                frame: "1h" | "4h" | "1d";
+                feeBps: number;
+                slippageBps: number;
+                /** Format: date-time */
+                expiresAt: string;
+            }[];
+        };
+        HistoryMetrics: {
+            strategyId: string;
+            netPct: string;
+            drawdownPct: string;
+            trades: number;
+            winRate: string | null;
+            profitFactor: string | null;
+            sharpe: string | null;
+            sortino: string | null;
+            holdout: string | null;
+            curve: {
+                time: number;
+                netPct: string;
+            }[];
+            regimes: {
+                /** @enum {string} */
+                name: "bull" | "bear" | "sideways";
+                bars: number;
+                contribution: string | null;
+            }[];
+        };
+        HistoryReport: {
+            id: string;
+            /** Format: date */
+            start: string;
+            /** Format: date */
+            end: string;
+            sha256: string;
+            /** @enum {string} */
+            model: "close-replay.1";
+            /** Format: date-time */
+            generatedAt: string;
+            bars: number;
+            benchmark: string;
+            results: {
+                strategyId: string;
+                metrics: components["schemas"]["HistoryMetrics"] | null;
+            }[];
+        };
+        HistoryResponse: {
+            /** @enum {string} */
+            status: "failed" | "busy" | "pending";
+        } | {
+            /** @enum {string} */
+            status: "ready";
+            report: components["schemas"]["HistoryReport"];
         };
     };
     responses: never;
@@ -7060,6 +7151,70 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getHistoryCatalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized historical research only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryCatalogue"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    requestHistoryReplay: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryWindow"];
+            };
+        };
+        responses: {
+            /** @description Authorized historical research only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryResponse"];
+                };
+            };
+            /** @description Sanitized problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
         };
     };

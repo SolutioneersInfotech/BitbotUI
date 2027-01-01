@@ -65,7 +65,7 @@ export function BacktestControls({period,select,state,retry}:{period:PeriodId;se
    {state.kind==="board"&&state.refreshing&&<span>Reading latest snapshot…</span>}
   </div>
   <div className="strategy-backtest-disclosure">
-   <p><Info size={15} aria-hidden/> Real-market historical comparisons are unavailable until source rights are established. Period selection does not change broker or execution eligibility.</p>
+   <p><Info size={15} aria-hidden/> Choose Historical backtest to check for approved market archives. Period selection does not change broker or execution eligibility.</p>
    <details><summary>How to read results</summary>
     <p>Each lookback ends at a synthetic UTC scenario cut (exclusive). Dates represent the scenario calendar, not observations of an exchange. Daily closed bars are used; warm-up bars precede the window and do not count as trades.</p>
     <p>Model uses next-open fills, close marks and final-close exit, up to three equal units, sampled-close stop and target checks, with combined model fee and slippage of 8 bps per side. Funding, borrowing, margin, liquidation, rolls and intraday moves are not included.</p>

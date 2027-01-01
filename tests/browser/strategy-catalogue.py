@@ -86,7 +86,7 @@ with sync_playwright() as p:
         panel=page.get_by_role("region",name="Strategy backtest comparison")
         expect(panel.get_by_text("Daily strategy simulation")).to_be_visible()
         expect(panel.get_by_text("LAB-USD · Daily UTC")).to_be_visible()
-        expect(panel.get_by_text("Real-market historical comparisons are unavailable",exact=False)).to_be_visible()
+        expect(panel.get_by_text("Choose Historical backtest to check for approved market archives",exact=False)).to_be_visible()
         expect(panel.get_by_text("30 Dec 2026 · 00:01 UTC")).to_be_visible()
         expect(panel.get_by_text("Next daily cut: 31 Dec 2026 · 00:00 UTC")).to_be_visible()
         assert "Binance" not in page.locator("main").inner_text()
@@ -124,7 +124,8 @@ with sync_playwright() as p:
         panel.get_by_text("How to read results").click()
         expect(page.get_by_role("button",name="Grid")).to_have_attribute("aria-pressed","true")
         if width>900:
-            assert cards.first.bounding_box()["y"]==cards.nth(1).bounding_box()["y"]
+            # Compare in a single frame while the disclosure closes.
+            assert cards.evaluate_all("cards=>cards[0].getBoundingClientRect().y===cards[1].getBoundingClientRect().y")
         summary=cards.first.locator("summary")
         expect(summary).to_have_text("Eligible instruments (2)")
         expect(cards.first.get_by_text("ETHUSD",exact=False)).to_be_hidden()

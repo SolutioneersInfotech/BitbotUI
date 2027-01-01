@@ -191,6 +191,20 @@ export class Workspace {
         return this.checked(this.futuresClient.GET("/broker-connections",{...this.options(),
             signal:AbortSignal.any([signal,this.controller.signal])}),picksValidate.BrokerDirectory,true,true);
     }
+    private requireHistoryAccess(){
+        const grants=this.state.session?.permissions;
+        if(!grants?.includes("catalog.read")||!grants.includes("research.read"))throw new WorkspaceAuthError(403);
+    }
+    strategyHistory(signal:AbortSignal){
+        this.requireHistoryAccess();
+        return this.checked(this.futuresClient.GET("/strategy-backtests/history",{...this.options(),
+            signal:AbortSignal.any([signal,this.controller.signal])}),picksValidate.HistoryCatalogue,true,true);
+    }
+    replayHistory(body:futuresComponents["schemas"]["HistoryWindow"],signal:AbortSignal){
+        this.requireHistoryAccess();
+        return this.checked(this.futuresClient.POST("/strategy-backtests/history",{...this.options(),
+            params:{header:this.headers()},body,signal:AbortSignal.any([signal,this.controller.signal])}),picksValidate.HistoryResponse,true,true);
+    }
     strategyBacktests(signal:AbortSignal){
         if(!this.state.session?.permissions.includes("catalog.read"))throw new WorkspaceAuthError(403);
         return this.checked(this.futuresClient.GET("/strategy-backtests",{...this.options(),

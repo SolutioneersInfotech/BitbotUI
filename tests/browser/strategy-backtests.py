@@ -42,7 +42,7 @@ with sync_playwright() as pw:
         page.on("pageerror",lambda error:errors.append(str(error)))
         def fixture(key):
             if key=="/session":return dict(userId=user,tenantId=tenant,sessionRevision=state["revision"],csrfToken="x"*43,expiresAt=iso(now()+timedelta(hours=1)),
-                permissions=["account.read","bot.manage","audit.read"]+(["catalog.read"] if state["allowed"] else []))
+                permissions=["account.read","bot.manage","audit.read"]+(["catalog.read","research.read"] if state["allowed"] else []))
             if key=="/tenants":return dict(items=[dict(tenantId=tenant,displayName="Isolated strategies fixture",state="active")])
             if key=="/broker-connections":return dict(items=[])
             if key.startswith("/modes/") and key.endswith("/accounts"):
@@ -68,6 +68,20 @@ with sync_playwright() as pw:
         def route(r):
             u=urlsplit(r.request.url)
             if u.hostname!="terminal.invalid":return r.abort()
+            if u.path=="/api/v1/strategy-backtests/history":
+                assert state["allowed"] and state["mode"]=="TESTNET"
+                if r.request.method=="GET":
+                    return r.fulfill(json=dict(datasets=[dict(id="archive",provider="Fixture",instrument="BTCUSD",quote="USD",frame="1d",
+                        start="2024-01-01",end="2024-05-01",sha256="c"*64,feeBps=5,slippageBps=2,expiresAt=iso(now()+timedelta(days=1)))]))
+                assert r.request.method=="POST" and r.request.headers["x-csrf-token"]=="x"*43
+                body=r.request.post_data_json
+                assert body["id"]=="archive" and body["sha256"]=="c"*64
+                bars=(datetime.fromisoformat(body["end"])-datetime.fromisoformat(body["start"])).days
+                metrics=dict(strategyId=ids[0],netPct=str(bars),drawdownPct="1",trades=3,winRate="33.33",profitFactor="2",
+                    sharpe=None,sortino=None,holdout="-1",curve=[dict(time=1714435200,netPct="0"),dict(time=1714521600,netPct=str(bars))],
+                    regimes=[dict(name=n,bars=bars if n=="bull" else 0,contribution=str(bars) if n=="bull" else None) for n in ["bull","bear","sideways"]])
+                return r.fulfill(json=dict(status="ready",report=dict(**body,bars=bars,model="close-replay.1",benchmark="2",generatedAt=iso(now()),
+                    results=[dict(strategyId=i,metrics=metrics if i==ids[0] else None) for i in ids])))
             if r.request.method!="GET":writes.append(r.request.method);return r.abort()
             if not u.path.startswith("/api/v1/"):
                 path=dist/u.path.lstrip("/");return r.fulfill(path=path if path.is_file() else dist/"index.html")
@@ -82,6 +96,19 @@ with sync_playwright() as pw:
         page.route("**/*",route)
         page.goto(origin+"/strategies?mode=testnet")
         expect(page.get_by_role("heading",name="Strategies",exact=True)).to_be_visible(timeout=20000)
+        lab=page.get_by_role("button",name="Synthetic LAB",exact=True)
+        expect(page.get_by_text("Net return +30%",exact=True)).to_be_visible()
+        page.get_by_role("combobox",name="Lookback",exact=True).select_option("7")
+        expect(page.get_by_text("Net return +7%",exact=True)).to_be_visible()
+        page.get_by_role("combobox",name="Lookback",exact=True).select_option("0")
+        page.locator('input[name="start"]').fill("2024-04-19")
+        page.get_by_role("button",name="Run backtest",exact=True).click()
+        expect(page.get_by_text("Net return +12%",exact=True)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        page.get_by_role("button",name="Forward performance").click()
+        expect(page.get_by_text("No bots for this strategy in the active list",exact=False).first).to_be_visible()
+        assert not strategy_calls
+        lab.click()
         panel=page.get_by_role("region",name="Strategy backtest comparison")
         picker=panel.get_by_role("combobox",name="Backtest lookback period")
         first=page.get_by_role("article").filter(has=page.get_by_role("heading",name="Trend Rider",exact=True))
@@ -120,7 +147,7 @@ with sync_playwright() as pw:
         expect(page.get_by_role("heading",name="Strategies",exact=True)).to_be_visible(timeout=20000)
         assert panel.get_by_role("button",name="Retry").count()==0
         state["failure"]=None;state["board"]=ready_board()
-        page.reload()
+        page.reload();lab.click()
         expect(first.get_by_test_id("strategy-net-return")).to_have_text("+2.25%")
         # Invalid origin/duplicate/cross-window payload fails closed.
         bad=ready_board();bad["periods"][0]["end"]=bad["periods"][0]["start"]
@@ -132,12 +159,12 @@ with sync_playwright() as pw:
         panel.get_by_role("button",name="Retry").click()
         expect(first.get_by_test_id("strategy-net-return")).to_have_text("+2.25%")
         # New session with no catalogue grant: no endpoint request and no old results.
-        state.update(allowed=False,revision="2");prior=len(strategy_calls);page.reload()
+        state.update(allowed=False,revision="2");prior=len(strategy_calls);page.reload();lab.click()
         expect(panel.get_by_text("require catalogue read access",exact=False)).to_be_visible()
         expect(page.locator("dd[data-sign]")).to_have_count(0)
         assert len(strategy_calls)==prior
         # Same strategy ID in PAPER must NOT inherit TESTNET evidence.
-        state.update(allowed=True,mode="PAPER",revision="3");page.reload()
+        state.update(allowed=True,mode="PAPER",revision="3");page.reload();lab.click()
         expect(page.get_by_role("heading",name="Strategies",exact=True)).to_be_visible(timeout=20000)
         expect(panel.get_by_text("LAB-USD · Daily UTC")).to_be_visible()
         expect(first.get_by_text("No compatible simulation for this strategy and execution mode yet.")).to_be_visible()

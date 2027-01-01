@@ -43,3 +43,28 @@ test("daily catalogue rejects delayed result when workspace scope changes and ab
  await workspace.switchTenant(other);assert.ok(oldSignal.aborted);release();await stale;
  assert.notDeepEqual(workspace.viewKey("strategy-backtests"),oldKey);assert.equal(workspace.snapshot().session.tenantId,other);
 });
+
+test("historical windows require both grants and never reuse a revoked workspace",async t=>{
+ let active=session(org),reads=0;
+ const signal=new AbortController().signal;
+ const body={id:"test",start:"2025-01-01",end:"2025-01-08",sha256:"a".repeat(64)};
+ const workspace=new Workspace("https://workspace.invalid",async req=>{
+  const path=new URL(req.url).pathname;
+  if(path==="/api/v1/session")return Response.json(active);
+  assert.equal(path,"/api/v1/strategy-backtests/history");
+  reads++;
+  if(req.method==="GET")return Response.json({datasets:[]});
+  assert.equal(req.headers.get("X-CSRF-Token"),active.csrfToken);
+  assert.deepEqual(await req.json(),body);
+  return Response.json({status:"pending"});
+ });
+ t.after(()=>workspace.dispose());
+ await workspace.refresh();
+ assert.throws(()=>workspace.strategyHistory(signal),WorkspaceAuthError);
+ active=session(org,"2",["catalog.read","research.read"]);await workspace.refresh();
+ assert.deepEqual(await workspace.strategyHistory(signal),{datasets:[]});
+ assert.deepEqual(await workspace.replayHistory(body,signal),{status:"pending"});
+ active=session(other,"3",["research.read"]);await workspace.refresh();
+ assert.throws(()=>workspace.replayHistory(body,signal),WorkspaceAuthError);
+ assert.equal(reads,2);
+});
