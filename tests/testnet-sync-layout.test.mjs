@@ -22,7 +22,12 @@ test("TESTNET refresh cycles keep one broker header and retain a stable verified
  try{
   const {default:Bots}=await server.ssrLoadModule("/client/src/session/testnet-bots.tsx");
   const {queries}=await server.ssrLoadModule("\0queries");
-  const {BrokerVerification}=await server.ssrLoadModule("/client/src/session/testnet-sync.tsx");
+  const {BrokerVerification,testnetReadDue}=await server.ssrLoadModule("/client/src/session/testnet-sync.tsx");
+  let lastRead=0,reads=0;
+  // Repeated equal digest frames cannot reset the independent refresh clock.
+  for(let at=1000;at<=66000;at+=1000){if(testnetReadDue(lastRead,at)){reads++;lastRead=at;}}
+  assert.equal(reads,6);
+  assert.equal(testnetReadDue(0,10999),false);
   const status={state:"connected",enrolled:true,lastError:null,lastVerifiedAt:new Date().toISOString()};
   const base={status,current:true,connected:true,refreshing:false,failed:false};
   const detailed=render(h(BrokerVerification,{...base,showVerificationTime:true}));

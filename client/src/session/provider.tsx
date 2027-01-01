@@ -41,7 +41,7 @@ function SessionRuntime(){
     });
     useEffect(()=>{
         const channel=typeof BroadcastChannel==="undefined"?undefined:new BroadcastChannel("tradeastra-session");
-        if(channel)channel.onmessage=()=>{void runtime.workspace.refresh();};
+        if(channel)channel.onmessage=()=>{void runtime.workspace.refresh(true);};
         runtime.workspace.notifySessionChanges(()=>channel?.postMessage("refresh"));
         void runtime.workspace.refresh();
         return ()=>{channel?.close();runtime.workspace.notifySessionChanges();runtime.stream.dispose();runtime.workspace.dispose();};

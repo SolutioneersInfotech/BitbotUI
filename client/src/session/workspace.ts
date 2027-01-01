@@ -39,7 +39,7 @@ const sameScope = (a:Scope,b:Scope)=>a.tenantId===b.tenantId && a.accountId===b.
 
 export class Workspace {
     private generation=0;
-    private refreshFlight?:{generation:number;promise:Promise<void>};
+    private refreshFlight?:{generation:number;promise:Promise<void>;boundaryDirty:boolean};
     private broadcast?:()=>void;
     notifySessionChanges(fn?:()=>void){this.broadcast=fn;}
     private controller=new AbortController();
@@ -88,7 +88,7 @@ export class Workspace {
     private async checked<T>(call:Promise<Result>,check:Check<T>,demo=false,resourceDenial=false):Promise<T>{
         const generation=this.generation;
         let result:Result;
-        try{result=await call;}catch{if(generation!==this.generation)throw Error("Scope changed");throw new TransientWorkspaceError();}
+        try{result=await call;}catch(error){if(generation!==this.generation)throw Error("Scope changed");if(error instanceof SyntaxError)throw Error("Invalid workspace response");throw new TransientWorkspaceError();}
         if(generation!==this.generation)throw Error("Scope changed");
         if(result.response.status===401){await this.unauthorized();throw new WorkspaceAuthError(401);}
         if(result.response.status===403&&!resourceDenial){this.reset({phase:"forbidden"});throw new WorkspaceAuthError(403);}
@@ -393,17 +393,27 @@ export class Workspace {
         if(this.state.phase==="ready")await this.refresh();
         else this.dispose();
     }
-    refresh():Promise<void>{
-        if(this.refreshFlight?.generation===this.generation)return this.refreshFlight.promise;
+    refresh(boundary=false):Promise<void>{
+        if(this.refreshFlight?.generation===this.generation){
+            // A cross-tab session change may have occurred after the pending GET was sent.
+            // Recheck with the current cookie before exposing any old protected content.
+            if(boundary)this.refreshFlight.boundaryDirty=true;
+            return this.refreshFlight.promise;
+        }
         const previous=this.state;
         const retaining=standardEnabled&&previous.phase==="ready"&&!!previous.session;
         if(retaining)this.publish({...previous,checking:true});
         else this.reset({phase:"pending"});
         const generation=this.generation;
+        const flight={generation,promise:Promise.resolve(),boundaryDirty:false};
         const promise=(async()=>{
             try{
+              // A rapid sequence of boundary notifications is bounded and fail-closed.
+              for(let attempt=0;attempt<3;attempt++){
+                flight.boundaryDirty=false;
                 const result=await this.client.GET("/session",{...this.options(),signal:AbortSignal.any([this.controller.signal,AbortSignal.timeout(12000)])});
                 if(generation!==this.generation)return;
+                if(flight.boundaryDirty)continue;
                 if(result.response.status===401){this.dispose();return;}
                 if(result.response.status===403){this.reset({phase:"forbidden"});return;}
                 const next=result.data;
@@ -417,12 +427,14 @@ export class Workspace {
                 if(same){this.publish({...previous,checking:false});return;}
                 // A changed identity or authorization boundary must discard all old evidence.
                 if(retaining)this.reset({phase:"pending"});
-                this.install(next);
+                this.install(next);return;
+              }
+              if(generation===this.generation)this.reset({phase:"unavailable"});
             }catch{
                 if(generation===this.generation)this.reset({phase:"unavailable"});
             }
         })();
-        this.refreshFlight={generation,promise};
+        flight.promise=promise;this.refreshFlight=flight;
         void promise.finally(()=>{if(this.refreshFlight?.promise===promise)this.refreshFlight=undefined;});
         return promise;
     }

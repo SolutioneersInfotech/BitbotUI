@@ -108,3 +108,23 @@ test("an ambiguously lost revoke response broadcasts only after anonymous sessio
     assert.equal(workspace.snapshot().phase,"anonymous");
     assert.equal(notifications,1);
 });
+
+test("a cross-tab boundary queued during a session read requires a trailing authoritative result",async t=>{
+    const before=session(org),after=session(other,"2");
+    const reads=[];
+    const workspace=new Workspace("https://workspace.invalid",()=>new Promise(resolve=>reads.push(resolve)));
+    t.after(()=>workspace.dispose());
+    const initial=workspace.refresh();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(reads.length,1);
+    const boundary=workspace.refresh(true);
+    assert.equal(boundary,initial);
+    reads[0](Response.json(before));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(reads.length,2);
+    assert.equal(workspace.snapshot().session,undefined);
+    reads[1](Response.json(after));
+    await initial;
+    assert.equal(workspace.snapshot().phase,"ready");
+    assert.equal(workspace.snapshot().session.tenantId,other);
+});

@@ -1382,10 +1382,18 @@ with sync_playwright() as pw:
         expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
         p.evaluate("""()=>{window.stabilityDoc=1;document.querySelector('a[href="/markets"]').dataset.stability='mounted'}""")
         hold_session=True
-        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.postMessage('refresh');c.close()}")
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
         expect(p.get_by_text('Verifying your session…')).to_be_visible()
         assert len(held_session)==1
         assert p.locator('a[data-stability=mounted]').count()==1
+        assert p.locator('a[data-stability=mounted]').is_hidden()
+        # A second boundary signal arrives after the first GET started. That
+        # response alone may not verify the current cookie, even if successful.
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
+        p.wait_for_timeout(100)
+        with p.expect_request(lambda request:request.url.endswith('/api/v1/session')):
+            held_session.pop().fulfill(json=data['/session'])
+        expect(p.get_by_text('Verifying your session…')).to_be_visible()
         assert p.locator('a[data-stability=mounted]').is_hidden()
         hold_session=False
         held_session.pop().fulfill(json=data['/session'])
