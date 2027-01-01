@@ -103,6 +103,17 @@ with tempfile.TemporaryDirectory() as directory:
                 expect(tab.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
             assert not state['authenticated'] and not state['prompts']
             page.reload();expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
+            # Model an older OIDC callback arriving after successful sign-out.
+            # Even a fresh authorized cookie cannot expose the workspace until
+            # this browser has explicitly opted in to signing in again.
+            state['authenticated']=True
+            page.reload()
+            expect(page.get_by_role('heading',name='Sign-out not confirmed')).to_be_visible()
+            expect(page.locator('[data-ta-private-session]')).to_have_count(0)
+            assert not state['prompts']
+            page.get_by_role('button',name='Retry sign-out',exact=True).click()
+            expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
+            assert not state['authenticated']
             page.goto(origin+'/analysis');expect(page.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
             third=context.new_page();third.goto(origin+'/Automation-page')
             expect(third.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
@@ -149,6 +160,34 @@ with tempfile.TemporaryDirectory() as directory:
             assert state['invite_attempts']==3, state['invite_attempts']
             assert state['prompts']==[['login'],None,['login'],['login'],None]
             assert token not in success.evaluate('JSON.stringify({...sessionStorage,...localStorage})')
+            # Deterministically exercise persisted page transition handlers.
+            # Native BFCache availability varies with Chromium interception.
+            restored_context=browser.new_context();restored_context.route('**/*',route)
+            restored=restored_context.new_page();restored.goto(origin)
+            restored.get_by_role('button',name='Skip tour').click()
+            private=restored.locator('[data-ta-private-session]')
+            expect(restored.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+            restored.evaluate("""()=>{
+                const node=document.querySelector('[data-ta-private-session]');window.__private=node;
+                window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+            }""")
+            expect(private).to_have_attribute('aria-hidden','true')
+            assert private.evaluate('node=>node.inert')
+            restored.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
+            expect(restored.get_by_role('button',name='Sign out',exact=True)).to_be_visible()
+            assert private.evaluate('node=>node===window.__private&&!node.inert')
+            restored.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))")
+            expect(private).to_have_attribute('aria-hidden','true')
+            # This frozen tab receives no BroadcastChannel message. The
+            # authoritative session is gone by the time it is restored.
+            state['authenticated']=False
+            restored.evaluate("""()=>{
+                localStorage.setItem('ta.auth.signedOut','1');
+                window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+            }""")
+            expect(restored.get_by_role('link',name='Sign in',exact=True)).to_be_visible()
+            expect(private).to_have_count(0)
+            assert state['prompts']==[['login'],None,['login'],['login'],None]
             browser.close()
         print('PASS: onboarding tour, temporary skip, persistent opt-out, replay/mobile, failed revoke retry, lost committed revoke, tabs and deep-link retry')
     finally:
