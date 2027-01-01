@@ -89,3 +89,4 @@
 .risk-notices[data-scroll=true]{max-height:min(45vh,18rem);overflow-y:auto;overscroll-behavior:contain;padding:4px;scrollbar-gutter:stable}
 .risk-notices[data-scroll=true]>*{min-height:3.25rem}
 @media(max-width:900px){.risk-notices{grid-template-columns:minmax(0,1fr)}}
+.risk-margin-header{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1rem}
