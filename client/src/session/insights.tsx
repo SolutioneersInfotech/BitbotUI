@@ -78,16 +78,16 @@ export function WalletMargins({balances}:{balances:Account["balances"]}){
  </div>;
 }
 function Allocation({account}:{account:Account}){
- const wallets=account.balances.map(b=>{
-  const ratio=usage(b.blockedMargin,b.balance);
-  if(!ratio)return null;
-  return <div key={b.asset}><p>{b.asset} · {amount(b.blockedMargin)} / {amount(b.balance)} · {ratio}</p>
-   <meter aria-label={b.asset+" margin utilization"} max={100} value={parseFloat(ratio)}/></div>;
- }).filter(Boolean);
- if(!wallets.length)return null;
+ const wallets=account.balances.map(b=>({wallet:b,ratio:usage(b.blockedMargin,b.balance)}));
+ const calculable=wallets.filter(w=>w.ratio!==null),unavailable=wallets.filter(w=>w.ratio===null);
  return <section className="ws-panel risk-allocation"><h2>Blocked margin by wallet</h2>
- {wallets}
- <small>Blocked margin divided by reported balance, truncated to two decimal places. No currency conversion.</small></section>;
+  {calculable.map(({wallet:b,ratio})=><div key={b.asset}><p>{b.asset} · {amount(b.blockedMargin)} / {amount(b.balance)} · {ratio}</p>
+   <meter aria-label={b.asset+" margin utilization"} max={100} value={parseFloat(ratio!)}/></div>)}
+  {unavailable.length>0&&<div role="group" aria-label="Wallet ratios unavailable"><p>Margin utilization unavailable for {unavailable.length} reported wallet{unavailable.length===1?"":"s"}.</p>
+   {unavailable.map(({wallet:b})=><p key={b.asset}>{b.asset} · Blocked {amount(b.blockedMargin)} / Balance {amount(b.balance)} · Ratio unavailable</p>)}
+  </div>}
+  {!wallets.length&&<p>No wallet balances reported.</p>}
+  <small>Blocked margin divided by reported balance, truncated to two decimal places. No currency conversion.</small></section>;
 }
 export function usage(part:string|null,total:string|null){
  if(!part||!total||![part,total].every(x=>/^\d+(\.\d+)?$/.test(x)))return null;

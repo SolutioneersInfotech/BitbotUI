@@ -19,9 +19,9 @@ const result=await build({bundle:true,write:false,outfile:"catalogue.js",jsx:"au
  import "./client/src/session/bots.css";
  import {Insights} from "./client/src/session/insights";
  const root=createRoot(document.body);
- window.draw=n=>root.render(<Insights route="/risk" board={{items:[]}} rows={[]} complete
+ window.draw=(n,mode="mixed")=>root.render(<Insights route="/risk" board={{items:[]}} rows={[]} complete
   entries={Array.from({length:n},(_,i)=>({issue:true,id:String(i),instrument:"BTCUSD",state:"Risk halted"}))}
-  account={{fills:[],positions:[],orders:[],balances:[{asset:"USD",blockedMargin:"0",balance:"80"},{asset:"BTC",balance:"0",blockedMargin:"0"}]}}/>);
+  account={{fills:[],positions:[],orders:[],balances:mode==="empty"?[]:mode==="uncalculable"?[{asset:"BTC",balance:"0",blockedMargin:"5"}]:[{asset:"USD",blockedMargin:"0",balance:"80"},{asset:"BTC",balance:"0",blockedMargin:"5"}]}}/>);
  window.draw(10);
  `}});
 console.log(JSON.stringify(Object.fromEntries(result.outputFiles.map(f=>[f.path.split(".").pop(),f.text]))));
@@ -36,7 +36,9 @@ with sync_playwright() as p:
         page.add_script_tag(content=bundle["js"])
         margin=page.locator(".risk-allocation")
         expect(margin).to_contain_text("0.00%")
-        expect(margin).not_to_contain_text("BTC")
+        expect(margin).to_contain_text("BTC · Blocked 5 / Balance 0 · Ratio unavailable")
+        expect(margin.locator("meter")).to_have_count(1)
+        assert margin.locator("meter").bounding_box()["y"]<margin.get_by_role("group",name="Wallet ratios unavailable").bounding_box()["y"]
         grid=page.locator(".risk-notices")
         assert margin.bounding_box()["y"]<grid.bounding_box()["y"]
         for count in (10,11,10):
@@ -44,5 +46,11 @@ with sync_playwright() as p:
             expect(grid.locator("a")).to_have_count(count)
             assert grid.evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")== (2 if width>900 else 1)
             assert grid.evaluate("el=>el.scrollHeight>el.clientHeight")== (count>10)
+        page.evaluate('()=>draw(11,"uncalculable")')
+        expect(margin).to_contain_text("BTC · Blocked 5 / Balance 0 · Ratio unavailable")
+        expect(margin.locator("meter")).to_have_count(0)
+        page.evaluate('()=>draw(11,"empty")')
+        expect(margin).to_contain_text("No wallet balances reported.")
+        expect(margin.locator("meter")).to_have_count(0)
         print(width,"passed")
     browser.close()
