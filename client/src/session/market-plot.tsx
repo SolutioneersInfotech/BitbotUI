@@ -27,6 +27,7 @@ export default function Plot({
   bars,
   onOlder,
   signals,
+  expanded,
   studies,
   style,
   step,
@@ -36,6 +37,7 @@ export default function Plot({
 }: {
   bars: Bar[];
   signals?: Signal[];
+  expanded?: boolean;
   onOlder?: () => void;
   studies: Study[];
   style: Style;
@@ -52,6 +54,10 @@ export default function Plot({
     () => studies.filter((s) => s.on).map((s) => ({ ...s, lines: calculate(bars, step, s) })),
     [bars, studies, step],
   );
+  const paneCount = model.filter(s => s.pane).length;
+  // The main pane owns 3.5 shares. Grow the canvas for each oscillator
+  // instead of squeezing the price chart into the available remainder.
+  const priceHeight = height ? height + "px" : "clamp(320px, 100dvh - 405px, 880px)";
   const update = useRef<(bars: Bar[], data: typeof model, bot?: Report, signals?: Signal[]) => void>();
   const older = useRef(onOlder);
   useLayoutEffect(() => { older.current = onOlder; }, [onOlder]);
@@ -251,7 +257,8 @@ export default function Plot({
         className="ta-canvas"
         style={{
           height: height ?? (large ? "var(--ta-analysis-height, calc(100dvh - 354px))" : "var(--ta-chart-height, 340px)"),
-          minHeight: 200 + model.filter((s) => s.pane).length * 92,
+          minHeight: expanded ? `calc(36px + ${priceHeight} * ${1 + paneCount / 3.5})`
+            : 200 + paneCount * 92,
         }}
       />
     </div>

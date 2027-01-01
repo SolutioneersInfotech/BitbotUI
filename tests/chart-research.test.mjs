@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeChart, researchDepth } from "../client/src/session/chart-research.ts";
+import { analyzeChart, researchDepth, setupAssessment } from "../client/src/session/chart-research.ts";
 import { defaults } from "../client/src/session/studies.ts";
 
 const step = 300, now = 201 * step * 1000;
@@ -45,4 +45,24 @@ test("honors custom periods even for hidden indicators and bounds large windows"
   assert.equal(researchDepth(custom),324);
   custom.find(s=>s.name==="ADX").params=[500];
   assert.match(analyzeChart(candles(1),step,custom,now).issue,/exceed/);
+});
+
+test("XRPUSD screenshot at 11:05 UTC has bullish alignment but three independent entry blockers", () => {
+  const time = Date.parse("2027-01-01T11:05:00Z") / 1000;
+  const input = {
+    time, step, ema: Math.sign(0.74831 - 0.74593), macd: Math.sign(0.0016031 - 0.0013666),
+    trend: Math.sign(0.7515 - 0.7452), close: 0.7515, upper: 0.7513, lower: 0.7452,
+    rsi: 73.3, adx: 53.9, atr: 0.0010801,
+    signals: [{time: time-3*step, up:true, text:"MACD ↑"}],
+  };
+  const result = setupAssessment(input);
+  assert.equal(result.direction,0);
+  assert.match(result.context,/Bullish/);
+  assert.match(result.reason,/73.3 is at or above 70/);
+  assert.match(result.reason,/0.7515 is above the upper band \(0.7513\)/);
+  assert.match(result.reason,/No bullish crossover/);
+  const confirmed = {...input, rsi:62, close:0.751, signals:[{...input.signals[0],time:time-2*step}]};
+  assert.equal(setupAssessment(confirmed).direction,1);
+  for (const change of [{rsi:70},{close:input.close},{signals:input.signals},{adx:24.99}])
+    assert.equal(setupAssessment({...confirmed,...change}).direction,0);
 });
