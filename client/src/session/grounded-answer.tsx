@@ -71,7 +71,7 @@ function valid(answer: Answer) {
 // Style only complete leading labels that are actually present in the answer.
 // Keep the original characters (including brackets and spacing) and attribution.
 function overviewLine(line: string) {
-  const match = /^(\[(High|Medium|Neutral)\])(?=\s|$)/.exec(line);
+  const match = /^(\[(High|Medium|Low|Neutral)\])(?=\s|$)/.exec(line);
   return match ? <><strong className="ta-overview-label" data-label={match[2]!.toLowerCase()}><i className="ta-overview-bracket">[</i>{match[2]}<i className="ta-overview-bracket">]</i></strong>{line.slice(match[1]!.length)}</> : line;
 }
 

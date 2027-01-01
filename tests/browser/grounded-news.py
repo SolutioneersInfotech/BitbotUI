@@ -65,7 +65,7 @@ const result=await build({bundle:true,write:false,alias:{"@":resolve("client/src
       items:Array.from({length:8},(_,i)=>({title:"Article "+i,source:"Publisher",publishedAt:new Date(Date.now()-(i===7?window.oldestArticleAge||0:0)).toISOString(),
         url:i?"https://publisher.invalid/"+i:"javascript:alert(1)",summary:"Full details "+i,impact:["high","medium","low",null][i%4]}))}};
    if(window.events){
-     const lines=["[Very High] Ethereum network upgrade — Éther","[High] Ethereum fund flows","[Medium] Exchange activity","[Neutral] Routine maintenance","[Unknown] Legacy item [High]"];
+     const lines=["[Very High] Ethereum network upgrade — Éther","[High] Ethereum fund flows","[Medium] Exchange activity","[Low] Minor update","[Neutral] Routine maintenance","[Unknown] Legacy item [High]"];
      let offset=0;
      const supports=lines.map((line,i)=>{const start=offset;offset+=new TextEncoder().encode(line).length+1;return {start,end:offset-1,indices:[i]}});
      return {...result,news:{state:"available",observedAt:Date.now(),source:"gemini",items:[],grounding:{
@@ -177,11 +177,12 @@ with sync_playwright() as p:
         # Formatting labels never authorize derivative news cards.
         expect(feed).to_have_count(0)
         assert page.locator(".ta-grounded p").text_content() == (
-            "[Very High] Ethereum network upgrade — Éther\n[High] Ethereum fund flows\n[Medium] Exchange activity\n[Neutral] Routine maintenance\n[Unknown] Legacy item [High]")
-        expect(page.locator(".ta-grounded ol a")).to_have_count(5)
-        expect(page.locator(".ta-overview p span")).to_have_count(5)
+            "[Very High] Ethereum network upgrade — Éther\n[High] Ethereum fund flows\n[Medium] Exchange activity\n[Low] Minor update\n[Neutral] Routine maintenance\n[Unknown] Legacy item [High]")
+        expect(page.locator(".ta-grounded ol a")).to_have_count(6)
+        expect(page.locator(".ta-overview p span")).to_have_count(6)
         labels=page.locator(".ta-overview-label")
-        expect(labels).to_have_text(["[High]","[Medium]","[Neutral]"])
+        expect(labels).to_have_text(["[High]","[Medium]","[Low]","[Neutral]"])
+        expect(labels.nth(2)).to_have_css("background-color","rgba(255, 235, 59, 0.6)")
         assert labels.evaluate_all("nodes=>nodes.every(el=>[...el.querySelectorAll('i')].every(i=>getComputedStyle(i).clipPath==='inset(50%)'&&i.getBoundingClientRect().width===1))")
         expect(page.locator(".ta-overview p span").last).to_have_text("[Unknown] Legacy item [High]")
         expect(page.get_by_role("meter")).to_have_count(3)
@@ -219,13 +220,13 @@ with sync_playwright() as p:
             print("PASS grounded observation retention, exact original answer, badge contrast and both themes",width)
             context.close()
             continue
-        page.get_by_role("button", name="5 sources").click()
+        page.get_by_role("button", name="6 sources").click()
         expect(page.get_by_role("heading", name="Cited sources")).to_be_focused()
         assert page.locator(".ta-overview").evaluate("el => el.scrollTop>0")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         expect(page.get_by_role("region", name="Search overview and sources")).to_be_visible()
         assert page.locator(".ta-overview").evaluate("el => el.scrollWidth <= el.clientWidth")
-        assert page.locator(".ta-grounded p").text_content().count("\n") == 4
+        assert page.locator(".ta-grounded p").text_content().count("\n") == 5
         expect(frame).to_be_visible()
         expect(page.get_by_role("dialog")).to_have_count(0)
         page.evaluate("events=false;articles=true")
@@ -235,6 +236,7 @@ with sync_playwright() as p:
         expect(badges.first).to_have_text("High impact")
         expect(badges.nth(1)).to_have_text("Medium impact")
         expect(badges.nth(2)).to_have_text("Low impact")
+        expect(badges.nth(2)).to_have_css("background-color","rgba(255, 235, 59, 0.6)")
         page.wait_for_function("()=>{const e=document.querySelector('.ta-news-feed');return e.scrollHeight>e.clientHeight}")
         expand = feed.locator("article button").first
         expand.click()

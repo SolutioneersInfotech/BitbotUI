@@ -65,7 +65,7 @@ def route(r):
     if r.request.method!='GET':
         writes.append(r.request.method)
         return r.abort()
-    if u.hostname!='terminal.invalid': return r.abort()
+    if u.scheme!='https' or u.netloc!=urlsplit(origin).netloc: return r.abort()
     if u.path.startswith('/api/v1/'):
         key=u.path[7:]
         calls.append(key)
@@ -1250,6 +1250,72 @@ def ticker(p,errors):
     print('PASS adaptive ticker, verified asset identity, local fallback, no unexpected icon requests, pause, reduced motion and chart links')
 
 with sync_playwright() as pw:
+    if '--device-alerts' in sys.argv:
+        # The service worker script request does not go through page.route.
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
+        from playwright.sync_api import expect
+        class Worker(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path!='/tradeastra-notices/sw.js':
+                    return self.send_error(404)
+                self.send_response(200)
+                self.send_header('Content-Type','application/javascript')
+                self.end_headers()
+                self.wfile.write((dist/self.path[1:]).read_bytes())
+        server=ThreadingHTTPServer(('127.0.0.1',0),Worker)
+        import base64, hashlib, ssl, subprocess, tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            key, cert = Path(directory)/'key.pem', Path(directory)/'cert.pem'
+            subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',str(key),'-out',str(cert),'-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            pub=subprocess.check_output(['openssl','x509','-in',str(cert),'-pubkey','-noout'])
+            der=subprocess.check_output(['openssl','pkey','-pubin','-outform','DER'],input=pub)
+            pin=base64.b64encode(hashlib.sha256(der).digest()).decode()
+            tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain(cert,key)
+            server.socket=tls.wrap_socket(server.socket,server_side=True)
+        Thread(target=server.serve_forever,daemon=True).start()
+        origin='https://127.0.0.1:'+str(server.server_port)
+        b=pw.chromium.launch(executable_path=os.environ.get('TA_CHROMIUM_BIN','/usr/bin/chromium'),
+            args=['--disable-background-networking','--ignore-certificate-errors-spki-list='+pin])
+        def notice(digit):
+            return dict(id=digit*64,source='paper',category='risk',severity='warning',type='RISK_WARNING',
+                        occurredAt=stamp,read=False,resourceId=user,revision=None,hypothetical=False,
+                        environment='PAPER',provider='simulation')
+        inbox=data['/notifications']=dict(items=[notice('a')],unreadCount=1,muted=[],nextCursor=None)
+        context=b.new_context(permissions=['notifications'])
+        p=context.new_page()
+        p.route('**/*',route)
+        p.set_default_timeout(8000)
+        p.goto(origin+'/')
+        p.get_by_role('button',name='Skip tour').click()
+        p.locator('.notice-bell').click()
+        dialog=p.get_by_role('dialog',name='Notifications')
+        def button(name): return dialog.get_by_role('button',name=name,exact=True)
+        assert p.evaluate('async()=> (await navigator.serviceWorker.getRegistrations()).length')==0
+        button('Enable alerts').click()
+        expect(button('Turn off')).to_be_visible()
+        notices="""async()=> {
+          const [reg]=await navigator.serviceWorker.getRegistrations();
+          return (await reg.getNotifications()).map(n=>[n.title,n.body,n.tag]);
+        }"""
+        assert p.evaluate(notices)==[['TradeAstra','Device alerts are enabled.','tradeastra-test']]
+        inbox.update(items=[notice('b'),notice('a')],unreadCount=2)
+        button('Refresh').click()
+        p.wait_for_function("async()=> (await ("+notices+")()).length===2")
+        assert ['TradeAstra','New workspace activity. Open your inbox to review.','tradeastra-inbox'] in p.evaluate(notices)
+        button('Turn off').click()
+        p.wait_for_function("async()=> (await ("+notices+")()).length===0")
+        expect(button('Enable alerts')).to_be_visible()
+        inbox.update(items=[notice('c')],unreadCount=1)
+        button('Refresh').click()
+        expect(dialog.get_by_text('1 unread across unmuted categories')).to_be_visible()
+        assert not p.evaluate(notices) and not writes
+        context.close()
+        server.shutdown()
+        server.server_close()
+        b.close()
+        print('PASS opt-in, service worker, private alerts and opt-out')
+        sys.exit(0)
     b=pw.chromium.launch(executable_path=os.environ.get('TA_CHROMIUM_BIN','/usr/bin/chromium'),args=['--disable-dev-shm-usage'])
     p=b.new_page(service_workers='block')
     p.route('**/*',route)

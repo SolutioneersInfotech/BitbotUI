@@ -7,6 +7,7 @@ import {notificationAccess,workspaceAccess} from "./runtime-profile";
 import type {components} from "../api/futures.generated";
 import type {Delivery} from "./delivery";
 import type {Workspace} from "./workspace";
+import {useDeviceAlerts} from "./use-device-alerts";
 import "./notification-centre.css";
 
 type Models=components["schemas"];
@@ -60,8 +61,9 @@ export function NotificationCentre({workspace,delivery}:{workspace:Workspace;del
     const [failed,setFailed]=useState(false);
     const [draft,setDraft]=useState<Draft>();
     const prefix=workspace.viewKey("notifications"),scopeKey=JSON.stringify(prefix);
+    const device=useDeviceAlerts(workspace,scopeKey,()=>change(true));
     const base=useQuery({queryKey:[...prefix,{}],queryFn:()=>workspace.notifications(),enabled:eligible,
-        staleTime:15000,refetchInterval:60000,refetchIntervalInBackground:false,retry:false});
+        staleTime:15000,refetchInterval:60000,refetchIntervalInBackground:device.active,retry:false});
     const filtered=!!(filter.category||filter.severity||filter.cursor);
     const filteredQuery=useQuery({queryKey:[...prefix,filter],queryFn:()=>workspace.notifications(filter),
         enabled:eligible&&open&&filtered,staleTime:15000,refetchInterval:60000,refetchIntervalInBackground:false,retry:false});
@@ -72,6 +74,7 @@ export function NotificationCentre({workspace,delivery}:{workspace:Workspace;del
     // filtered page. Suppress its old rows until both views agree.
     const preferencesAgree=!!root&&!!query.data&&signature(root.muted)===signature(query.data.muted);
     const board=base.isSuccess&&query.isSuccess&&preferencesAgree?query.data:undefined;
+    useEffect(()=>device.observe(root),[root,device.active,device.registration]);
     const unread=root?.unreadCount;
     const muted=root?.muted??[];
     const mutedKey=signature(muted);
@@ -83,9 +86,9 @@ export function NotificationCentre({workspace,delivery}:{workspace:Workspace;del
         if(!eligible||!delivery)return;
         let previous=delivery.snapshot().notifications;
         const refresh=()=>{
-            if(JSON.stringify(workspace.viewKey("notifications"))!==scopeKey||
-                typeof document!=="undefined"&&document.hidden)return;
-            void workspace.queries.refetchQueries({queryKey:prefix,type:"active"},{cancelRefetch:false});
+            const hidden=typeof document!=="undefined"&&document.hidden;
+            if(JSON.stringify(workspace.viewKey("notifications"))!==scopeKey||hidden&&!device.active)return;
+            void workspace.queries.refetchQueries({queryKey:hidden?[...prefix,{}]:prefix,exact:hidden,type:"active"},{cancelRefetch:false});
         };
         const release=delivery.listen(()=>{
             const current=delivery.snapshot().notifications;
@@ -99,7 +102,7 @@ export function NotificationCentre({workspace,delivery}:{workspace:Workspace;del
             release();if(canStream)delivery.requestNotifications(false);
             if(typeof document!=="undefined")document.removeEventListener("visibilitychange",visible);
         };
-    },[workspace,delivery,eligible,canStream,scopeKey]);
+    },[workspace,delivery,eligible,canStream,scopeKey,device.active]);
     function change(show:boolean){
         setOpen(show);
         if(!show){setFilter({});setFailed(false);setDraft(undefined);}
@@ -131,6 +134,18 @@ export function NotificationCentre({workspace,delivery}:{workspace:Workspace;del
             onCloseAutoFocus={event=>{if(inboxHandoff.current){event.preventDefault();inboxHandoff.current=false;}}}>
             <DialogTitle>Notifications</DialogTitle>
             <DialogDescription>Workspace inbox · PAPER, TESTNET and hypothetical pick updates</DialogDescription>
+            <section className="notice-device" aria-label="Device notifications">
+                <div><strong>Device notifications</strong>
+                    {device.permission!=="unsupported"&&device.permission!=="denied"&&
+                        <button type="button" className="terminal-button" disabled={device.busy||!root&&!device.active}
+                            onClick={()=>void device.toggle()}>{device.busy?"Checking…":device.active?"Turn off":device.failed?"Retry alerts":"Enable alerts"}</button>}
+                </div>
+                <small role="status">{device.permission==="unsupported"?"Use a supported browser over HTTPS for system alerts.":
+                    device.permission==="denied"?"Notifications blocked. Allow notifications in your browser’s site settings and check system permissions.":
+                    device.failed?"Delivery unavailable. Check browser permissions and retry. Your inbox still works.":
+                    device.active?"On for this browser. Keep a TradeAstra tab open. Check system notification settings if you missed the test alert.":
+                    "Get a private system alert for new inbox activity while TradeAstra is open. Enabling sends a test alert."}</small>
+            </section>
             <div className="notice-toolbar">
                 <span role="status">{unread===undefined?"Unread count unavailable":`${unread} unread across unmuted categories`}</span>
                 {writable&&<button type="button" className="terminal-button" aria-disabled={!unread||!!pending}
