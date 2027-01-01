@@ -78,7 +78,27 @@ type NewsEvidence = Pick<Evidence, "availability" | "news" | "asOf" | "revision"
 type PanelOpening = NewsOpening & { enabledHere: boolean };
 type Search = (signal: AbortSignal) => Promise<NewsEvidence>;
 
-function NewsPanel({ data, message, search, opening }: { data?: Evidence; message?: string; search?: Search; opening?: PanelOpening }) {
+type NewsProps = { data?: Evidence; message?: string; search?: Search; opening?: PanelOpening };
+
+// A frame change temporarily clears the technical query. Keep the current
+// display mounted within its authorized scope, including its search attribution.
+function ScopedNews({ updatedAt, ...props }: NewsProps & { updatedAt?: number }) {
+  const { data } = props;
+  const [previous, setPrevious] = useState<{ revision: Evidence["revision"]; feed?: Evidence; received: number }>();
+  useEffect(() => {
+    if (!data) return;
+    setPrevious({
+      revision: data.revision,
+      received: updatedAt ?? 0,
+      feed: data.news.state === "available" && !data.news.grounding ? data : undefined,
+    });
+  }, [data, updatedAt]);
+  const feed = previous?.feed;
+  const retained = !data && feed && reusableFeed(feed, previous.received) ? feed : undefined;
+  return <NewsPanel key={data?.revision ?? previous?.revision} {...props} data={data ?? retained}/>;
+}
+
+function NewsPanel({ data, message, search, opening }: NewsProps) {
   // This is transient display state. Never give the search answer to QueryClient.
   const active = useRef<AbortController>();
   const panel = useRef<HTMLElement>(null);
@@ -180,8 +200,8 @@ function savedFrame(key?: string): Timeframe {
   return "chart";
 }
 
-export function IntelligencePanels({ data, message, frame, scope, search, control, opening }: {
-  data?: Evidence; message?: string; frame: Frame; scope?: string; search?: Search; control?: FrameControl; opening?: PanelOpening;
+export function IntelligencePanels({ data, updatedAt, message, frame, scope, search, control, opening }: {
+  data?: Evidence; updatedAt?: number; message?: string; frame: Frame; scope?: string; search?: Search; control?: FrameControl; opening?: PanelOpening;
 }) {
   const tech = data?.technicalState !== "unavailable" && data?.technical;
   const deadline = tech ? tech.observedAt + frames[frame] * 1000 + 2000 : 0;
@@ -200,12 +220,8 @@ export function IntelligencePanels({ data, message, frame, scope, search, contro
           <Clock3 size={14} aria-hidden="true"/>
           <select aria-label="Sentiment timeframe" value={control.value}
             onChange={event => control.change(event.target.value as Timeframe)}>
-            <optgroup label="Auto">
-              <option value="chart">{control.chart}</option>
-            </optgroup>
-            <optgroup label="Fixed">
-              {Object.keys(frames).map(f => <option key={f}>{f}</option>)}
-            </optgroup>
+            <option value="chart" aria-label={`Follow chart · ${control.chart}`}>↻ {control.chart}</option>
+            {Object.keys(frames).map(f => <option key={f}>{f}</option>)}
           </select>
           <ChevronDown size={14} aria-hidden="true"/>
         </label>}
@@ -213,7 +229,7 @@ export function IntelligencePanels({ data, message, frame, scope, search, contro
       {control?.unsaved && <small role="status">Timeframe changed for this view only. Browser storage is unavailable.</small>}
       {tech ? <SentimentGauges technical={tech} observed={localObservation(tech.observedAt)} stale={data?.technicalState === "stale" || Date.now() >= deadline}/> : <p>{message ?? explanation(data?.availability?.technical, "Technical analysis") ?? "Insufficient qualified technical evidence."}</p>}
     </section>
-    <NewsPanel key={scope} data={data} message={message} search={search} opening={opening}/>
+    <ScopedNews key={scope} updatedAt={updatedAt} data={data} message={message} search={search} opening={opening}/>
   </div>;
 }
 
@@ -256,7 +272,8 @@ function ScopedIntelligence({ choice, symbol, frame: chart, newsOpening, frameKe
   }
   const frame = value === "chart" ? chart : value;
   const request = intelligenceRequest(choice, symbol, frame);
-  const queryKey = [...workspace.viewKey("market-intelligence"), choice.mode, choice.id, choice.accountId, request];
+  const accountScope = [...workspace.viewKey("market-intelligence"), choice.mode, choice.id, choice.accountId];
+  const queryKey = [...accountScope, request];
   const query = useQuery<Evidence>({
     queryKey,
     enabled: q => !!request && !accessDenied(q.state.error),
@@ -286,9 +303,9 @@ function ScopedIntelligence({ choice, symbol, frame: chart, newsOpening, frameKe
           onEnable={enabled => setEnabledFor(enabled ? newsOpening : undefined)}/>}
       </div>
     </div>
-    <IntelligencePanels control={{ chart, value, change, unsaved }} scope={JSON.stringify([queryKey, data?.revision, blocked, opening?.scope])} opening={settingsOpen ? undefined : opening}
+    <IntelligencePanels control={{ chart, value, change, unsaved }} scope={JSON.stringify([accountScope, request.provider, request.environment, symbol, blocked, newsOpening?.scope])} opening={settingsOpen ? undefined : opening}
       search={!blocked && data ? signal => workspace.getMarketIntelligence(request, signal, "google-search-v2") : undefined}
-      frame={frame} data={data}
+      frame={frame} data={data} updatedAt={query.dataUpdatedAt}
       message={query.isError ? failure(query.error) : query.isPending || rechecking ? "Loading evidence…" : undefined}/>
   </section>;
 }
