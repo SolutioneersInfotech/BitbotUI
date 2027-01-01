@@ -5,7 +5,7 @@ import type {components} from "@/api/futures.generated";
 import {DataState} from "@/components/terminal/states";
 import {formatDecimal,formatPaperPnl} from "@/components/terminal/financial";
 import {useSessionFoundation} from "../provider";
-import {DemoRequestError,type Mode} from "../workspace";
+import {DemoRequestError,isTransientWorkspaceError,type Mode} from "../workspace";
 import type {futuresApi} from "../futures-api";
 
 export type Models=components["schemas"];
@@ -18,12 +18,16 @@ export function useFuturesQuery<T>(mode:Mode,key:string,read:(api:API)=>Promise<
         queryFn:async({signal})=>read(await workspace.futures(signal))});
 }
 
-export function FuturesData<T>({query,children}:{query:UseQueryResult<T>;children:(value:T)=>ReactNode}) {
+export function FuturesData<T>({query,children,readOnly=false}:{query:UseQueryResult<T>;children:(value:T)=>ReactNode;readOnly?:boolean}) {
     if(query.isPending) return <DataState state="loading">Reading the authorized futures workspace…</DataState>;
-    if(query.isError) return <DataState state={query.error instanceof DemoRequestError&&query.error.status===404?"unavailable":"error"}
-        retry={()=>void query.refetch()}>Futures data is unavailable for this resource.</DataState>;
+    const stale=readOnly&&query.isError&&isTransientWorkspaceError(query.error)&&query.data!==undefined;
+    if(query.isError&&!stale) return <DataState state={query.error instanceof DemoRequestError&&query.error.status===404?"unavailable":"error"}
+        retry={()=>void query.refetch()}>{query.error instanceof LifecycleError?query.error.message:"Futures data is unavailable for this resource."}</DataState>;
     if(query.data===undefined) return <DataState state="unavailable">No authorized projection.</DataState>;
-    return <>{children(query.data)}</>;
+    return <><div className="futures-read-status" role="status" hidden={!stale}>
+        Refresh failed. Previous read-only snapshot; data may be delayed. <Button onClick={()=>void query.refetch()}>Retry</Button>
+    </div><div style={{display:"contents"}}>{children(query.data)}</div></>;
+
 }
 
 export function useFuturesAction() {

@@ -17,6 +17,7 @@ function stateMessage(state:BacktestState){
   unavailable:{label:"Unavailable",body:"Daily strategy simulation is not available on this deployment."},
   error:{label:"Could not refresh",body:"Simulation evidence could not be read. Retry the read-only request."},
  })[state.kind];
+ if(state.refreshFailed)return {label:"Refresh delayed",body:"Showing the last validated synthetic snapshot while the connection recovers."};
  const {status,cut}=state.board;
  return ({
   ready:{label:"Updated",body:"Latest published synthetic run."},
@@ -85,7 +86,7 @@ export function StrategyBacktest({state,period,mode,id}:{state:BacktestState;per
   selected?"No compatible simulation for this strategy and execution mode yet.":deferred?"Waiting for published daily evidence.":
   state.kind==="denied"?"Catalogue read access required.":"No complete published scenario.";
  return <section className="strategy-returns daily-strategy-returns" aria-label={label}>
-  <div className="daily-return-heading"><span>{label}</span>{state.kind==="board"&&(state.board.status==="stale"||state.board.status==="degraded")&&selected&&<span className="daily-return-stale">Prior run</span>}</div>
+  <div className="daily-return-heading"><span>{label}</span>{state.kind==="board"&&(state.refreshFailed||state.board.status==="stale"||state.board.status==="degraded")&&selected&&<span className="daily-return-stale">Prior run</span>}</div>
   {ready?<dl className="daily-return-metrics">
    <div className="daily-return-primary"><dt>Net return</dt><dd data-testid="strategy-net-return" data-sign={decimalSign(result.netPct!)}>{percent(result.netPct!,true)}</dd></div>
    <div><dt>Max drawdown</dt><dd>{percent(result.drawdownPct!)}</dd></div>

@@ -47,7 +47,7 @@ export function ResearchResult({id}:{id:string}) {
         }
         return {...first,points};
     });
-    return <><FuturesData query={result}>{data=><>
+    return <><FuturesData readOnly query={result}>{data=><>
         <section className="futures-panel" aria-label="Backtest result">
             <div className="futures-section-title"><h2>Backtest result</h2><span>Synthetic USD · cursor {data.status.cursor}</span></div>
             <PortfolioFacts portfolio={data.portfolio} detail/>

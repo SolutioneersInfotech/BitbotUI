@@ -76,6 +76,7 @@ with sync_playwright() as pw:
                 strategy_calls.append(key)
                 assert state["allowed"],"Denied scope must not request catalogue evidence"
                 assert not u.query,"Daily catalogue GET must not send caller identity or period"
+                if state["failure"]=="invalid_json":return r.fulfill(status=200,content_type="application/json",body="{")
                 if state["failure"]:return r.fulfill(status=state["failure"],json={})
             result=fixture(key)
             return r.fulfill(json=result) if result is not None else r.fulfill(status=503,json={})
@@ -111,9 +112,11 @@ with sync_playwright() as pw:
         expect(second.get_by_test_id("strategy-net-return")).to_have_text("-7.25%")
         # Explicit resource denial cannot retain an earlier number or reset the whole shell.
         state["failure"]=503;refresh.click()
-        expect(panel.get_by_text("Simulation evidence could not be read",exact=False)).to_be_visible()
-        expect(page.locator("dd[data-sign]")).to_have_count(0)
-        state["failure"]=404;panel.get_by_role("button",name="Retry").click()
+        expect(panel.get_by_text("Showing the last validated synthetic snapshot",exact=False)).to_be_visible()
+        expect(second.get_by_text("Prior run")).to_be_visible()
+        expect(first.locator("dd[data-sign]")).to_have_count(0)
+        expect(second.get_by_test_id("strategy-net-return")).to_have_text("-7.25%")
+        state["failure"]=404;panel.get_by_role("button",name="Refresh results").click()
         expect(panel.get_by_text("not available on this deployment",exact=False)).to_be_visible()
         state["failure"]=403;panel.get_by_role("button",name="Retry").click()
         expect(panel.get_by_text("require catalogue read access",exact=False)).to_be_visible()
@@ -121,6 +124,14 @@ with sync_playwright() as pw:
         assert panel.get_by_role("button",name="Retry").count()==0
         state["failure"]=None;state["board"]=ready_board()
         page.reload()
+        expect(first.get_by_test_id("strategy-net-return")).to_have_text("+2.25%")
+        # Malformed JSON cannot be treated as recoverable transport failure.
+        state["failure"]="invalid_json"
+        panel.get_by_role("button",name="Refresh results").click()
+        expect(panel.get_by_text("Simulation evidence could not be read",exact=False)).to_be_visible()
+        expect(page.locator("dd[data-sign]")).to_have_count(0)
+        state["failure"]=None
+        panel.get_by_role("button",name="Retry").click()
         expect(first.get_by_test_id("strategy-net-return")).to_have_text("+2.25%")
         # Invalid origin/duplicate/cross-window payload fails closed.
         bad=ready_board();bad["periods"][0]["end"]=bad["periods"][0]["start"]
