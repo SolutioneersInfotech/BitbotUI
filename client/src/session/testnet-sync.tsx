@@ -24,28 +24,33 @@ export function useTestnetBroker(){
 
 // The authenticated socket only invalidates local reads. Neither its clock nor
 // a successful HTTP read extends the exchange verification timestamp.
+export function testnetReadDue(lastReadStarted:number,now:number){return now-lastReadStarted>=11000;}
 export function useTestnetSync(available:boolean){
     const {workspace,stream:{delivery}}=useSessionFoundation();
     const [streaming,setStreaming]=useState(false);
     useEffect(()=>{
         let previous=delivery.snapshot().testnet;
+        let lastReadStarted=performance.now();
         setStreaming(available&&!!previous);
         const keys=["broker","bots","lifecycle"].map(name=>workspace.viewKey("futures:PAPER:testnet-"+name));
         const refresh=()=>{
             if(document.hidden)return;
+            lastReadStarted=performance.now();
             for(const queryKey of keys)void workspace.queries.refetchQueries({queryKey,type:"active"},{cancelRefetch:false});
         };
         const changed=()=>{
             const next=delivery.snapshot().testnet;
             if(next===previous)return;
+            const evidenceChanged=next?.digest!==previous?.digest||!previous||!next||testnetReadDue(lastReadStarted,performance.now());
             previous=next;
             setStreaming(!!next);
-            refresh();
+            if(evidenceChanged)refresh();
         };
         const release=delivery.listen(changed);
         if(available)delivery.requestTestnet(true);
         const timer=setInterval(()=>{
             if(!previous||Date.now()-previous.at>=11000){setStreaming(false);refresh();}
+            else if(testnetReadDue(lastReadStarted,performance.now()))refresh();
         },3000);
         document.addEventListener("visibilitychange",refresh);
         return ()=>{

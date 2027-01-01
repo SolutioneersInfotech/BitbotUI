@@ -21,8 +21,9 @@ import * as validate from "./validated.generated.js";
 type Models = components["schemas"];
 export type Scope = Models["Scope"];
 export type Mode = "PAPER" | "BACKTEST";
-type State = {phase:"pending"|"anonymous"|"ready"|"forbidden"|"unavailable"; session?: Models["Session"]; scope?: Scope; accountDenied?:boolean};
+type State = {phase:"pending"|"anonymous"|"ready"|"forbidden"|"unavailable"; session?: Models["Session"]; scope?: Scope; accountDenied?:boolean;checking?:boolean};
 type Check<T> = (value:unknown)=>value is T;
+export class TransientWorkspaceError extends Error {constructor(){super("Workspace connection temporarily unavailable");}}
 export class WorkspaceAuthError extends Error {readonly status:number; constructor(status:number){super("Session or grant unavailable");this.status=status;}}
 export class SpotReadError extends Error {readonly status:number;readonly busy:boolean;constructor(status:number,busy:boolean){super("Spot read unavailable");this.status=status;this.busy=busy;}}
 export class HistoryReadError extends Error {readonly status:number;readonly busy:boolean;constructor(status:number,busy:boolean){super("History read unavailable");this.status=status;this.busy=busy;}}
@@ -32,11 +33,13 @@ function safeErrorCode(status:number,error:unknown):SafeErrorCode|undefined{
       "broker_profile_unavailable":undefined;
 }
 export class DemoRequestError extends Error {readonly status:number;readonly code?:SafeErrorCode; constructor(status:number,code?:SafeErrorCode){super("Demo request unavailable");this.status=status;this.code=code;}}
+export function isTransientWorkspaceError(error:unknown){return error instanceof TransientWorkspaceError||error instanceof DemoRequestError&&error.status>=500&&error.status<=599;}
 type Result = {response:Response;data?:unknown;error?:unknown};
 const sameScope = (a:Scope,b:Scope)=>a.tenantId===b.tenantId && a.accountId===b.accountId && a.mode===b.mode;
 
 export class Workspace {
     private generation=0;
+    private refreshFlight?:{generation:number;promise:Promise<void>;boundaryDirty:boolean};
     private broadcast?:()=>void;
     notifySessionChanges(fn?:()=>void){this.broadcast=fn;}
     private controller=new AbortController();
@@ -85,11 +88,12 @@ export class Workspace {
     private async checked<T>(call:Promise<Result>,check:Check<T>,demo=false,resourceDenial=false):Promise<T>{
         const generation=this.generation;
         let result:Result;
-        try{result=await call;}catch{throw Error("Workspace request unavailable");}
+        try{result=await call;}catch(error){if(generation!==this.generation)throw Error("Scope changed");if(error instanceof SyntaxError)throw Error("Invalid workspace response");throw new TransientWorkspaceError();}
         if(generation!==this.generation)throw Error("Scope changed");
-        if(result.response.status===401){this.dispose();throw new WorkspaceAuthError(401);}
+        if(result.response.status===401){await this.unauthorized();throw new WorkspaceAuthError(401);}
         if(result.response.status===403&&!resourceDenial){this.reset({phase:"forbidden"});throw new WorkspaceAuthError(403);}
         if(demo&&!result.response.ok) throw new DemoRequestError(result.response.status,safeErrorCode(result.response.status,result.error));
+        if(result.response.status>=500&&result.response.status<=599)throw new TransientWorkspaceError();
         if(!result.response.ok || !check(result.data))throw Error("Invalid workspace response");
         return result.data;
     }
@@ -112,7 +116,7 @@ export class Workspace {
         const result=await this.futuresClient.POST("/copilot/ask",{...this.options(),body,
             signal:AbortSignal.any([this.controller.signal,signal,AbortSignal.timeout(12000)]),params:{header:this.headers()}});
         if(generation!==this.generation||signal.aborted)throw Error("Scope changed");
-        if(result.response.status===401)this.dispose();
+        if(result.response.status===401)await this.unauthorized();
         if(!result.response.ok)throw new WorkspaceAuthError(result.response.status);
         const data=result.data;
         if(!picksValidate.AstraAnswer(data)||body.mode!==data.mode||
@@ -266,7 +270,7 @@ export class Workspace {
         const result=await this.futuresClient.GET("/expert-picks/intelligence/spot",{...this.options(),
             signal:AbortSignal.any([signal,this.controller.signal]),params:{header:this.headers()}});
         if(signal.aborted||generation!==this.generation)throw Error("Scope changed");
-        if(result.response.status===401){this.dispose();throw new WorkspaceAuthError(401);}
+        if(result.response.status===401){await this.unauthorized();throw new WorkspaceAuthError(401);}
         if(result.response.status===403)throw new WorkspaceAuthError(403);
         if(!result.response.ok){
             const busy=result.response.status===503&&result.response.headers.get("Retry-After")==="1"&&
@@ -283,7 +287,7 @@ export class Workspace {
         const result=await this.futuresClient.GET("/expert-picks/intelligence/history",{...this.options(),
             signal:AbortSignal.any([signal,this.controller.signal]),params:{header:this.headers(),query}});
         if(signal.aborted||generation!==this.generation)throw Error("Scope changed");
-        if(result.response.status===401){this.dispose();throw new WorkspaceAuthError(401);}
+        if(result.response.status===401){await this.unauthorized();throw new WorkspaceAuthError(401);}
         if(result.response.status===403)throw new WorkspaceAuthError(403);
         if(!result.response.ok){
             const busy=result.response.status===503&&result.response.headers.get("Retry-After")==="1"&&
@@ -383,15 +387,56 @@ export class Workspace {
             checked:(send,check)=>{assertCurrent();return this.checked(send(),check,true);}
         });
     }
-    async refresh(){
-        this.reset({phase:"pending"});
-        const generation=this.generation;
-        try{const session=await this.checked(this.client.GET("/session",this.options()),validate.Session);if(generation===this.generation)this.install(session);}
-        catch(error){
-            if(generation!==this.generation)return;
-            if(error instanceof WorkspaceAuthError)return;
-            this.reset({phase:"unavailable"});
+    // Resource 401s can arrive from a request made before a cookie changed.
+    // Never replay a request (especially a command); only verify the current session.
+    private async unauthorized(){
+        if(this.state.phase==="ready")await this.refresh();
+        else this.dispose();
+    }
+    refresh(boundary=false):Promise<void>{
+        if(this.refreshFlight?.generation===this.generation){
+            // A cross-tab session change may have occurred after the pending GET was sent.
+            // Recheck with the current cookie before exposing any old protected content.
+            if(boundary)this.refreshFlight.boundaryDirty=true;
+            return this.refreshFlight.promise;
         }
+        const previous=this.state;
+        const retaining=standardEnabled&&previous.phase==="ready"&&!!previous.session;
+        if(retaining)this.publish({...previous,checking:true});
+        else this.reset({phase:"pending"});
+        const generation=this.generation;
+        const flight={generation,promise:Promise.resolve(),boundaryDirty:false};
+        const promise=(async()=>{
+            try{
+              // A rapid sequence of boundary notifications is bounded and fail-closed.
+              for(let attempt=0;attempt<3;attempt++){
+                flight.boundaryDirty=false;
+                const result=await this.client.GET("/session",{...this.options(),signal:AbortSignal.any([this.controller.signal,AbortSignal.timeout(12000)])});
+                if(generation!==this.generation)return;
+                if(flight.boundaryDirty)continue;
+                if(result.response.status===401){this.dispose();return;}
+                if(result.response.status===403){this.reset({phase:"forbidden"});return;}
+                const next=result.data;
+                if(!result.response.ok||!validate.Session(next)||Date.parse(next.expiresAt)<=Date.now()){
+                    this.reset({phase:"unavailable"});return;
+                }
+                const old=previous.session;
+                const same=retaining&&old&&old.userId===next.userId&&old.tenantId===next.tenantId&&
+                    old.sessionRevision===next.sessionRevision&&old.csrfToken===next.csrfToken&&old.expiresAt===next.expiresAt&&
+                    old.permissions.length===next.permissions.length&&old.permissions.every((permission,index)=>permission===next.permissions[index]);
+                if(same){this.publish({...previous,checking:false});return;}
+                // A changed identity or authorization boundary must discard all old evidence.
+                if(retaining)this.reset({phase:"pending"});
+                this.install(next);return;
+              }
+              if(generation===this.generation)this.reset({phase:"unavailable"});
+            }catch{
+                if(generation===this.generation)this.reset({phase:"unavailable"});
+            }
+        })();
+        flight.promise=promise;this.refreshFlight=flight;
+        void promise.finally(()=>{if(this.refreshFlight?.promise===promise)this.refreshFlight=undefined;});
+        return promise;
     }
     async switchTenant(tenantId:string){
         const header=this.headers();

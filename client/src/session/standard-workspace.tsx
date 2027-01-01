@@ -22,10 +22,10 @@ export default function StandardWorkspace({selection}:{selection:WorkspaceSelect
  const hasResearch=Boolean(state.session?.permissions.includes('research.read'));
  const hasTestnetAccess=selection.testnet;
  const choice=isDestination(surface);
- if(surface==="settings")return <Suspense fallback={<Launch message="Loading profile…"/>}><ProfileWorkspace selection={selection}/></Suspense>;
- if(selection.pending)return <Launch message="Discovering authorized brokers…"/>;
+ if(surface==="settings")return <Suspense fallback={<Launch message="Loading profile…" overlay/>}><ProfileWorkspace selection={selection}/></Suspense>;
+ if(selection.pending)return <Launch message="Discovering authorized brokers…" overlay/>;
  const profileView=selection.active.mode;
- return <><Suspense fallback={<Launch message="Loading view…"/>}>
+ return <><Suspense fallback={<Launch message="Loading view…" overlay/>}>
  {read&&(choice||surface==="analysis")?
   <BrokerWorkspace key={JSON.stringify([selection.active.id,selection.active.profile?.expiresAt])} active={selection.active} route={surface}/>:
  surface==="/markets"?(state.session?.permissions.includes("account.read")?
