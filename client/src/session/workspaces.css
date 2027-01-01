@@ -84,3 +84,8 @@
 .risk-emergency h3{font-size:14px;font-weight:600;color:var(--astra-ink)}
 .risk-emergency-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .risk-emergency-actions .terminal-button{min-height:40px;padding:6px 12px;border-color:color-mix(in srgb,var(--astra-negative) 45%,var(--astra-line));color:var(--astra-negative)}
+
+.risk-notices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;align-items:start}
+.risk-notices[data-scroll=true]{max-height:min(45vh,18rem);overflow-y:auto;overscroll-behavior:contain;padding:4px;scrollbar-gutter:stable}
+.risk-notices[data-scroll=true]>*{min-height:3.25rem}
+@media(max-width:900px){.risk-notices{grid-template-columns:minmax(0,1fr)}}
