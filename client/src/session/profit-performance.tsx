@@ -37,6 +37,11 @@ function ScopedUnrealized({projection,performance}:{projection:ReturnType<typeof
 export function TestnetProfitPerformance({account,bots,rows,performance}:{account:Account|null;bots:Bot[];rows:Life[];performance:ReturnType<typeof useTestnetPerformance>}){
     const {evidence,allowed,ready,status,query,refresh}=performance;
     const accountEvidence=qualifiedAccountPerformance(account,evidence);
+    const history=evidence?.closedPositions;
+    const verifiedHistory=accountEvidence&&accountEvidence.state!=="unverified_currency"&&history&&
+        history.observedAt===evidence?.observedAt&&Date.parse(history.from)<=Date.parse(history.observedAt)&&
+        history.byCurrency.length>0&&history.byCurrency.every(row=>validCurrency(row.currency))&&
+        new Set(history.byCurrency.map(row=>row.currency)).size===history.byCurrency.length?history:null;
     const flat=accountEvidence?.state==="flat";
     return <>
         <section className="ws-panel profit-performance" aria-label="Account performance">
@@ -44,8 +49,16 @@ export function TestnetProfitPerformance({account,bots,rows,performance}:{accoun
                 {allowed&&!!account&&<Button onClick={refresh} disabled={query.isFetching||!ready}>Refresh performance</Button>}</div>
             {accountEvidence&&evidence?.observedAt&&<p role="status" className="profit-snapshot">Verified broker snapshot · <time dateTime={evidence.observedAt}>{new Date(evidence.observedAt).toLocaleString()}</time></p>}
             {status&&<p role={query.isError?"alert":"status"}>{status}</p>}
-            <div className="profit-history"><strong>Historical account realized P&amp;L</strong><span>Unavailable</span>
-                <small>Complete historical account settlement and funding evidence is not available. Open-position realized below is not a lifetime total.</small>
+            <div className="profit-history"><strong>Historical account realized P&amp;L</strong>{verifiedHistory?<>
+                {verifiedHistory.byCurrency.map(row=><span key={row.currency}>
+                    <b>{formatDecimal(row.value," "+row.currency)}</b> · {row.closes} closed {row.closes===1?"position":"positions"}
+                </span>)}
+                <small>Manual and bot trades · {new Date(verifiedHistory.from).toLocaleString()} – {new Date(verifiedHistory.observedAt).toLocaleString()}</small>
+                <small>Includes fully closed positions in verified exchange history. Excludes open positions and separate wallet adjustments.</small>
+            </>:<>
+                <span>Unavailable</span>
+                <small>No complete exchange history with verified closed positions. Refresh the broker to check again.</small>
+            </>}
             </div>
             <h3>Open positions · by settlement currency</h3>
             {flat&&!!accountEvidence?.byCurrency.length&&<p>No open positions in the verified broker snapshot.</p>}
