@@ -85,10 +85,27 @@ export function NotificationCentre({workspace,delivery}:{workspace:Workspace;del
     useEffect(()=>{
         if(!eligible||!delivery)return;
         let previous=delivery.snapshot().notifications;
+        let disposed=false;
+        const queued=new Set<string>();
         const refresh=()=>{
             const hidden=typeof document!=="undefined"&&document.hidden;
-            if(JSON.stringify(workspace.viewKey("notifications"))!==scopeKey||hidden&&!device.active)return;
-            void workspace.queries.refetchQueries({queryKey:hidden?[...prefix,{}]:prefix,exact:hidden,type:"active"},{cancelRefetch:false});
+            if(disposed||JSON.stringify(workspace.viewKey("notifications"))!==scopeKey||hidden&&!device.active)return;
+            const active=workspace.queries.getQueryCache().findAll({queryKey:hidden?[...prefix,{}]:prefix,exact:hidden,type:"active"});
+            for(const entry of active){
+                const {queryKey,queryHash}=entry;
+                if(queued.has(queryHash))continue;
+                const read=()=>workspace.queries.refetchQueries({queryKey,exact:true,type:"active"},{cancelRefetch:false});
+                if(entry.state.fetchStatus!=="fetching"){void read();continue;}
+                // A read started before this digest can return an older count.
+                // Coalesce overlapping changes into one trailing read per active page.
+                queued.add(queryHash);
+                void read().then(()=>{
+                    queued.delete(queryHash);
+                    if(disposed||JSON.stringify(workspace.viewKey("notifications"))!==scopeKey)return;
+                    if(document.hidden&&(!device.active||Object.keys(queryKey[prefix.length] as object).length))return;
+                    void read();
+                });
+            }
         };
         const release=delivery.listen(()=>{
             const current=delivery.snapshot().notifications;
@@ -99,7 +116,7 @@ export function NotificationCentre({workspace,delivery}:{workspace:Workspace;del
         const visible=()=>{if(!document.hidden)refresh();};
         if(typeof document!=="undefined")document.addEventListener("visibilitychange",visible);
         return ()=>{
-            release();if(canStream)delivery.requestNotifications(false);
+            disposed=true;release();if(canStream)delivery.requestNotifications(false);
             if(typeof document!=="undefined")document.removeEventListener("visibilitychange",visible);
         };
     },[workspace,delivery,eligible,canStream,scopeKey,device.active]);

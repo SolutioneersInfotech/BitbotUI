@@ -27,6 +27,7 @@ with sync_playwright() as pw:
             items=[item(i) for i in range(20)]+[item(20,"testnet","execution","ORDER_UNCERTAIN",False),
                 item(21,"testnet","execution","PARTIAL_FILL",False),item(22,"paper","risk","RISK_HALT",False)],
             muted=[],deny=False,fail=False)
+        stale=[]
         calls=[];mutations=[];external=[];errors=[];watches=[];held=[]
         page.on("pageerror",lambda e:errors.append(str(e)))
         def scope():return dict(tenantId=state["tenant"],accountId=state["account"],mode="PAPER")
@@ -61,6 +62,7 @@ with sync_playwright() as pw:
                     else:raise AssertionError(cmd)
                     return r.fulfill(json=inbox({}))
                 assert req.method=="GET" and set(q)<=set(["category","severity","cursor"])
+                if state.get("hold_base") and not q:stale.append((r,inbox(q)));return
                 if state.get("hold_filtered") and "category" in q:held.append((r,q));return
                 return r.fulfill(json=inbox(q))
             if key=="/ws-tickets":
@@ -118,7 +120,17 @@ with sync_playwright() as pw:
             page.wait_for_timeout(50)
         assert watches,"No notification digest watch on eligible shared PAPER stream"
         # Count includes unseen later page. A socket update re-reads REST, never uses digest as data.
+        # Ensure a pre-update REST snapshot is still in flight when the digest changes.
+        state["hold_base"]=True
+        change_digest("e")
+        for _ in range(100):
+            if stale:break
+            page.wait_for_timeout(50)
+        assert stale,"Expected a pending inbox refresh"
         state["items"].append(item(23,"testnet","reconciliation","RECONCILIATION_REQUIRED",False));change_digest("b")
+        page.wait_for_timeout(100)
+        state["hold_base"]=False
+        for response,old in stale:response.fulfill(json=old)
         expect(page.get_by_role("button",name="Notifications, 4 unread")).to_be_visible()
         bell=page.get_by_role("button",name="Notifications, 4 unread");bell.click()
         drawer=page.get_by_role("dialog",name="Notifications");expect(drawer).to_be_visible()
