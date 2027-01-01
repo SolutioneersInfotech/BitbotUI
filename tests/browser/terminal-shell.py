@@ -494,12 +494,12 @@ def workspaces(p,errors):
             if path=='/risk':
                 alerts,margin,exposure=[p.get_by_role('heading',name=name,exact=True).locator('..').bounding_box()
                                         for name in ('Needs attention','Blocked margin by wallet','Exchange exposure')]
-                if width>=1280:
-                    assert alerts['y']==margin['y'] and alerts['x']+alerts['width']<margin['x']
-                    assert abs(alerts['width']-margin['width'])<1 and alerts['height']==margin['height']
-                else:
-                    assert alerts['y']+alerts['height']<margin['y']
-                assert margin['y']+margin['height']<exposure['y']
+                assert margin['y']+margin['height']<alerts['y']
+                assert alerts['y']+alerts['height']<exposure['y']
+                assert abs(margin['width']-exposure['width'])<1
+                expect(p.locator('.risk-allocation')).not_to_contain_text('Ratio unavailable')
+                columns=p.locator('.risk-notices').evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")
+                assert columns==(2 if width>=1280 else 1)
             if path=='/flight-recorder':
                 assert p.locator('tbody tr').filter(has_text='buy 1 @').count()==1
             if path=='/integrations':assert not p.get_by_text('Wallet balances',exact=True).count()
