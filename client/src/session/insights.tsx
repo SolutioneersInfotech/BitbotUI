@@ -78,14 +78,16 @@ export function WalletMargins({balances}:{balances:Account["balances"]}){
  </div>;
 }
 function Allocation({account}:{account:Account}){
+ const wallets=account.balances.map(b=>({wallet:b,ratio:usage(b.blockedMargin,b.balance)}));
+ const calculable=wallets.filter(w=>w.ratio!==null),unavailable=wallets.filter(w=>w.ratio===null);
  return <section className="ws-panel risk-allocation"><h2>Blocked margin by wallet</h2>
- {account.balances.map(b=>{
-  const ratio=usage(b.blockedMargin,b.balance);
-  return <div key={b.asset}><p>{b.asset} · {amount(b.blockedMargin)} / {amount(b.balance)} · {ratio??"Ratio unavailable"}</p>
-   {ratio&&<meter aria-label={b.asset+" margin utilization"} max={100} value={parseFloat(ratio)}/>}</div>;
- })}
- {!account.balances.length&&<p>No wallet balances reported.</p>}
- <small>Blocked margin divided by reported balance, truncated to two decimal places. No currency conversion.</small></section>;
+  {calculable.map(({wallet:b,ratio})=><div key={b.asset}><p>{b.asset} · {amount(b.blockedMargin)} / {amount(b.balance)} · {ratio}</p>
+   <meter aria-label={b.asset+" margin utilization"} max={100} value={parseFloat(ratio!)}/></div>)}
+  {unavailable.length>0&&<div role="group" aria-label="Wallet ratios unavailable"><p>Margin utilization unavailable for {unavailable.length} reported wallet{unavailable.length===1?"":"s"}.</p>
+   {unavailable.map(({wallet:b})=><p key={b.asset}>{b.asset} · Blocked {amount(b.blockedMargin)} / Balance {amount(b.balance)} · Ratio unavailable</p>)}
+  </div>}
+  {!wallets.length&&<p>No wallet balances reported.</p>}
+  <small>Blocked margin divided by reported balance, truncated to two decimal places. No currency conversion.</small></section>;
 }
 export function usage(part:string|null,total:string|null){
  if(!part||!total||![part,total].every(x=>/^\d+(\.\d+)?$/.test(x)))return null;
@@ -102,7 +104,7 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
  const ledger=events(bots,account,rows);
  const problems=entries.filter(priority).sort((a,b)=>priority(a)-priority(b));
  const archived=rows.filter(r=>r.quarantined&&r.lifecycle==="archived");
- const alerts=<section className="ws-panel ws-alerts"><h2>Needs attention</h2>
+ const notices=<>
   {!account&&<Link href="/integrations">Verify account connectivity and refresh the snapshot</Link>}
   {!complete&&<p>Lifecycle evidence incomplete. Refresh before acting.</p>}
   {problems.map(e=><Link key={e.id} href={"/Automation-page?bot="+encodeURIComponent(e.id)}>
@@ -110,6 +112,11 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
    <span>{reasonText(rows.find(r=>r.id===e.id)?.reason??"")||"Review the latest operational evidence."}</span>
   </Link>)}
   {archived.map(r=><p key={r.id}>{r.symbol} · Archived, permanent quarantine remains in force.</p>)}
+ </>;
+ const count=problems.length+archived.length+Number(!account)+Number(!complete);
+ const alerts=<section className="ws-panel ws-alerts"><h2>Needs attention</h2>
+  {route==="/risk"&&count>0?<div className="risk-notices" role="region" aria-label="Risk alerts"
+   tabIndex={count>10?0:undefined} data-scroll={count>10}>{notices}</div>:notices}
   {account&&complete&&!problems.length&&!archived.length&&<p>No reported bot exceptions.</p>}
  </section>;
  switch(route){
@@ -119,7 +126,7 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
   case "/profit":return <><TestnetProfitPerformance account={account} bots={bots} rows={rows} performance={performance}/><Activity fees items={ledger.filter(i=>i.category==="Fill")}/></>;
   case "/portfolio":return <>{account?<TestnetProjection status={account} portfolioHeader={<WalletMargins balances={account.balances}/>}/>:<p>Account balances and positions unavailable until verified.</p>}<BotAttribution bots={bots} rows={rows} performance={performance} showStatus/></>;
   case "/risk":return <>
-    <div className="ws-grid">{alerts}{account&&<Allocation account={account}/>}</div>
+    {account&&<Allocation account={account}/>}{alerts}
     {account&&<section className="ws-panel"><h2>Exchange exposure</h2>
     {account.positions.length?account.positions.map(p=><p key={p.productId}>{p.symbol} · {p.size} signed contracts · Margin {amount(p.margin)} · Liquidation estimate {amount(p.liquidationPrice)}</p>):<p>No open positions in the verified snapshot.</p>}</section>}
     <section className="ws-panel"><h2>Configured limits</h2><p>Stop and target settings do not verify active protective orders. Coverage is unavailable.</p>
