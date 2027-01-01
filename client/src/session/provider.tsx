@@ -10,8 +10,9 @@ import {ShieldCheck,ShieldAlert,WifiOff,LogIn,ArrowRight,RefreshCw} from "lucide
 import {Launch} from "@/components/terminal/launch";
 import {Ticker} from "./ticker";
 import {recoveryLink} from './standard-routes';
-import {allowExplicitSignIn,canAutoRedirect,clearAuthStorage,clearRedirectGuard,consumeReturnTo,isExplicitlySignedOut,INTERACTIVE_LOGIN_PATH,LOGIN_PATH,markExplicitSignOut,readAuthError,recordAutoRedirect,saveReturnTo,SIGNED_OUT_PATH} from './auth-guard';
+import {allowExplicitSignIn,canAutoRedirect,clearAuthStorage,clearRedirectGuard,consumeReturnTo,isExplicitlySignedOut,INTERACTIVE_LOGIN_PATH,LOGIN_PATH,markExplicitSignOut,readAuthError,recordAutoRedirect,saveReturnTo,SIGNED_OUT_KEY,SIGNED_OUT_PATH} from './auth-guard';
 import {createContext,lazy,Suspense,useContext,useEffect,useRef,useState,useSyncExternalStore} from "react";
+import {flushSync} from "react-dom";
 import {QueryClientProvider,useQuery} from "@tanstack/react-query";
 import {demoEnabled,stagingEnabled,standardEnabled,standardRequested} from "./demo-gate";
 import {Workspace} from "./workspace";
@@ -39,15 +40,41 @@ function SessionRuntime(){
         const workspace=new Workspace(location.origin);
         return {workspace,stream:new RiskStream(workspace,location.origin)};
     });
+    const [restoring,setRestoring]=useState(false);
     useEffect(()=>{
         const channel=typeof BroadcastChannel==="undefined"?undefined:new BroadcastChannel("tradeastra-session");
+        const boundaryKey="ta.auth.sessionBoundary";
+        let epoch=0,disposed=false;
         if(channel)channel.onmessage=()=>{void runtime.workspace.refresh(true);};
-        runtime.workspace.notifySessionChanges(()=>channel?.postMessage("refresh"));
+        const storage=(event:StorageEvent)=>{
+            if(standardEnabled&&(event.key===SIGNED_OUT_KEY&&event.newValue==="1"||event.key===boundaryKey&&event.newValue))void runtime.workspace.refresh(true);
+        };
+        // A cached document may miss cross-tab revocations while frozen. Hide
+        // the protected subtree before it is saved; revalidate before revealing.
+        const hide=(event:PageTransitionEvent)=>{
+            if(!standardEnabled||!event.persisted)return;
+            ++epoch;flushSync(()=>setRestoring(true));
+        };
+        const show=(event:PageTransitionEvent)=>{
+            if(!standardEnabled||!event.persisted)return;
+            const cut=++epoch;flushSync(()=>setRestoring(true));
+            void runtime.workspace.refresh(true).finally(()=>{if(!disposed&&cut===epoch)setRestoring(false);});
+        };
+        window.addEventListener("storage",storage);
+        window.addEventListener("pagehide",hide);
+        window.addEventListener("pageshow",show);
+        runtime.workspace.notifySessionChanges(()=>{
+            if(channel)channel.postMessage("refresh");
+            else if(standardEnabled)try{localStorage.setItem(boundaryKey,crypto.randomUUID());}catch{/* Storage may be blocked. */}
+        });
         void runtime.workspace.refresh();
-        return ()=>{channel?.close();runtime.workspace.notifySessionChanges();runtime.stream.dispose();runtime.workspace.dispose();};
+        return ()=>{
+            disposed=true;window.removeEventListener("storage",storage);window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",show);
+            channel?.close();runtime.workspace.notifySessionChanges();runtime.stream.dispose();runtime.workspace.dispose();
+        };
     },[runtime]);
     return <Context.Provider value={runtime}><QueryClientProvider client={runtime.workspace.queries}>
-        {stagingEnabled?<ReviewerSession/>:demoEnabled?<DemoSession/>:standardEnabled?<StandardSessionGate/>:<ScopedWorkspace/>}
+        {stagingEnabled?<ReviewerSession/>:demoEnabled?<DemoSession/>:standardEnabled?<StandardSessionGate restoring={restoring}/>:<ScopedWorkspace/>}
     </QueryClientProvider></Context.Provider>;
 }
 
@@ -116,7 +143,7 @@ function AuthGateFrame({children,title,message,kind}:{children:React.ReactNode;t
     </main>;
 }
 
-function StandardSessionGate(){
+function StandardSessionGate({restoring}:{restoring:boolean}){
     const {workspace}=useSessionFoundation();
     const state=useSyncExternalStore(workspace.subscribe,workspace.snapshot);
     const [,setLocation]=useLocation();
@@ -128,10 +155,12 @@ function StandardSessionGate(){
     const [signOutFailed,setSignOutFailed]=useState(false);
     const authError=readAuthError(typeof window!=="undefined"?window.location.search:"");
     const recovery=recoveryLink(import.meta.env.VITE_OIDC_ISSUER);
+    const signedOut=isExplicitlySignedOut(window.location.search);
 
     useEffect(()=>{
-        if(signingOut||signOutFailed)return;
+        if(signingOut||signOutFailed||restoring)return;
         if(state.phase==="ready"&&state.session){
+            if(signedOut)return;
             clearRedirectGuard();
             const returnTo=consumeReturnTo();
             const current=window.location.pathname+window.location.search+window.location.hash;
@@ -156,7 +185,7 @@ function StandardSessionGate(){
             recordAutoRedirect();
             window.location.assign(LOGIN_PATH);
         }
-    },[state.phase,state.session,signingOut,signOutFailed,authError,inviteFailed,setLocation]);
+    },[state.phase,state.session,signingOut,signOutFailed,restoring,signedOut,authError,inviteFailed,setLocation]);
 
     async function followInvite(token:string,login:string){
         if(inviteInFlight.current)return;
@@ -197,7 +226,7 @@ function StandardSessionGate(){
     if(signingOut){
         return <Launch message="Signing out…"/>;
     }
-    if(signOutFailed){
+    if(signOutFailed||signedOut&&state.phase==="ready"){
         return <AuthGateFrame kind="unavailable" title="Sign-out not confirmed" message="TradeAstra could not confirm session revocation. Retry sign-out before leaving this browser.">
             <button type="button" className="astra-auth-primary" onClick={()=>void handleSignOut()}>Retry sign-out <RefreshCw size={17} aria-hidden/></button>
         </AuthGateFrame>;
@@ -218,7 +247,6 @@ function StandardSessionGate(){
         </AuthGateFrame>;
     }
     if(state.phase==="anonymous"){
-        const signedOut=isExplicitlySignedOut(window.location.search);
         if(!loopBlocked&&!authError&&!signedOut){
             return <Launch message="Redirecting to sign in…"/>;
         }
@@ -242,10 +270,11 @@ function StandardSessionGate(){
             {recovery&&<a className="astra-auth-recovery" href={recovery} referrerPolicy="no-referrer" rel="noreferrer">Forgot password?</a>}
         </AuthGateFrame>;
     }
-    return <><div ref={node=>{if(node)node.inert=!!state.checking;}} aria-hidden={state.checking||undefined}
-        style={{display:"contents",visibility:state.checking?"hidden":undefined}}>
+    const checking=state.checking||restoring;
+    return <><div data-ta-private-session ref={node=>{if(node)node.inert=!!checking;}} aria-hidden={checking||undefined}
+        style={{display:"contents",visibility:checking?"hidden":undefined}}>
         <ScopedWorkspace key={JSON.stringify(workspace.viewKey("standard-session"))} onSignOut={()=>void handleSignOut()} signingOut={signingOut}/>
-    </div>{state.checking&&<Launch message="Verifying your session…" secure/>}</>;
+    </div>{checking&&<Launch message="Verifying your session…" secure/>}</>;
 }
 
 
