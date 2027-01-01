@@ -383,6 +383,9 @@
 .ta-ohlc > span { color: var(--astra-muted); font-size: 11px; }
 .ta-ohlc b { white-space: nowrap; overflow: auto; scrollbar-width: thin; }
 .ta-canvas { position: relative; isolation: isolate; }
+.ta-indicator-access { justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.ta-indicator-values { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 6px; color: var(--astra-muted); font-size: 11px; }
+.ta-indicator-values span { padding-left: 5px; }
 .ta-indicator-focus {
   position: absolute; left: 0; z-index: 5; pointer-events: none;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);

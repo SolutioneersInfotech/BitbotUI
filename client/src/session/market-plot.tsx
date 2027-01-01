@@ -1,7 +1,7 @@
 import { volumeLabel } from "./screener";
 import type { Signal } from "./chart-research";
 import { fillMarkers } from "./market-fills";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   createChart,
   CandlestickSeries,
@@ -57,6 +57,8 @@ export default function Plot({
   const { theme } = useTerminalTheme();
   const [hover, setHover] = useState<number>();
   const [hit, setHit] = useState<IndicatorHit>();
+  const [showValues, setShowValues] = useState(false);
+  const valuesId = useId();
   const model = useMemo(
     () => studies.filter((s) => s.on).map((s) => ({ ...s, lines: calculate(bars, step, s) })),
     [bars, studies, step],
@@ -290,8 +292,11 @@ export default function Plot({
           </button>
         </div>
       </div>
-      {signals && <div className="ta-signal-readout">{signals.filter(event => event.time === b.time).map(event => event.text).join(" · ") || "No signal"}</div>}
-      <div className="ta-legend sr-only">
+      {(signals || model.length > 0) && <div className="ta-row ta-indicator-access">
+        {signals && <div className="ta-signal-readout">{signals.filter(event => event.time === b.time).map(event => event.text).join(" · ") || "No signal"}</div>}
+        {model.length > 0 && <button type="button" aria-controls={valuesId} aria-expanded={showValues} onClick={() => setShowValues(v => !v)}>Indicator values</button>}
+      </div>}
+      <div id={valuesId} className={`ta-legend ${showValues && model.length ? "ta-indicator-values" : "sr-only"}`}>
         {model.map((s) => (
           <span key={s.name} style={{ borderLeft: "3px solid " + s.color }}>
             {s.name} {s.params.join("/")} ·{" "}
@@ -313,7 +318,7 @@ export default function Plot({
             : 200 + paneCount * 92,
         }}
       >
-        {hit && <div className="ta-indicator-focus" style={{ top: hit.top, width: hit.width, height: hit.height, color: hit.color }}>
+        {hit && !showValues && <div className="ta-indicator-focus" style={{ top: hit.top, width: hit.width, height: hit.height, color: hit.color }}>
           <i style={{ left: hit.x, top: hit.y }} />
           <div role="tooltip" style={{
             left: hit.x > hit.width / 2 ? undefined : hit.x + 12,
