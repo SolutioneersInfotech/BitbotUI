@@ -65,13 +65,13 @@ function HistoryPlot({ symbol, frame, bars: head, research, failed, tick, ...pro
   const report = result?.report;
   return <>
     {research && <div className="ta-signal-strip" role="status">
-      {report ? <><strong>{symbol} · {frame} · {report.verdict} · Closed candle</strong>
+      {report ? <><strong data-verdict={report.verdict}>{symbol} · {frame} · {report.verdict} · Closed candle</strong>
         <button onClick={()=>document.getElementById("ta-evidence")?.scrollIntoView({block:"nearest"})}>View evidence ↓</button></>
         : failed ? "Refresh failed. Waiting for verified candles." :
         result?.need && (needsHistory || before !== undefined) && !page.isError ?
           `Loading closed candles · ${bars.length} / ${result.need}` : result?.issue}
     </div>}
-    <Plot signals={report?.signals} {...props} bars={bars} onOlder={ended || before !== undefined ? undefined : () => request(bars[0].time)} />
+    <Plot expanded={research} signals={report?.signals} {...props} bars={bars} onOlder={ended || before !== undefined ? undefined : () => request(bars[0].time)} />
     {report && <div id="ta-evidence"><ResearchPanel {...{report, symbol, frame, step:props.step}} /></div>}
     {bars.some((b, i) => i && b.time - bars[i - 1].time !== frames[frame]) &&
       <small>Gaps in history · studies restart after gaps</small>}
@@ -388,7 +388,7 @@ export default function MarketView({
   const { stars, frame, style } = prefs;
   const configKey = key + "." + frame;
   const [drafts, setDrafts] = useState<Record<string, string[] | undefined>>({});
-  const [studies, change] = useState(() => settings(configKey, frame));
+  const [savedStudies, change] = useState(() => settings(configKey, frame));
   const [params, setParams] = useSearchParams();
   const [search, find] = useState(""),
     [filter, query] = useState("");
@@ -420,6 +420,11 @@ export default function MarketView({
   const researchKey = JSON.stringify([selectionKey, symbol, frame]);
   const [requested, analyze] = useState<string>();
   const activeResearch = requested === researchKey;
+  // An automatic reveal is temporary until the user explicitly edits visibility.
+  const [reveal, setReveal] = useState(false);
+  const studies = useMemo(() => activeResearch && reveal
+    ? savedStudies.map(s => ({ ...s, on:true })) : savedStudies, [activeResearch, reveal, savedStudies]);
+  const allShown = studies.every(s => s.on);
   useEffect(() => {
     if (requested && !activeResearch) analyze(undefined);
   }, [requested, activeResearch]);
@@ -435,6 +440,7 @@ export default function MarketView({
     write(key, next);
   }
   function save(items: Study[]) {
+    setReveal(false);
     change(items);
     write(configKey, items);
   }
@@ -513,6 +519,9 @@ export default function MarketView({
           sideOffset={6} collisionPadding={12}>
           <div className="ta-row">
             <strong>Indicators · {frame}</strong>
+            {analysis && <button type="button" onClick={() => save(studies.map(s => ({...s, on:!allShown})))}>
+              {allShown ? "Hide All" : "Show All"}
+            </button>}
             <Popover.Close className="ta-end" aria-label="Close indicators"><X size={16}/></Popover.Close>
           </div>
           <div className="ta-row">
@@ -555,6 +564,7 @@ export default function MarketView({
     <div className="ta-row ta-end">
       {analysis && <button className="ta-analyze" aria-pressed={activeResearch} disabled={!last}
         onClick={() => {
+          setReveal(!activeResearch);
           analyze(activeResearch ? undefined : researchKey);
           if (!activeResearch && (history.isError || history.isStale)) void history.refetch({cancelRefetch:false});
         }}><ChartNoAxesCombined size={15} aria-hidden="true"/>{activeResearch ? "Hide analysis" : "Analyze"}</button>}
@@ -661,10 +671,12 @@ export default function MarketView({
                     step={frames[frame]}
                   />
                 </Suspense>
-                <small>
+                {analysis ? (history.isError || Math.max(Date.now(), now)/1000 - last.time >= frames[frame]*2) &&
+                  <small role="status">{history.isError ? "Refresh failed · Last known history" : "Stale history"}</small>
+                  : <small>
                   {history.isError && "Refresh failed · Last known · "}Last closed · O {last.open}　H {last.high}　L {last.low}　C {last.close}　V <span title={last.volume ?? undefined}>{volumeLabel(last.volume)}</span>{" "}
                   {Math.max(Date.now(), now) / 1000 - last.time > frames[frame] * 2 ? " · Stale history" : ""}{" "}
-                </small>
+                </small>}
               </>
             )}
             {bot && (

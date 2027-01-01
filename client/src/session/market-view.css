@@ -696,7 +696,6 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.ta-analysis-page .ta-inner:has(.ta-signal-strip) .ta-canvas { min-height: clamp(280px, 52dvh, 690px); }
 .ta-signal-strip, .ta-research header, .ta-crosses {
   display: flex;
   align-items: center;
@@ -746,4 +745,42 @@
   .ta-analysis-head .ta-end { gap: 3px; }
   .ta-analysis-head .ta-analyze svg { display: none; }
   .ta-analysis-head > .ta-row:first-child > strong { overflow-wrap: anywhere; }
+}
+.ta-market [data-verdict="Wait"] { color: #ffe699; }
+[data-theme=light] .ta-market [data-verdict="Wait"] { color: #795500; background: #fff2bc; border-radius: 4px; padding-inline: 5px; }
+.ta-market [data-verdict="Buy"] { color: var(--astra-positive); }
+.ta-market [data-verdict="Sell"] { color: var(--astra-negative); }
+.ta-research header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.ta-verdict, .ta-reading-title { display: flex; gap: 8px; align-items: center; }
+.ta-verdict { flex-wrap: wrap; margin-block: 4px; }
+.ta-verdict strong { font-weight: 500; }
+.ta-reading-title { justify-content: space-between; }
+.ta-market .ta-research button.ta-help {
+  display: grid;
+  place-items: center;
+  color: var(--astra-muted);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  min-height: 24px;
+  flex: 0 0 24px;
+}
+.ta-market .ta-research button.ta-help:is(:hover,:focus-visible) { color: var(--astra-accent); }
+.ta-help-text {
+  z-index: 100;
+  max-width: min(320px, calc(100vw - 28px));
+  background: var(--astra-panel, #172030);
+  color: var(--astra-ink, #f1f5fb);
+  border: 1px solid var(--astra-line, #42516a);
+  box-shadow: 0 6px 22px #0003;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ta-crosses [data-direction="bullish"] { background: rgb(15 160 100 / 40%); }
+.ta-crosses [data-direction="bearish"] { background: rgb(215 55 70 / 40%); }
+.ta-crosses [data-direction] small { color: inherit; }
+@media (max-width: 760px) {
+  .ta-research header { grid-template-columns: minmax(0, 1fr); }
 }

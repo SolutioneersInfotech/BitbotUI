@@ -11,6 +11,35 @@ export function researchDepth(studies: Study[]) {
     24 + 3 * (name === "MACD" ? slow + signal : name === "ADX" ? first * 2 : first || 0)));
 }
 
+// Direction is gated on the unrounded readings. Explain every failed gate.
+export function setupAssessment(input: {
+  ema: number; macd: number; trend: number; rsi: number; adx: number; atr: number;
+  close: number; upper: number; lower: number; signals: Signal[]; time: number; step: number;
+}) {
+  const { ema, macd, trend, rsi, adx, atr, close, upper, lower, signals, time, step } = input;
+  const momentum = rsi >= 55 ? 1 : rsi <= 45 ? -1 : 0;
+  const aligned = ema !== 0 && ema === macd && ema === trend && ema === momentum;
+  const recent = signals.filter(s => !s.setup && s.time >= time - 2 * step && s.time <= time &&
+    s.up === (ema > 0)).at(-1);
+  const blockers: string[] = [];
+  if (!aligned) blockers.push("EMA, MACD, price versus SMA and RSI do not all agree.");
+  if (adx < 25) blockers.push(`ADX ${adx.toFixed(1)} is below 25.`);
+  if (atr <= 0) blockers.push("ATR must be positive.");
+  if (rsi >= 70 || rsi <= 30)
+    blockers.push(`RSI ${rsi.toFixed(1)} is ${rsi >= 70 ? "at or above 70" : "at or below 30"}.`);
+  if (close > upper || close < lower) {
+    const band = close > upper ? upper : lower;
+    blockers.push(`Close ${close} is ${close > upper ? "above the upper" : "below the lower"} band (${Number(band.toPrecision(6))}).`);
+  }
+  if (ema && !recent) blockers.push(`No ${ema > 0 ? "bullish" : "bearish"} crossover in the last three candles.`);
+  const context = aligned ? `${ema > 0 ? "Bullish" : "Bearish"} alignment · ADX ${adx.toFixed(1)}` : "Mixed trend and momentum";
+  return {
+    direction: blockers.length ? 0 : ema, momentum, context,
+    reason: blockers.length ? blockers.join(" ") :
+      `${recent?.text} within three candles. EMA, MACD and price versus SMA agree. RSI ${rsi.toFixed(1)} confirms momentum and the close is inside the bands.`,
+  };
+}
+
 export function analyzeChart(bars: Bar[], step: number, studies: Study[], now: number, tick?: string) {
   const required = researchDepth(studies);
   const window = bars.slice(-required);
@@ -47,15 +76,10 @@ export function analyzeChart(bars: Bar[], step: number, studies: Study[], now: n
   const ema = Math.sign(value("Fast EMA") - value("Slow EMA"));
   const macd = Math.sign(value("Histogram"));
   const trend = Math.sign(close - value("SMA"));
-  const momentum = rsi >= 55 ? 1 : rsi <= 45 ? -1 : 0;
-  const aligned = ema !== 0 && ema === macd && ema === trend && ema === momentum;
-  const stretched = close > value("BB upper") || close < value("BB lower") || rsi >= 70 || rsi <= 30;
-  const recent = signals.some(s => s.time >= last.time - 2 * step && s.up === (ema > 0));
-  const reason = !aligned ? "Trend and momentum lack directional agreement."
-    : adx < 25 || atr <= 0 ? "Trend strength or volatility is too low."
-    : stretched ? "Price or RSI is extended. Wait for consolidation."
-    : !recent ? "No confirming crossover in the last three candles." : "";
-  const direction = reason ? 0 : ema;
+  const { direction, momentum, reason, context } = setupAssessment({
+    ema, macd, trend, rsi, adx, atr, close, upper:value("BB upper"), lower:value("BB lower"),
+    signals, time:last.time, step,
+  });
   const volumes = window.slice(-21,-1).map(b => b.volume === null ? NaN : +b.volume);
   const baseline = volumes.reduce((a,b) => a+b,0)/20;
   const ratio = baseline > 0 ? value("Volume")/baseline : NaN;
@@ -71,8 +95,7 @@ export function analyzeChart(bars: Bar[], step: number, studies: Study[], now: n
   const detail = (n:number) => n.toLocaleString("en-US",{maximumSignificantDigits:5});
   return {report: {
     verdict, signals, required, time:last.time,
-    reason: reason || (!usable ? "Price levels cannot be resolved." :
-      "A recent crossover agrees with trend and momentum. ADX confirms strength."),
+    context, reason: direction && !usable ? "Price levels cannot be resolved." : reason,
     levels: usable ? [price(close), ...levels.map(price)] : [],
     readings: [
       ["EMA", [...periods("Fast EMA"),...periods("Slow EMA")], detail(value("Fast EMA"))+" / "+detail(value("Slow EMA")), ema],
