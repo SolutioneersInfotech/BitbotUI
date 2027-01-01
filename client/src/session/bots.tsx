@@ -285,7 +285,11 @@ function PaperWorkspace({board,route,title}:{board:Board;route:Destination;title
                 {items.map(b=><tr key={b.id}><td>{b.instrument} · {b.id.slice(-8)}</td><td>{formatPaperPnl(b.realized)}</td><td>{formatPaperPnl(b.unrealized,b.valuation)}</td><td>{formatPaperPnl(b.metrics.netPnlUSD,b.valuation)}</td><td>{value(b.metrics.feesUSD)}</td><td>{value(b.metrics.fundingUSD)}</td><td>{ratio(b.metrics.drawdown)}</td><td>{ratio(b.metrics.winRate)}</td></tr>)}
             </Table></section><Ledger fees items={ledger.filter(i=>i.category==="Fill")}/></>}
         {route==="/flight-recorder"&&<Ledger items={ledger}/>}
-        {route==="/strategies"&&<Strategies ready mode="paper" items={board.strategies.map(s=>{
+        {route==="/strategies"&&<Strategies ready mode="paper" paper={id=>{
+            const wallets=items.filter(b=>b.variant===id);
+            return wallets.length?wallets.map(b=><p key={b.id}>{b.instrument} · #{b.id.slice(-6)}<br/>
+                Realized {formatPaperPnl(b.realized)} · Unrealized {formatPaperPnl(b.unrealized,b.valuation)} · Net {formatPaperPnl(b.metrics.netPnlUSD,b.valuation)}</p>):<small>No PAPER wallets for this strategy.</small>;
+        }} items={board.strategies.map(s=>{
             const eligible=board.instruments.filter(i=>i.eligibleStrategies.includes(s.id)&&board.brokers.some(b=>b.accounts.some(a=>brokerInstruments(board,b.provider,a.id).includes(i))));
             return {...s,instruments:eligible.map(i=>i.label+" · "+i.frames.join("/")),frames:Array.from(new Set(eligible.flatMap(i=>i.frames)))};
         })}/>}

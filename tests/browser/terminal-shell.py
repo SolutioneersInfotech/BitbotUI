@@ -111,7 +111,7 @@ def route(r):
             return r.fulfill(json=dict(source='tradeastra',status='unavailable',reason='licensed_source_required',sourceCount=0,healthyCount=0,asOf=None,items=[]))
         if key=='/expert-picks/intelligence/spot':
             return r.fulfill(status=404,json={})
-        if key in ('/expert-picks/discovery','/strategy-backtests'):
+        if key in ('/expert-picks/discovery','/strategy-backtests','/strategy-backtests/history'):
             return r.fulfill(status=503,json={})
         if key not in data and key in ('/futures/paper/bots','/continuous','/notifications'):
             return r.fulfill(status=503,body='Unavailable')

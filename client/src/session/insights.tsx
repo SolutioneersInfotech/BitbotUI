@@ -9,7 +9,10 @@ import {TestnetProjection} from "./integrations";
 import MarketView from "./market-view";
 import {Activity,events} from "./activity";
 import {BotAttribution,CommandUnrealized,TestnetProfitPerformance} from "./profit-performance";
-import type {useTestnetPerformance} from "./testnet-performance-query";
+import {useHistory,HistoryCard} from "./strategy-history";
+import {BotPerformanceAmount} from "./automation-performance";
+import {botPerformanceAt} from "./profit-performance-model";
+import {useTestnetPerformance} from "./testnet-performance-query";
 import {openPositionCount} from "./profit-performance-model";
 import {reasonText,type Life} from "./retirement-state";
 import type {Destination} from "./standard-routes";
@@ -30,26 +33,46 @@ export function CandleStrategyNote({id}:{id:string}){
 }
 
 type StrategyCatalogueProps={items:Strategy[];mode:"testnet"|"paper";ready:boolean};
-export function Strategies(props:StrategyCatalogueProps){
+export function Strategies({target,paper,...props}:StrategyCatalogueProps&{
+ target?:{account:Account|null;bots:Board["items"];rows:Life[]};paper?:(id:string)=>ReactNode;
+}){
+ const [view,setView]=useState("Historical backtest");
  const [period,selectPeriod]=useState<PeriodId>("1m");
- const {state,retry}=useStrategyBacktests(props.items.length>0);
- return <StrategyCatalogue {...props} state={state} period={period} selectPeriod={selectPeriod} retry={retry}/>;
+ const lab=view==="Synthetic LAB",forward=view==="Forward performance";
+ const {state,retry}=useStrategyBacktests(lab&&props.items.length>0);
+ const history=useHistory(!lab&&!forward&&props.items.length>0,props.mode);
+ const performance=useTestnetPerformance(target?.account??null,forward&&!!target?.bots.length);
+ function observed(id:string){
+  const readings=target?.bots.filter(b=>b.strategyId===id).map(b=>{
+   const value=botPerformanceAt(performance.evidence,b,target.rows);
+   return <p key={b.id}>{b.symbol} · #{b.id.slice(-6)} · {b.frame}<br/>
+    Realized <BotPerformanceAmount value={value?.realized} currency={value?.currency}/> · Unrealized <BotPerformanceAmount value={value?.unrealized} currency={value?.currency}/></p>;
+  });
+  return paper?paper(id):readings?.length?readings:<small>No bots for this strategy in the active list.</small>;
+ }
+ return <StrategyCatalogue {...props} state={state} period={period} selectPeriod={selectPeriod} retry={retry}
+  controls={<><div className="history-options" role="group" aria-label="Strategy evidence">
+   {["Historical backtest","Forward performance","Synthetic LAB"].map(v=><button key={v} className="terminal-button" aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}
+  </div>{forward?<p>{target?"TESTNET · Current non-archived bots · Net realized and open P&L by bot.":"PAPER · Simulated wallet P&L in USD."} No real-money returns. {!!target?.bots.length&&performance.status}</p>:!lab&&history.controls}</>}
+  evidence={lab?undefined:forward?observed:id=><HistoryCard id={id} report={history.report}/>}/>;
 }
-export function StrategyCatalogue({items,mode,ready,state,period,selectPeriod,retry}:StrategyCatalogueProps&{
+export function StrategyCatalogue({items,mode,ready,state,period,selectPeriod,retry,controls,evidence}:StrategyCatalogueProps&{
+ controls?:ReactNode;evidence?:(id:string)=>ReactNode;
  state:BacktestState;period:PeriodId;selectPeriod:(value:PeriodId)=>void;retry?:()=>void;
 }){
  const {list,control}=useLayoutSwitch("strategies");
  return <section className="strategy-catalogue">
   <div className="strategy-toolbar"><h2>Strategy catalogue</h2>{control}</div>
   {items.length>0?<p>{mode==="testnet"?"Configure contracts, exposure cap, daily loss, leverage and stop / target percentages.":"Configure a virtual wallet, scenario and timeframe. Eligibility varies by instrument."}</p>:<p>No authorized strategies available.</p>}
-  {items.length>0&&<BacktestControls period={period} select={selectPeriod} state={state} retry={retry}/>}
+  {controls}
+  {!evidence&&items.length>0&&<BacktestControls period={period} select={selectPeriod} state={state} retry={retry}/>}
   <div className={list?"strategy-list":"ws-grid"}>
    {items.map(s=><article key={s.id} className="ws-panel">
     <div className="strategy-summary">
      <h2>{s.label}</h2>
      {mode==="testnet"&&experimentalNote(s.id)?<CandleStrategyNote id={s.id}/>:
       <p>{isPickStrategy(s.id)?(mode==="testnet"?pickStrategies[s.id].testnet:pickStrategies[s.id].rule):"No strategy description supplied."}</p>}
-     <StrategyBacktest state={state} period={period} mode={mode==="testnet"?"TESTNET":"PAPER"} id={s.id}/>
+     {evidence?evidence(s.id):<StrategyBacktest state={state} period={period} mode={mode==="testnet"?"TESTNET":"PAPER"} id={s.id}/>}
     </div>
     <details>
      <summary>Eligible instruments {ready&&<span>({s.instruments.length})</span>}</summary>
@@ -125,7 +148,7 @@ export function Insights({route,board,account,rows,entries,complete,eligible,eme
  </section>;
  switch(route){
   case "/markets":return null;
-  case "/strategies":return <Strategies ready={!!account&&complete} mode="testnet" items={board.strategies.map(s=>({...s,frames:board.frames,instruments:account&&complete?eligible.map(i=>i.symbol):[]}))}/>;
+  case "/strategies":return <Strategies target={{account,bots,rows}} ready={!!account&&complete} mode="testnet" items={board.strategies.map(s=>({...s,frames:board.frames,instruments:account&&complete?eligible.map(i=>i.symbol):[]}))}/>;
   case "/flight-recorder":return <>{!account&&<p>Open orders unavailable until verified. Showing journal evidence only.</p>}<Activity items={ledger}/></>;
   case "/profit":return <><TestnetProfitPerformance account={account} bots={bots} rows={rows} performance={performance}/><Activity fees items={ledger.filter(i=>i.category==="Fill")}/></>;
   case "/portfolio":return <>{account?<TestnetProjection status={account} portfolioHeader={<WalletMargins balances={account.balances}/>}/>:<p>Account balances and positions unavailable until verified.</p>}<BotAttribution bots={bots} rows={rows} performance={performance} showStatus/></>;
