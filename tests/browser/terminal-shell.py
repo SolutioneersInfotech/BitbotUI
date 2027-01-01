@@ -252,7 +252,7 @@ def workspaces(p,errors):
             historicalRealized=dict(value=None,reason='historical_account_evidence_unavailable'),bots=[])
         for width in (1440,390):
             p.set_viewport_size(dict(width=width,height=900));goto('/')
-            expect(metric('Unrealized P&L')).to_have_text('Verified flat · Settlement denomination unavailable')
+            expect(metric('Unrealized P&L')).to_have_text('No open positions')
             assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert '/testnet/performance' in calls
         data['/testnet/performance']['account']=dict(state='unverified_currency',byCurrency=[])
