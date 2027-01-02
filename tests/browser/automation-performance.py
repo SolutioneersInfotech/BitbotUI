@@ -38,7 +38,7 @@ with sync_playwright() as pw:
             if urlsplit(e["request"]["url"]).path=="/api/v1/testnet/performance" else None)
         page.on("pageerror",lambda e:errors.append(str(e)))
         state=dict(cut=stamp(),hint="Fixture A",revision="4",perf_revision="4",failure=None,flat=False,stale_cut=False,
-                   allowed=True,old_cut=None,missing=False,hold_performance=False,held_route=None,allow_start_error=False,start_fixture=False)
+                   allowed=True,old_cut=None,missing=False,hold_performance=False,held_route=None,allow_start_error=False,start_fixture=False,hold_lifecycle=False,held_lifecycle=None)
         # Keep fixture broker evidence tied to a controlled wall clock;
         # real monotonic browser time still measures request cadence.
         epoch=dt.datetime.now(dt.timezone.utc)
@@ -116,6 +116,9 @@ with sync_playwright() as pw:
                 if state["hold_performance"]:
                     state["held_route"]=r
                     return
+            if key=="/testnet/bots/lifecycle" and state["hold_lifecycle"]:
+                state["held_lifecycle"]=r
+                return
             result=fixture(key)
             return r.fulfill(json=result) if result is not None else r.fulfill(status=503,json={})
         page.route("**/*",route)
@@ -276,9 +279,22 @@ with sync_playwright() as pw:
         # cadence test. A command intentionally invalidates scoped queries,
         # which must not race the preceding independent cut-transition checks.
         state.update(cut=current_cut(),hint="Fixture A",revision="4",perf_revision="4",
-                     old_cut=None,allowed=True,start_fixture=True)
+                     old_cut=None,allowed=True,start_fixture=True,hold_lifecycle=True,held_lifecycle=None)
         page.goto(target)
         expect(cards).to_have_count(3)
+        counts=page.locator(".desk-counts")
+        expect(counts.locator("b")).to_have_text(["—"]*5)
+        expect(counts.get_by_role("button")).to_be_disabled()
+        expect(eth.get_by_text("Stopped · Unverified",exact=True)).to_be_visible()
+        expect(eth.get_by_text("Lifecycle unverified",exact=True)).to_be_visible()
+        expect(eth.get_by_role("button",name="Start",exact=True)).to_have_count(0)
+        assert state["held_lifecycle"] is not None
+        held=state["held_lifecycle"];state.update(hold_lifecycle=False,held_lifecycle=None)
+        held.fulfill(json=fixture("/testnet/bots/lifecycle"))
+        expect(counts.locator("b")).to_have_text(["0","0","2","0","1"])
+        expect(counts.get_by_role("button")).to_be_enabled()
+        expect(eth.get_by_text("Stopped",exact=True)).to_be_visible()
+        expect(eth.get_by_text("Lifecycle unverified",exact=True)).to_have_count(0)
         expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
         expect(eth.get_by_text("0 USD",exact=True)).to_have_count(2)
         # Hold a real same-cut, read-only refresh: unavailable evidence must

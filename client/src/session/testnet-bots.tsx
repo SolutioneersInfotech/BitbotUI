@@ -357,13 +357,17 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             const state = status==="Reconciliation Required" ? "reconciliation_pending"
                 : status==="Quarantined" ? "quarantined" : status==="Stopped · Reconciled" ? "reconciled" : display.status;
             const signalOnly = status==="Running" && bot.activity.at(-1)?.event==="signal_only";
+            const lifecycleFresh=!!row&&fresh(row);
+            // Board state can arrive before the lifecycle response; never imply it is reconciled.
+            const reportedOnly=!lifecycleFresh&&["Running","Paused","Stopped"].includes(status);
+            const statusLabel=(signalOnly?"Running · Signal only":status)+(reportedOnly?" · Unverified":"");
             return <article className="futures-panel bot-card testnet-bot-card" key={bot.id}>
                 <BotSummary id={bot.id} instrument={bot.symbol} description={strategyLabel(board,bot.strategyId)+" · "+bot.frame}
-                    state={state} label={signalOnly?"Running · Signal only":status}
+                    state={state} label={statusLabel}
                     inventory={row?.confirmedLots??"—"} fills={bot.fills.length}
                     realized={<BotPerformanceAmount value={perf?.realized} currency={perf?.currency} missing={missingPerformance}/>}
                     unrealized={<BotPerformanceAmount value={perf?.unrealized} currency={perf?.currency} missing={missingPerformance}/>}
-                    note={account&&row&&fresh(row)?"Verified "+verificationTime(Date.parse(row.verifiedAt!)):"Snapshot unverified"}/>
+                    note={!lifecycleFresh?"Lifecycle unverified":account?"Verified "+verificationTime(Date.parse(row.verifiedAt!)):"Snapshot unverified"}/>
                 <p className="futures-caption bot-position-note">{display.positionNote}</p>
                 <div className="futures-actions bot-toolbar">
                     <div className="bot-commands">
