@@ -57,9 +57,9 @@ export function useDesk(rows:Row[]){
 export function Counters({rows,issues,complete=true,quarantined}:{rows:Row[];quarantined?:number;issues:()=>void;complete?:boolean}){
     const count=(state:string)=>rows.filter(r=>r.state.toLowerCase().split(" · ")[0]===state).length;
     const pending=rows.filter(needsReview).length;
-    return <div className="desk-counts">
-        {["running","paused","stopped"].map(x=><span key={x}><b>{count(x)}</b> {x}</span>)}
-        {quarantined!==undefined&&<span><b>{quarantined}</b> quarantined</span>}
+    return <div className="desk-counts" title={!complete?"Lifecycle counts are unverified until all current bot revisions have fresh evidence.":undefined}>
+        {["running","paused","stopped"].map(x=><span key={x}><b>{complete?count(x):"—"}</b> {x}</span>)}
+        {quarantined!==undefined&&<span><b>{complete?quarantined:"—"}</b> quarantined</span>}
         <button type="button" disabled={!complete||!pending} onClick={issues}>
             <b>{complete?pending:"—"}</b> reconciliation required</button>
     </div>;
