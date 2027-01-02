@@ -48,7 +48,7 @@ with sync_playwright() as pw:
             cuts[0]+=1
             return (epoch-dt.timedelta(milliseconds=1000-cuts[0])).isoformat(timespec="milliseconds").replace("+00:00","Z")
         state["cut"]=current_cut()
-        bots=[dict(id=bid,revision="4",symbol=s,instrumentId=str(84+i),state="stopped",strategyId=strategy["id"],frame="5m",
+        bots=[dict(id=bid,revision="1" if i==1 else "4",symbol=s,instrumentId=str(84+i),state="stopped",strategyId=strategy["id"],frame="5m",
                  positionSize="1",maxPositionSize="4",maxDailyLoss="100",stopLossPct="1",takeProfitPct="2",leverage="1",
                  lastSignal=None,lastError=None,activity=[],orders=[],fills=[],pnl=dict(realized=None,unrealized=None))
               for i,(bid,s) in enumerate(zip(bot_ids,symbols))]
@@ -60,7 +60,7 @@ with sync_playwright() as pw:
             if key.startswith("/modes/") and key.endswith("/accounts"):
                 mode=key.split("/")[2];return dict(items=[dict(scope=dict(tenantId=tenant,accountId=account,mode=mode),providerId="fixture",
                    label="Synthetic fixture",baseCurrency="USD",positionMode="netted",state="ready",version="1",permissions=["account.read"])])
-            if key=="/testnet/execution":return dict(armed=False)
+            if key=="/testnet/execution":return dict(armed=True) # Synthetic fixture only; all writes are intercepted below.
             if key=="/market":return dict(source="DELTA_INDIA_TESTNET",quotes=[dict(symbol="BTCUSD",price="94670",change="0",volume=None,
                                                                               at=int(dt.datetime.now().timestamp()*1000))])
             if key=="/testnet/broker":
@@ -72,9 +72,9 @@ with sync_playwright() as pw:
                     orders=[],fills=[],instruments=instruments,pnl=dict(realized=None,unrealized="0" if state["flat"] else None,currency="USD" if state["flat"] or state["missing"] else None))
             if key=="/testnet/bots":
                 return dict(mode="TESTNET",brokerState="connected",strategies=[strategy],frames=["5m"],instruments=instruments,
-                    items=[{**b,"revision":state["revision"] if i==0 else "4"} for i,b in enumerate(bots)])
+                    items=[{**b,"revision":state["revision"] if i==0 else b["revision"]} for i,b in enumerate(bots)])
             if key=="/testnet/bots/lifecycle":
-                return dict(mode="TESTNET",items=[dict(id=b["id"],revision=state["revision"] if i==0 else "4",symbol=b["symbol"],
+                return dict(mode="TESTNET",items=[dict(id=b["id"],revision=state["revision"] if i==0 else b["revision"],symbol=b["symbol"],
                     instrumentId=b["instrumentId"],generation="1",lifecycle="stopped",quarantined=False,archivedAt=None,disposition=None,
                     confirmedLots=["2","0",None][i],reason=["account_not_flat","flat","incomplete_inventory"][i],actions=[],
                     snapshotFresh=True,verifiedAt=state["cut"]) for i,b in enumerate(bots)])
@@ -89,7 +89,7 @@ with sync_playwright() as pw:
                     historicalRealized=history,bots=[
                         dict(id=bot_ids[0],revision=state["perf_revision"],currency="USD",realized=known("-0.05"),
                              unrealized=known("0.2"),fees=known("0.05")),
-                        dict(id=bot_ids[1],revision="4",currency="USD",realized=known("0"),unrealized=known("0"),fees=known("0")),
+                        dict(id=bot_ids[1],revision="1",currency="USD",realized=known("0"),unrealized=known("0"),fees=known("0")),
                         dict(id=bot_ids[2],revision="4",currency=None,realized=missing("incomplete_journal"),
                              unrealized=missing("incomplete_journal"),fees=missing("missing_evidence"))])
                 result["accountPnlEvidence"]=dict(revision="verified-account-pnl.1",observedAt=cut)
@@ -102,7 +102,7 @@ with sync_playwright() as pw:
             if r.request.method!="GET":
                 if state["allow_start_error"] and r.request.method=="POST" and u.path=="/api/v1/testnet/bots":
                     body=r.request.post_data_json
-                    assert body.get("action")=="start" and body.get("id")==bot_ids[1] and body.get("revision")=="4"
+                    assert body.get("action")=="start" and body.get("id")==bot_ids[1] and body.get("revision")=="1"
                     start_errors.append(body)
                     return r.fulfill(status=409,json={"code":"testnet_reconciliation_required","message":"Reconciliation required: peer_inventory_unverified","retryable":False})
                 writes.append(r.request.method);return r.abort()

@@ -1422,6 +1422,8 @@ with sync_playwright() as pw:
         assert p.locator('a[data-stability=mounted]').count()==1
         alpha=overlay.evaluate("el=>getComputedStyle(el).backgroundColor")
         assert re.search(r'/ 0\.36\)',alpha),alpha
+        card_style=overlay.locator('.astra-launch-card').evaluate("el=>{const s=getComputedStyle(el);return {background:s.backgroundColor,border:s.borderTopWidth,shadow:s.boxShadow}}")
+        assert card_style=={'background':'rgba(0, 0, 0, 0)','border':'0px','shadow':'none'},card_style
         hold_view=False
         profile_401=True
         reads=calls.count("/session")
