@@ -27,7 +27,10 @@ export function futuresApi(ctx:Context) {
         try {
             const value=await checked(async()=>{
                 const result=await send();
-                if(!result.response.ok)failure=new LifecycleError(lifecycleError(result.response.status,(result.error as {code?:unknown})?.code));
+                if(!result.response.ok){
+                    const details=result.error as {code?:unknown;message?:unknown}|undefined;
+                    failure=new LifecycleError(lifecycleError(result.response.status,details?.code,details?.message));
+                }
                 return result;
             },validate);
             const receipt=value as {id?:string;disposition?:string};

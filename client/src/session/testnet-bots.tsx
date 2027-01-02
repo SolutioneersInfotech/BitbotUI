@@ -5,7 +5,7 @@ import {Drawer} from "./activity";
 import {FlightRecorder} from "./flight-recorder";
 import type {Destination} from "./standard-routes";
 import {ArchiveCard,LifecycleFilters,RetirementActions,RetirementDialog} from "./retirement";
-import {exposureBlock,verifiedArchive,type Life,fresh,canActivate,badge,reasonText,LifecycleError,type Filter,type Operation} from "./retirement-state";
+import {exposureBlock,verifiedArchive,type Life,fresh,canActivate,badge,reasonText,LifecycleError,type Filter,type Operation,type CommandProblemTarget,commandProblemTarget,matchesCommandProblem} from "./retirement-state";
 import MarketView from "./market-view";
 import {ResumeDialog} from "./resume-dialog";
 import {pristineStart,resumeCandidate,selectionStillMatches,type ResumeSelection} from "./resume-model";
@@ -195,6 +195,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
 }) {
     const {workspace} = useSessionFoundation();
     const action = useFuturesAction();
+    const [problemTarget,setProblemTarget]=useState<CommandProblemTarget>();
     const [params]=useSearchParams();
     const [adding,setAdding]=useState(manage&&(params.has("strategy")||params.has("create")));
     const execution = useQuery({queryKey:workspace.viewKey("testnet-execution"),queryFn:()=>workspace.executionStatus(),refetchInterval:15000,retry:false});
@@ -215,7 +216,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             void workspace.queries.invalidateQueries({queryKey: workspace.viewKey("futures:PAPER:testnet-broker")});
             void workspace.queries.invalidateQueries({queryKey: workspace.viewKey("futures:PAPER:testnet-lifecycle")});
             if (cmd.action === "create") setAdding(false);
-        });
+        },()=>setProblemTarget(commandProblemTarget(cmd,cmd.action==="create"?board.instruments.find(i=>i.id===cmd.instrumentId)?.symbol:undefined)));
     };
 
     const [filter,setFilter]=useState<Filter>("active");
@@ -252,7 +253,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
     const account=connected&&displayCurrent&&verifiedSnapshot(brokerStatus)&&brokerStatus?.enrolled&&brokerStatus.state==="connected"&&!brokerStatus.lastError?brokerStatus:null;
     const performance=useTestnetPerformance(account,route==="/profit"||(active.length>0&&(route==="/portfolio"||(manage&&filter!=="archived")))||(route==="/"&&commandNeedsPerformance(account)));
     const missingPerformance=!performance.allowed?"Permission required":!account?"Verify broker snapshot":performance.query.isError?
-        "Performance read unavailable":performance.query.isFetching?"Reading current evidence":"Current scoped evidence required";
+        "Performance read unavailable":"Current scoped evidence required";
 
     // Retirement revalidates at the server. A background read alone does not
     // revoke fresh lifecycle evidence. Keep execution on the stricter idle gate.
@@ -289,12 +290,16 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             if(!checked.isSuccess)throw new LifecycleError("Refresh lifecycle permissions before archiving.");
             verifiedArchive(row,checked.data.items.find(r=>r.id===row.id));
             setDialog(selection);
-        });
+        },()=>setProblemTarget(undefined));
     };
     const complete=lifecycle.isSuccess&&lifecycle.isFetchedAfterMount&&active.every(b=>rows.some(r=>fresh(r)&&r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId));
     const emergency=active.length>0&&<Confirm name="Emergency stop all" disabled={busy}
         description="Request an emergency stop for all TESTNET bots. Check reconciliation and residual positions before assuming closure." run={()=>submit({action:"emergency_stop"})}/>;
     const portfolio=route==="/portfolio";
+    const createProblem=!!action.problem&&problemTarget?.kind==="create"&&adding&&manage&&connected;
+    const cardProblem=!!action.problem&&manage&&visible.some(b=>matchesCommandProblem(problemTarget,b));
+    const problemPrefix=problemTarget?.kind==="create"?`Create request for ${problemTarget.symbol}: `:
+        problemTarget?.kind==="bot"?`${problemTarget.action.replaceAll("_"," ").replace(/^./,c=>c.toUpperCase())} request: `:"";
     return <div className={!manage?"futures-terminal futures-stack ws-route":"futures-terminal bots-shell bots futures-stack "+(desk.compact?"desk-compact":"")}>
         <TestnetHeader title={title} refresh={refresh} busy={refreshBusy} streaming={streaming} notice={
             <span role="status" className="broker-notice">
@@ -308,19 +313,19 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                 setAdding(next);
             }}>
                 <CreateTestnetBot board={{...board,instruments:eligibleInstruments}} busy={busy} eligible={complete&&brokerCurrent && brokerStatus?.state === "connected" && !brokerStatus.lastError && board.instruments.every(i => brokerStatus.instruments.some(j => j.id === i.id))} submit={submit}/>
-                {action.problem&&<DataState state="error">{action.problem}</DataState>}
+                {createProblem&&<DataState state="error">{problemPrefix}{action.problem}</DataState>}
             </BotSetup>}
             {route==="/"&&<Link className="terminal-button futures-primary" href="/Automation-page?create=1">New Bot</Link>}
             {(manage||route==="/"||route==="/risk")&&emergency}
         </TestnetHeader>
         {lifecycle.isError&&<p role="alert">{lifecycle.error instanceof LifecycleError?lifecycle.error.message:"Check the deployed TESTNET lifecycle API and retry."} <Button onClick={()=>void lifecycle.refetch()}>Retry</Button></p>}
-        {!(adding && manage && connected) && action.problem&&<DataState state="error">{action.problem}</DataState>}
+        {!createProblem&&!cardProblem&&action.problem&&<DataState state="error">{problemPrefix}{action.problem}</DataState>}
         {!manage?<Insights route={route} board={{...board,items:active}} account={account} rows={rows} entries={entries} complete={complete} eligible={eligibleInstruments} performance={performance}
             emergency={active.filter(b=>rows.some(r=>r.id===b.id&&r.revision===b.revision&&r.instrumentId===b.instrumentId&&!r.quarantined&&!r.disposition&&r.lifecycle!=="quarantined")).map(b=><Confirm key={b.id} name={"Emergency stop "+b.symbol} disabled={busy}
             description={"Request a TESTNET emergency stop for "+b.symbol+" · "+b.id+". Verify residual positions separately."} run={()=>submit({action:"emergency_stop",id:b.id,revision:b.revision})}/>)}/>:<>
-        {active.length>0&&filter!=="archived"&&<div className="automation-pnl-status"><div><span>Bot journal P&amp;L · Realized net of evidenced commissions; funding and holding costs excluded.</span>
-            {performance.status&&<span role="status">{performance.status}</span>}</div>
-            {performance.allowed&&!!account&&<Button onClick={performance.refresh} disabled={!performance.ready||performance.query.isFetching}>Refresh performance</Button>}
+        {active.length>0&&filter!=="archived"&&<div className="automation-pnl-status"><div className="automation-pnl-status-copy"><span>Bot journal P&amp;L · Realized net of evidenced commissions; funding and holding costs excluded.</span>
+            <span className="automation-pnl-status-message" role="status" aria-busy={performance.query.isFetching}>{performance.status||"See each bot’s qualified evidence."}</span></div>
+            <div className="automation-pnl-status-actions">{performance.allowed&&!!account&&<Button onClick={performance.refresh} disabled={!performance.ready||performance.query.isFetching}>Refresh performance</Button>}</div>
         </div>}
         <Counters rows={entries} quarantined={rows.filter(r=>r.lifecycle==="quarantined").length} complete={complete} issues={()=>{setFilter("active");desk.issues();}}/>
         <LifecycleFilters value={filter} change={setFilter}/>
@@ -352,14 +357,14 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
             const state = status==="Reconciliation Required" ? "reconciliation_pending"
                 : status==="Quarantined" ? "quarantined" : status==="Stopped · Reconciled" ? "reconciled" : display.status;
             const signalOnly = status==="Running" && bot.activity.at(-1)?.event==="signal_only";
-            return <article className="futures-panel bot-card" key={bot.id}>
+            return <article className="futures-panel bot-card testnet-bot-card" key={bot.id}>
                 <BotSummary id={bot.id} instrument={bot.symbol} description={strategyLabel(board,bot.strategyId)+" · "+bot.frame}
                     state={state} label={signalOnly?"Running · Signal only":status}
                     inventory={row?.confirmedLots??"—"} fills={bot.fills.length}
                     realized={<BotPerformanceAmount value={perf?.realized} currency={perf?.currency} missing={missingPerformance}/>}
                     unrealized={<BotPerformanceAmount value={perf?.unrealized} currency={perf?.currency} missing={missingPerformance}/>}
                     note={account&&row&&fresh(row)?"Verified "+verificationTime(Date.parse(row.verifiedAt!)):"Snapshot unverified"}/>
-                {(bot.state !== "running" || display.hasOpenPosition !== false) && <p className="futures-caption">{display.positionNote}</p>}
+                <p className="futures-caption bot-position-note">{display.positionNote}</p>
                 <div className="futures-actions bot-toolbar">
                     <div className="bot-commands">
                         {manage && activate && pristineStart(bot) && <Button primary title="Start" disabled={!current || display.status === "reconciliation_pending"} onClick={() => submit({action: "start", id: bot.id, revision: bot.revision})}><Play size={13} aria-hidden="true"/>Start</Button>}
@@ -376,6 +381,7 @@ function TestnetDashboard({streaming,refreshing,failed,route,board, brokerStatus
                         {manage&&<RetirementActions exposure={exposure} row={row} current={retirementCurrent} displayCurrent={!!account} refresh={refresh} refreshBusy={refreshBusy||busy}
                             choose={op=>{if(row)chooseRetirement(row,op);}}/>}
                 </div>
+                {action.problem&&matchesCommandProblem(problemTarget,bot)&&<p role="alert" className="ws-problem">{problemPrefix}{action.problem}</p>}
                 {!expanded&&bot.lastError && <BotProblem message={bot.lastError}/>}
                 {expanded&&<Drawer opener={opener} title={bot.symbol+" · TESTNET"} close={()=>setOpen("")}>{row&&<p>{reasonText(row.reason)} · Confirmed inventory {row.confirmedLots??"—"} lots · Revision {row.revision}</p>}<BotDetails current={!!account} bot={bot} display={display} performance={perf} missing={missingPerformance}/></Drawer>}
             </article>;

@@ -31,14 +31,14 @@ with sync_playwright() as pw:
     for width,height in [(1440,900),(390,844)]:
         page=browser.new_page(viewport=dict(width=width,height=height),service_workers="block")
         page.set_default_timeout(15000)
-        errors=[];writes=[];calls=[];perf_times=[];wire_times=[]
+        errors=[];writes=[];calls=[];perf_times=[];wire_times=[];start_errors=[]
         cdp=page.context.new_cdp_session(page)
         cdp.send("Network.enable")
         cdp.on("Network.requestWillBeSent",lambda e:wire_times.append(e["timestamp"])
             if urlsplit(e["request"]["url"]).path=="/api/v1/testnet/performance" else None)
         page.on("pageerror",lambda e:errors.append(str(e)))
         state=dict(cut=stamp(),hint="Fixture A",revision="4",perf_revision="4",failure=None,flat=False,stale_cut=False,
-                   allowed=True,old_cut=None,missing=False)
+                   allowed=True,old_cut=None,missing=False,hold_performance=False,held_route=None,allow_start_error=False,start_fixture=False)
         # Keep fixture broker evidence tied to a controlled wall clock;
         # real monotonic browser time still measures request cadence.
         epoch=dt.datetime.now(dt.timezone.utc)
@@ -60,7 +60,7 @@ with sync_playwright() as pw:
             if key.startswith("/modes/") and key.endswith("/accounts"):
                 mode=key.split("/")[2];return dict(items=[dict(scope=dict(tenantId=tenant,accountId=account,mode=mode),providerId="fixture",
                    label="Synthetic fixture",baseCurrency="USD",positionMode="netted",state="ready",version="1",permissions=["account.read"])])
-            if key=="/testnet/execution":return dict(armed=False)
+            if key=="/testnet/execution":return dict(armed=state["start_fixture"]) # Synthetic fixture only; writes are intercepted below.
             if key=="/market":return dict(source="DELTA_INDIA_TESTNET",quotes=[dict(symbol="BTCUSD",price="94670",change="0",volume=None,
                                                                               at=int(dt.datetime.now().timestamp()*1000))])
             if key=="/testnet/broker":
@@ -72,9 +72,9 @@ with sync_playwright() as pw:
                     orders=[],fills=[],instruments=instruments,pnl=dict(realized=None,unrealized="0" if state["flat"] else None,currency="USD" if state["flat"] or state["missing"] else None))
             if key=="/testnet/bots":
                 return dict(mode="TESTNET",brokerState="connected",strategies=[strategy],frames=["5m"],instruments=instruments,
-                    items=[{**b,"revision":state["revision"] if i==0 else "4"} for i,b in enumerate(bots)])
+                    items=[{**b,"revision":state["revision"] if i==0 else "1" if i==1 and state["start_fixture"] else b["revision"]} for i,b in enumerate(bots)])
             if key=="/testnet/bots/lifecycle":
-                return dict(mode="TESTNET",items=[dict(id=b["id"],revision=state["revision"] if i==0 else "4",symbol=b["symbol"],
+                return dict(mode="TESTNET",items=[dict(id=b["id"],revision=state["revision"] if i==0 else "1" if i==1 and state["start_fixture"] else b["revision"],symbol=b["symbol"],
                     instrumentId=b["instrumentId"],generation="1",lifecycle="stopped",quarantined=False,archivedAt=None,disposition=None,
                     confirmedLots=["2","0",None][i],reason=["account_not_flat","flat","incomplete_inventory"][i],actions=[],
                     snapshotFresh=True,verifiedAt=state["cut"]) for i,b in enumerate(bots)])
@@ -89,7 +89,7 @@ with sync_playwright() as pw:
                     historicalRealized=history,bots=[
                         dict(id=bot_ids[0],revision=state["perf_revision"],currency="USD",realized=known("-0.05"),
                              unrealized=known("0.2"),fees=known("0.05")),
-                        dict(id=bot_ids[1],revision="4",currency="USD",realized=known("0"),unrealized=known("0"),fees=known("0")),
+                        dict(id=bot_ids[1],revision="1" if state["start_fixture"] else "4",currency="USD",realized=known("0"),unrealized=known("0"),fees=known("0")),
                         dict(id=bot_ids[2],revision="4",currency=None,realized=missing("incomplete_journal"),
                              unrealized=missing("incomplete_journal"),fees=missing("missing_evidence"))])
                 result["accountPnlEvidence"]=dict(revision="verified-account-pnl.1",observedAt=cut)
@@ -99,7 +99,13 @@ with sync_playwright() as pw:
         def route(r):
             u=urlsplit(r.request.url)
             if u.hostname!="terminal.invalid":return r.abort()
-            if r.request.method!="GET":writes.append(r.request.method);return r.abort()
+            if r.request.method!="GET":
+                if state["allow_start_error"] and r.request.method=="POST" and u.path=="/api/v1/testnet/bots":
+                    body=r.request.post_data_json
+                    assert body.get("action")=="start" and body.get("id")==bot_ids[1] and body.get("revision")=="1"
+                    start_errors.append(body)
+                    return r.fulfill(status=409,json={"code":"testnet_reconciliation_required","message":"Reconciliation required: peer_inventory_unverified","retryable":False})
+                writes.append(r.request.method);return r.abort()
             if not u.path.startswith("/api/v1/"):
                 path=dist/u.path.lstrip("/");return r.fulfill(path=path if path.is_file() else dist/"index.html")
             key=u.path[7:];calls.append(key)
@@ -107,6 +113,9 @@ with sync_playwright() as pw:
                 perf_times.append(time.monotonic())
                 assert u.query=="accountPnlEvidence=v1","Exactly one versioned scoped read, no caller identity"
                 if state["failure"]:return r.fulfill(status=state["failure"],json={})
+                if state["hold_performance"]:
+                    state["held_route"]=r
+                    return
             result=fixture(key)
             return r.fulfill(json=result) if result is not None else r.fulfill(status=503,json={})
         page.route("**/*",route)
@@ -262,6 +271,45 @@ with sync_playwright() as pw:
         page.goto(target);page.wait_for_timeout(500)
         expect(page.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
         assert len(perf_times)==count
+        assert not errors and not writes,(errors,writes)
+        # Isolate refresh geometry and command rejection from the existing
+        # cadence test. A command intentionally invalidates scoped queries,
+        # which must not race the preceding independent cut-transition checks.
+        state.update(cut=current_cut(),hint="Fixture A",revision="4",perf_revision="4",
+                     old_cut=None,allowed=True,start_fixture=True)
+        page.goto(target)
+        expect(cards).to_have_count(3)
+        expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+        expect(eth.get_by_text("0 USD",exact=True)).to_have_count(2)
+        # Hold a real same-cut, read-only refresh: unavailable evidence must
+        # replace stale numbers immediately without changing card geometry.
+        for hold_ms in (50,300):
+            baseline=cards.evaluate_all(geometry_js)
+            state.update(hold_performance=True,held_route=None)
+            count=len(perf_times);button.click();wait_performance(count)
+            assert state["held_route"] is not None
+            expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+            expect(page.get_by_text("Reading current evidence",exact=True)).to_have_count(0)
+            page.wait_for_timeout(hold_ms)
+            assert cards.evaluate_all(geometry_js)==baseline,"Pending evidence must not resize bot cards"
+            held=state["held_route"];state.update(hold_performance=False,held_route=None)
+            held.fulfill(json=fixture("/testnet/performance"))
+            expect(button).to_be_enabled()
+            expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+            assert cards.evaluate_all(geometry_js)==baseline,"Restored evidence must not resize bot cards"
+        # Deliberately rejected synthetic start: a transient command error belongs
+        # to the affected revision's card, not another card or a phantom bot.
+        state["allow_start_error"]=True
+        start=eth.get_by_role("button",name="Start",exact=True)
+        expect(start).to_be_enabled();start.click()
+        precise=eth.get_by_role("alert").filter(has_text="Another bot’s inventory")
+        expect(precise).to_be_visible()
+        expect(btc.get_by_text("Another bot’s inventory",exact=False)).to_have_count(0)
+        expect(sol.get_by_text("Another bot’s inventory",exact=False)).to_have_count(0)
+        expect(page.get_by_text("Another bot’s inventory",exact=False)).to_have_count(1)
+        assert len(start_errors)==1
+        state["allow_start_error"]=False
+        expect(button).to_be_enabled()
         assert not errors and not writes,(errors,writes)
         page.close()
         print("PASS",width,"Automation journal amounts, zero/missing, drawer, retry, stale/revision/account/permission and route isolation")

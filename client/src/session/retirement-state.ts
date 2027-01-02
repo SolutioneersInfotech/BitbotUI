@@ -10,7 +10,7 @@ const reasons:Record<string,string>={
     testnet_resume_preview_changed:"The reviewed position, orders, or bot revision changed. Refresh and request another preview.",
     testnet_resume_refresh_required:"The verified position snapshot expired. Refresh the broker and request another preview.",
     testnet_resume_preview_required:"A current Resume preview and explicit confirmation are required.",
-    testnet_reconciliation_required:"The existing position or execution history is not reconciled. Review the current evidence before resuming.",
+    testnet_reconciliation_required:"The existing position or execution history is not reconciled. Review the current evidence before proceeding.",
 
     not_stopped:"Bot is not stopped",
     emergency_pending:"Wait for verified emergency reconciliation before retiring this bot.",
@@ -37,7 +37,9 @@ const reasons:Record<string,string>={
     manual_close:"External closure recorded. Historical fills remain unchanged.",
 };
 export const reasonText=(code:string)=>Object.hasOwn(reasons,code)?reasons[code]:"";
-export function lifecycleError(status:number,code?:unknown){
+export function lifecycleError(status:number,code?:unknown,message?:unknown){
+    if(status===409&&code==="testnet_reconciliation_required"&&message==="Reconciliation required: peer_inventory_unverified")
+        return "Another bot’s inventory on this instrument has not been verified. Review current broker and bot reconciliation evidence before proceeding.";
     return (typeof code==="string"&&reasonText(code))||
         ({401:"Sign in again to manage TESTNET bots.",403:"Verify account access and session permissions.",
           404:"Check this bot’s visibility and the deployed lifecycle API version.",
@@ -46,6 +48,15 @@ export function lifecycleError(status:number,code?:unknown){
         "Check TESTNET connectivity and refresh the bot list before retrying.";
 }
 export class LifecycleError extends Error {}
+type Command=Schema["TestnetBotCommand"];
+export type CommandProblemTarget={kind:"create";symbol:string}|{kind:"bot";id:string;revision:string;action:Exclude<Command["action"],"create">};
+export function commandProblemTarget(command:Command,symbol?:string):CommandProblemTarget|undefined{
+    if(command.action==="create")return {kind:"create",symbol:symbol??"selected instrument"};
+    return command.id&&command.revision?{kind:"bot",id:command.id,revision:command.revision,action:command.action}:undefined;
+}
+export function matchesCommandProblem(target:CommandProblemTarget|undefined,bot:Pick<Schema["TestnetBotReport"],"id"|"revision">){
+    return target?.kind==="bot"&&target.id===bot.id&&target.revision===bot.revision;
+}
 export function fresh(row:Life,now=Date.now()){
     const age=now-Date.parse(row.verifiedAt??"");
     return row.snapshotFresh&&age>=0&&age<15000;

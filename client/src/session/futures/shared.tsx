@@ -42,10 +42,11 @@ export function useFuturesAction() {
     const stop=()=>active.current?.abort();
     const invalidate=()=>workspace.queries.invalidateQueries({predicate:q=>q.queryKey.includes("paper-accounts")||
         q.queryKey.some(key=>typeof key==="string"&&key.startsWith("futures:"))});
-    const run=(name:string,work:(api:API,signal:AbortSignal,commandKey:(intent:string)=>string)=>Promise<void>)=>{
+    const run=(name:string,work:(api:API,signal:AbortSignal,commandKey:(intent:string)=>string)=>Promise<void>,onAccepted?:()=>void)=>{
         if(active.current) return;
         const controller=new AbortController();
         active.current=controller;
+        onAccepted?.();
         setBusy(name);setProblem("");
         const commandKey=(intent:string)=>{
             const previous=keys.current.get(intent);

@@ -1,8 +1,13 @@
 /* Scoped bot journal values; prevent missing reason text from changing card layout on sync. */
-.automation-pnl-value {display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.automation-pnl-value {display:grid;grid-template-rows:minmax(1.35em,auto) minmax(2.8em,auto);gap:2px;min-width:0;overflow-wrap:anywhere}
 .automation-pnl-value small {font-weight:400;font-size:11px;line-height:1.4;color:var(--astra-muted)}
 .automation-pnl-value[data-available=true] {color:var(--astra-ink)}
-.bot-stats .automation-pnl-value {min-height:2.9em}
-.automation-pnl-status {display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--astra-muted)}
-.automation-pnl-status > div {display:grid;gap:4px;min-width:0}
-.automation-pnl-status .terminal-button {flex:none}
+.automation-pnl-status {display:grid;grid-template-columns:minmax(0,1fr) 9rem;align-items:start;gap:8px;font-size:12px;color:var(--astra-muted)}
+.automation-pnl-status-copy {display:grid;gap:4px;min-width:0}
+.automation-pnl-status-message {line-height:1.4;min-block-size:2.8em}
+.automation-pnl-status-actions {min-block-size:2.2rem;justify-self:end}
+@container bot-desk (max-width:599px) {
+    .automation-pnl-status {grid-template-columns:minmax(0,1fr)}
+    .automation-pnl-status-actions {justify-self:start}
+    .automation-pnl-status-message {min-block-size:4.2em}
+}
