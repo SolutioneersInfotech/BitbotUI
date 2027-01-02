@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { useTerminalTheme } from "../components/terminal/theme";
-import { ArrowDown, ExternalLink, Info } from "lucide-react";
+import { ArrowDown, ExternalLink } from "lucide-react";
 import type { components } from "../api/futures.generated";
 
 type Answer = NonNullable<components["schemas"]["MarketIntelligence"]["news"]["grounding"]>;
@@ -81,9 +81,6 @@ export function GroundedAnswer({ answer }: { answer: Answer }) {
   if (!canDisplaySearch() || !valid(answer) || !validSuggestions(answer.suggestionsHtml)) return <p role="status">Complete search attribution could not be verified.</p>;
   return <div className="ta-grounded">
     <div className="ta-news-attribution">
-      {answer.mode === "native" && <small className="ta-news-notice"><Info size={15} aria-hidden/>
-        AI-generated search overview. Publication dates and individual claims are not independently verified.
-      </small>}
       <button type="button" onClick={() => {
         const heading = sources.current;
         if (!heading) return;

@@ -128,10 +128,7 @@ with sync_playwright() as p:
         assert page.locator(".ta-grounded p").text_content() == "Ethereum · first line.\nSecond line <b>plain</b>."
         assert page.locator(".ta-grounded b").count() == 0
         expect(page.locator(".ta-news-panel")).not_to_contain_text("Gemini · Google Search")
-        observation=page.locator(".ta-news-observation")
-        expect(observation).to_contain_text("AI overview · Google Search · Observed")
-        expect(observation).to_contain_text("UTC")
-        observed=observation.inner_text()
+        expect(page.locator(".ta-news-panel")).not_to_contain_text("AI overview · Google Search")
         original = frame.element_handle()
         child = original.content_frame()
         expect(child.get_by_text("Search Ethereum")).to_be_visible()
@@ -141,7 +138,7 @@ with sync_playwright() as p:
         for _ in range(3):
             page.evaluate("refresh()")
         assert original.evaluate("el=>el.isConnected") and page.evaluate("requests") == 1
-        expect(observation).to_have_text(observed)
+        expect(page.locator(".ta-news-panel")).not_to_contain_text("Observed")
         assert '"grounding":' not in page.evaluate("cached()")
         assert not any("beacon" in url for url in loads)
         page.evaluate("denied=true;refresh()")
@@ -156,7 +153,7 @@ with sync_playwright() as p:
         button.click()
         expect(frame).to_be_visible()
         expect(page.get_by_text("Publication date unavailable",exact=False)).to_have_count(2)
-        expect(page.get_by_text("AI-generated search overview",exact=False)).to_be_visible()
+        expect(page.get_by_text("AI-generated search overview",exact=False)).to_have_count(0)
         assert page.locator(".ta-grounded a").first.get_attribute("href").startswith("https://vertexaisearch.cloud.google.com/grounding-api-redirect/")
         page.evaluate("native=false;unsafe=true")
         button.click()
@@ -217,7 +214,7 @@ with sync_playwright() as p:
             })""")
         assert page.evaluate("requests") == count
         if "--provenance-labels" in sys.argv:
-            print("PASS grounded observation retention, exact original answer, badge contrast and both themes",width)
+            print("PASS compact grounded news, exact original answer, badge contrast and both themes",width)
             context.close()
             continue
         page.get_by_role("button", name="6 sources").click()
