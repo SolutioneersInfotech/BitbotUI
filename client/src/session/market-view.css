@@ -538,7 +538,7 @@
   padding-inline: 10px;
   font-size: 13px;
 }
-.ta-news-notice, .ta-overview :is(h3,a) {
+.ta-overview :is(h3,a) {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -548,8 +548,6 @@
 .ta-grounded svg { flex: none; }
 .ta-news-attribution { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ta-news-attribution button { display: flex; align-items: center; gap: 4px; color: var(--astra-accent); }
-.ta-news-notice { flex: 1 1 16rem; align-items: flex-start; line-height: 1.5; }
-.ta-news-notice svg { margin-top: 2px; }
 .ta-overview {
   position: relative;
   flex: 1 0 auto;
