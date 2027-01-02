@@ -1449,6 +1449,29 @@ with sync_playwright() as pw:
         assert p.evaluate('window.stabilityDoc')==1
         p.get_by_role('button',name='Retry connection').click()
         expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
+        # Pages proxy can return an empty upstream 502 during a compatible API
+        # replacement. Unlike a verified 401, this is not evidence of sign-out.
+        recovery_url=p.url
+        login_reads=calls.count('/auth/login')
+        prior_writes=list(writes)
+        protected=p.locator('[data-ta-private-session]')
+        expect(protected).to_have_count(1)
+        hold_session=True
+        p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
+        expect(p.get_by_text('Verifying your session…')).to_be_visible()
+        assert protected.evaluate('el=>el.inert')
+        hold_session=False
+        held_session.pop().fulfill(status=502,body='')
+        expect(p.get_by_role('heading',name='Connection unavailable')).to_be_visible()
+        expect(protected).to_have_count(0)
+        expect(p.get_by_text('Market screener',exact=False).first).to_have_count(0)
+        assert p.url==recovery_url and p.evaluate('window.stabilityDoc')==1
+        assert calls.count('/auth/login')==login_reads and writes==prior_writes
+        p.get_by_role('button',name='Retry connection').click()
+        expect(p.get_by_text('Market screener',exact=False).first).to_be_visible()
+        expect(p.get_by_role('heading',name='Connection unavailable')).to_have_count(0)
+        assert p.url==recovery_url and p.evaluate('window.stabilityDoc')==1
+        assert calls.count('/auth/login')==login_reads and writes==prior_writes
         # Only authoritative 401 initiates the protected sign-in flow.
         hold_session=True
         p.evaluate("()=>{const c=new BroadcastChannel('tradeastra-session');c.postMessage('refresh');c.close()}")
