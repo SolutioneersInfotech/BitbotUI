@@ -1,0 +1,58 @@
+.ta-public{background:#090d17;color:#f5f6ff;font:16px/1.6 Inter,system-ui,sans-serif;min-height:100dvh;overflow-wrap:anywhere}
+.ta-public .ta-bound{width:min(89%,1220px);margin:auto}
+.ta-public :is(header .ta-bound,footer,strong,nav,a,small,.ta-caption,.ta-actions,.ta-tools,.ta-tools div,summary){display:flex;align-items:center;gap:9px}
+.ta-public header{border-bottom:1px solid #22293d}
+.ta-public header .ta-bound,.ta-public footer{min-height:82px;font-size:14px}
+.ta-public strong{margin-right:auto;font-size:23px;letter-spacing:-1px}
+.ta-public .astra-glyph{width:36px;height:36px;color:#b0a1ff}
+.ta-public nav{gap:34px;margin-right:28px}
+.ta-public a{color:#d5d9ed;text-decoration:none;font-weight:600}
+.ta-public a:hover,.ta-public summary:hover{color:white}
+.ta-public a.ta-enter{padding:11px 18px;border-radius:9px;background:#b6a8ff;color:#101025}
+.ta-public a.ta-enter:hover{background:#d0c8ff}
+.ta-horizon{background:radial-gradient(ellipse 45% 64% at 76% 55%,#322667 0%,transparent 100%),linear-gradient(120deg,#090d17,#101427);border-bottom:1px solid #252c40}
+.ta-intro{display:grid;grid-template-columns:45% 52%;gap:3%;align-items:center;padding-block:clamp(70px,8vw,135px)}
+.ta-caption{font-size:12px;font-weight:650;letter-spacing:1.7px;color:#b9abff;text-transform:uppercase}
+.ta-public h1{font-size:clamp(44px,5.4vw,76px);font-weight:720;letter-spacing:-.065em;line-height:1.07;margin:24px 0}
+.ta-public em{font-style:normal;background:linear-gradient(100deg,#afa0ff,#8cdfea);background-clip:text;color:transparent}
+.ta-public p{color:#adb8cf;line-height:1.7}
+.ta-public h1+p{font-size:clamp(17px,1.36vw,20px);max-width:465px}
+.ta-public .ta-actions{margin:32px 0 18px;gap:26px;flex-wrap:wrap;font-size:15px}
+.ta-public .ta-actions .ta-enter{padding:14px 21px}
+.ta-public small{font-size:13px;color:#a7b1c9}
+.ta-preview{border:1px solid #474769;box-shadow:0 24px 64px #04061188,0 0 0 7px #b6a8ff09;border-radius:18px;background:linear-gradient(135deg,#181e32,#0d1321);padding:0 22px;min-width:0}
+.ta-public .ta-tools{padding:19px 0;gap:16px;border-bottom:1px solid #30374d;flex-wrap:wrap}
+.ta-tools strong{font-size:16px;letter-spacing:-.35px}
+.ta-tools svg,#platform svg,.ta-public summary svg{color:#b5a7ff;flex-shrink:0}
+.ta-tools button{border:1px solid transparent;border-radius:6px;padding:6px 8px;font-size:13px;cursor:pointer;color:#bdc6df}
+.ta-tools button[aria-pressed=true],.ta-tools button:hover{background:#302c51;color:#d3caff;border-color:#51477c}
+.ta-preview>svg{width:100%;margin:12px 0}
+.ta-preview small{border-top:1px solid #30374d;padding:14px 0}
+.ta-public #platform{display:grid;grid-template-columns:repeat(3,1fr);padding:60px 0;gap:5%}
+.ta-public article h2{font-size:21px;font-weight:650;letter-spacing:-.6px;margin:16px 0 6px}
+.ta-public article p{font-size:15px}
+.ta-public #questions{border-block:1px solid #2a3145;padding:64px 0;display:grid;grid-template-columns:40% 60%}
+.ta-public #questions h2{font-size:34px;font-weight:650;letter-spacing:-1.4px}
+.ta-public summary{cursor:pointer;justify-content:space-between;list-style:none;padding:18px 0;color:#d9e0f5;font-weight:600}
+.ta-public details+details{border-top:1px solid #282f44}
+.ta-public details p{padding-bottom:18px}
+.ta-public details[open] svg{transform:rotate(180deg)}
+.ta-public :focus-visible{outline:2px solid #85e8de;outline-offset:4px}
+@media(max-width:990px){
+ .ta-intro,.ta-public #questions{grid-template-columns:100%;gap:34px;padding-block:54px}
+ .ta-public .ta-bound{max-width:680px}
+ .ta-public h1{font-size:clamp(38px,10.8vw,70px)}
+ .ta-public #platform{grid-template-columns:100%;gap:32px;padding-block:44px}
+ .ta-public footer{flex-wrap:wrap;padding:24px 0}
+}
+@media(max-width:600px){
+ .ta-public nav{display:none}
+ .ta-public strong{font-size:19px}
+ .ta-public .ta-caption{font-size:10px;letter-spacing:1px}
+ .ta-public .ta-actions{gap:15px;font-size:13px}
+ .ta-public .ta-actions .ta-enter,.ta-public header .ta-enter{padding:11px}
+ .ta-public small{font-size:11px}
+ .ta-preview{padding:0 14px}
+ .ta-tools strong{width:100%;font-size:15px}
+ .ta-public .ta-tools{padding:12px 0;gap:8px;justify-content:space-between}
+}
