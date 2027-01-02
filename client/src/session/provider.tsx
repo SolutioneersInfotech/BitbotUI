@@ -21,6 +21,7 @@ import {TerminalShell,TradeAstraMark} from "@/components/terminal/shell";
 import {DataState} from "@/components/terminal/states";
 import {Link,useLocation} from "wouter";
 
+const Landing=lazy(()=>import("./landing"));
 const StandardWorkspace=lazy(()=>import("./standard-workspace"));
 const DemoWorkspace=lazy(()=>import("./demo/workspace").then(module=>({default:module.DemoWorkspace})));
 
@@ -156,10 +157,13 @@ function StandardSessionGate({restoring}:{restoring:boolean}){
     const authError=readAuthError(typeof window!=="undefined"?window.location.search:"");
     const recovery=recoveryLink(import.meta.env.VITE_OIDC_ISSUER);
     const signedOut=isExplicitlySignedOut(window.location.search);
+    const enteredWorkspace=useRef(false);
+    const landing=state.phase==="anonymous"&&window.location.pathname==="/"&&!window.location.search&&!invitation()&&!signedOut&&!enteredWorkspace.current;
 
     useEffect(()=>{
         if(signingOut||signOutFailed||restoring)return;
         if(state.phase==="ready"&&state.session){
+            enteredWorkspace.current=true;
             if(signedOut)return;
             clearRedirectGuard();
             const returnTo=consumeReturnTo();
@@ -170,6 +174,7 @@ function StandardSessionGate({restoring}:{restoring:boolean}){
             return;
         }
         if(state.phase==="anonymous"){
+            if(landing)return;
             if(inviteFailed||authError||isExplicitlySignedOut(window.location.search)){
                 setLoopBlocked(true);
                 return;
@@ -185,7 +190,7 @@ function StandardSessionGate({restoring}:{restoring:boolean}){
             recordAutoRedirect();
             window.location.assign(LOGIN_PATH);
         }
-    },[state.phase,state.session,signingOut,signOutFailed,restoring,signedOut,authError,inviteFailed,setLocation]);
+    },[state.phase,state.session,signingOut,signOutFailed,restoring,signedOut,authError,inviteFailed,setLocation,landing]);
 
     async function followInvite(token:string,login:string){
         if(inviteInFlight.current)return;
@@ -247,6 +252,7 @@ function StandardSessionGate({restoring}:{restoring:boolean}){
         </AuthGateFrame>;
     }
     if(state.phase==="anonymous"){
+        if(landing)return <Suspense fallback={<Launch message="Opening TradeAstra…"/>}><Landing/></Suspense>;
         if(!loopBlocked&&!authError&&!signedOut){
             return <Launch message="Redirecting to sign in…"/>;
         }
