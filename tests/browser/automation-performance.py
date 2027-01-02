@@ -31,14 +31,14 @@ with sync_playwright() as pw:
     for width,height in [(1440,900),(390,844)]:
         page=browser.new_page(viewport=dict(width=width,height=height),service_workers="block")
         page.set_default_timeout(15000)
-        errors=[];writes=[];calls=[];perf_times=[];wire_times=[]
+        errors=[];writes=[];calls=[];perf_times=[];wire_times=[];start_errors=[]
         cdp=page.context.new_cdp_session(page)
         cdp.send("Network.enable")
         cdp.on("Network.requestWillBeSent",lambda e:wire_times.append(e["timestamp"])
             if urlsplit(e["request"]["url"]).path=="/api/v1/testnet/performance" else None)
         page.on("pageerror",lambda e:errors.append(str(e)))
         state=dict(cut=stamp(),hint="Fixture A",revision="4",perf_revision="4",failure=None,flat=False,stale_cut=False,
-                   allowed=True,old_cut=None,missing=False)
+                   allowed=True,old_cut=None,missing=False,hold_performance=False,held_route=None,allow_start_error=False)
         # Keep fixture broker evidence tied to a controlled wall clock;
         # real monotonic browser time still measures request cadence.
         epoch=dt.datetime.now(dt.timezone.utc)
@@ -99,7 +99,13 @@ with sync_playwright() as pw:
         def route(r):
             u=urlsplit(r.request.url)
             if u.hostname!="terminal.invalid":return r.abort()
-            if r.request.method!="GET":writes.append(r.request.method);return r.abort()
+            if r.request.method!="GET":
+                if state["allow_start_error"] and r.request.method=="POST" and u.path=="/api/v1/testnet/bots":
+                    body=r.request.post_data_json
+                    assert body.get("action")=="start" and body.get("id")==bot_ids[1] and body.get("revision")=="4"
+                    start_errors.append(body)
+                    return r.fulfill(status=409,json={"code":"testnet_reconciliation_required","message":"Reconciliation required: peer_inventory_unverified","retryable":False})
+                writes.append(r.request.method);return r.abort()
             if not u.path.startswith("/api/v1/"):
                 path=dist/u.path.lstrip("/");return r.fulfill(path=path if path.is_file() else dist/"index.html")
             key=u.path[7:];calls.append(key)
@@ -107,6 +113,9 @@ with sync_playwright() as pw:
                 perf_times.append(time.monotonic())
                 assert u.query=="accountPnlEvidence=v1","Exactly one versioned scoped read, no caller identity"
                 if state["failure"]:return r.fulfill(status=state["failure"],json={})
+                if state["hold_performance"]:
+                    state["held_route"]=r
+                    return
             result=fixture(key)
             return r.fulfill(json=result) if result is not None else r.fulfill(status=503,json={})
         page.route("**/*",route)
@@ -180,6 +189,36 @@ with sync_playwright() as pw:
         page.keyboard.press("Enter");wait_performance(before);expect(button).to_be_enabled()
         stable=len(perf_times);page.wait_for_timeout(3200)
         assert len(perf_times)==stable,"No journal polling for an unchanged broker cut"
+        # Hold a real same-cut, read-only refresh: unavailable evidence must
+        # replace stale numbers immediately without changing card geometry.
+        for hold_ms in (50,300):
+            baseline=cards.evaluate_all(geometry_js)
+            state.update(hold_performance=True,held_route=None)
+            count=len(perf_times);button.click();wait_performance(count)
+            assert state["held_route"] is not None
+            expect(btc.get_by_text("-0.05 USD",exact=True)).to_have_count(0)
+            expect(page.get_by_text("Reading current evidence",exact=True)).to_have_count(0)
+            page.wait_for_timeout(hold_ms)
+            assert cards.evaluate_all(geometry_js)==baseline,"Pending evidence must not resize bot cards"
+            held=state["held_route"];state.update(hold_performance=False,held_route=None)
+            held.fulfill(json=fixture("/testnet/performance"))
+            expect(button).to_be_enabled()
+            expect(btc.get_by_text("-0.05 USD",exact=True)).to_be_visible()
+            assert cards.evaluate_all(geometry_js)==baseline,"Restored evidence must not resize bot cards"
+        # Deliberately rejected synthetic start: a transient command error belongs
+        # to the affected revision's card, not another card or a phantom bot.
+        state["allow_start_error"]=True
+        start=eth.get_by_role("button",name="Start",exact=True)
+        expect(start).to_be_enabled();start.click()
+        precise=eth.get_by_role("alert").filter(has_text="Another bot’s inventory")
+        expect(precise).to_be_visible()
+        expect(btc.get_by_text("Another bot’s inventory",exact=False)).to_have_count(0)
+        expect(sol.get_by_text("Another bot’s inventory",exact=False)).to_have_count(0)
+        expect(page.get_by_text("Another bot’s inventory",exact=False)).to_have_count(1)
+        assert len(start_errors)==1
+        state["allow_start_error"]=False
+
+
         for failure in (404,503):
             state["failure"]=failure;manual_read()
             print("Automation read-failure case",width,failure,flush=True)

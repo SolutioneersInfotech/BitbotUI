@@ -67,7 +67,7 @@ export function useTestnetPerformance(account:Account|null,enabled:boolean){
     const oldApi=query.error instanceof DemoRequestError&&(query.error.status===404||query.error.status===422);
     const status=!allowed?"The current session lacks permission to read TESTNET performance.":!account?"Verify the TESTNET broker snapshot to read performance.":query.isError?
         oldApi?"The deployed API does not support qualified performance evidence yet.":"Performance could not be read. Retry the read-only request.":
-        (query.isFetching||query.isPending&&delay>0)&&!evidence?"Reading the current verified snapshot…":!evidence?"Current performance evidence is unavailable or has changed.":
+        !evidence?"Current performance evidence is unavailable or has changed.":
         !accountEvidence&&!markedBots?"Current qualified performance evidence is unavailable or has changed.":!accountEvidence?"Account evidence is unavailable; independently qualified bot journal values are separate.":"";
     const refresh=()=>{
         if(!ready||query.isFetching)return;

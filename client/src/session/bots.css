@@ -157,3 +157,17 @@
 .bot-setup-popover .futures-section-title { align-items: center; }
 .bot-setup-popover .bot-config { padding: 0; border: 0; }
 .bot-setup-popover .ws-wizard { grid-template-columns: minmax(0, 1fr); }
+
+/* TESTNET card evidence may be withheld during a read; reserve its space. */
+.testnet-bot-card .bot-identity-line {min-block-size:2.4rem;align-content:start}
+.testnet-bot-card .bot-evidence {min-block-size:1.4em}
+.testnet-bot-card .bot-position-note {min-block-size:4.35em}
+.testnet-bot-card .bot-toolbar {min-block-size:2.5rem;align-content:flex-start}
+@container bot-desk (max-width:599px) {
+    .testnet-bot-card .bot-toolbar {min-block-size:5.1rem}
+    .testnet-bot-card .bot-position-note {min-block-size:5.8em}
+}
+@container bot-actions (max-width:480px) {
+    .testnet-bot-card .bot-toolbar :is(button[aria-expanded],summary) {--bot-action-size:0;gap:0;width:32px}
+    .testnet-bot-card .bot-toolbar :is(button[aria-expanded],summary) svg {display:block}
+}

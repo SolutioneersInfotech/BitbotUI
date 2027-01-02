@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {createFuturesClient} from "../client/src/api/futures.generated.ts";
 import * as validate from "../client/src/api/futures-validated.generated.js";
 import {futuresApi} from "../client/src/session/futures-api.ts";
-import {label,badge,canActivate,permitted,lifecycleError,retirementBlock} from "../client/src/session/retirement-state.ts";
+import {label,badge,canActivate,permitted,lifecycleError,retirementBlock,commandProblemTarget,matchesCommandProblem} from "../client/src/session/retirement-state.ts";
 import {deriveTestnetBotDisplay} from "../client/src/session/testnet-state.ts";
 
 const id=randomUUID(),base={id,revision:"3",generation:"2"};
@@ -186,4 +186,29 @@ test("DOGEUSD archival needs a fresh matching server decision, never a closing o
  }
  assert.match(retirementBlock({...doge,reason:"outstanding_orders"},true,"archive"),/open orders/);
  assert.match(retirementBlock({...doge,reason:"invalid_disposition"},true,"archive"),/administrator/);
+});
+
+
+test("known peer-inventory refusal is readable and scoped to the submitted card or creation form", async()=>{
+    const reason="Reconciliation required: peer_inventory_unverified";
+    const code="testnet_reconciliation_required";
+    assert.match(lifecycleError(409,code,reason),/Another bot’s inventory/);
+    assert.doesNotMatch(lifecycleError(409,code,reason+" private data"),/private data|Another bot/);
+    assert.doesNotMatch(lifecycleError(403,code,reason),/Another bot/);
+    const target=commandProblemTarget({action:"start",id,revision:"3"});
+    assert.equal(matchesCommandProblem(target,{id,revision:"3"}),true);
+    assert.equal(matchesCommandProblem(target,{id,revision:"4"}),false);
+    assert.equal(matchesCommandProblem(target,{id:randomUUID(),revision:"3"}),false);
+    const creation=commandProblemTarget({action:"create"},"BTCUSD");
+    assert.deepEqual(creation,{kind:"create",symbol:"BTCUSD"});
+    assert.equal(matchesCommandProblem(creation,{id,revision:"3"}),false);
+    assert.equal(commandProblemTarget({action:"emergency_stop"}),undefined);
+    let posts=0;
+    const client=createFuturesClient(async req=>{
+        assert.equal(req.method,"POST");posts++;
+        return Response.json({code,message:reason},{status:409});
+    });
+    const api=futuresApi({client,headers:()=>({"X-CSRF-Token":"test-token"}),options:{baseUrl:"https://workspace.invalid/api/v1",signal:new AbortController().signal},checked:async(send,valid)=>{const result=await send();assert.ok(result.response.ok&&valid(result.data));return result.data;}});
+    await assert.rejects(api.testnetBotCommand({action:"start",id,revision:"3"},randomUUID()),/Another bot’s inventory/);
+    assert.equal(posts,1);
 });
