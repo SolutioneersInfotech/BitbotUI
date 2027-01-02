@@ -7,13 +7,16 @@ from playwright.sync_api import sync_playwright,expect
 
 dist=Path(os.environ["TA_STANDARD_DIST"]);origin="https://terminal.invalid"
 tenant,member,account=[str(uuid.uuid4()) for _ in range(3)]
-expiry=(dt.datetime.now(dt.timezone.utc)+dt.timedelta(hours=1)).isoformat(timespec="milliseconds").replace("+00:00","Z")
+fixture_now=dt.datetime.now(dt.timezone.utc).replace(hour=12,minute=30,second=0,microsecond=0)
+# Keep the synthetic response clock and browser wall clock coherent, away from
+# hour/day expiry boundaries; independent monotonic TTL tests still use real timers.
+expiry=(fixture_now+dt.timedelta(hours=1)).isoformat(timespec="milliseconds").replace("+00:00","Z")
 variants=["TA-001.futures@1","TA-002.futures@1","TA-003.futures@1","TA-004.futures@1"]
 widths=[int(x) for x in os.environ.get("TA_INTELLIGENCE_PICK_WIDTHS","1920,1440,1280,390").split(",")]
 expect.set_options(timeout=20000)
 
 def board(mode):
-    step=86400000;ms=int(dt.datetime.now(dt.timezone.utc).timestamp()*1000)
+    step=86400000;ms=int(fixture_now.timestamp()*1000)
     cut=(ms//step)*step-(step if mode=="expired" else 0)
     conf=dict(kind="prospective_net_directional_frequency",samples=30,successes=20,missing=2,ratePct=67,confidencePct=48,intervalPct=[48,81],reason=None)
     def pick(symbol,direction,identifier):
@@ -35,7 +38,7 @@ def board(mode):
     return b
 
 def spot_board(mode):
-    ms=int(dt.datetime.now(dt.timezone.utc).timestamp()*1000)
+    ms=int(fixture_now.timestamp()*1000)
     cut=ms//3600000*3600000
     b=dict(source="tradeastra-spot",status="ready",reason=None,sourceCount=1,
       instrument=dict(chainId=8453,pool="0xd0b53d9277642d899df5c87a3966a349a798f224",identity="917ffcbec0424fe891c81c0430dbf13d0b264bf6ce506256f205ebe6453102f0",base="WETH",quote="USDC",basis="finalized_pool_swap_average",timeframe="1h",evidence="finalized-hour-range-sampled-hashes"),
@@ -68,6 +71,7 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("TA_CHROMIUM_BIN","/usr/bin/chromium"),args=["--no-sandbox","--disable-background-networking"])
     for width in widths:
         page=browser.new_page(viewport=dict(width=width,height=1080 if width==1920 else 844 if width==390 else 900),service_workers="block")
+        page.clock.set_fixed_time(fixture_now)
         calls=[];external=[];mutations=[];errors=[]
         page.on("pageerror",lambda e:errors.append(str(e)))
         state=dict(grants=[],mode="unavailable",spot="unconfigured",sessionExpired=False)
@@ -87,20 +91,20 @@ with sync_playwright() as pw:
             if key=="/expert-picks/intelligence":
                 assert q=={} and req.headers.get("x-csrf-token")=="x"*43 and "authorization" not in req.headers
                 if state["mode"] in ("403","404","503","401"):return r.fulfill(status=int(state["mode"]),json={})
-                return r.fulfill(json=board("ready" if state["mode"]=="no_clock" else state["mode"]),headers={"Date":"invalid" if state["mode"]=="no_clock" else dt.datetime.now(dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")})
+                return r.fulfill(json=board("ready" if state["mode"]=="no_clock" else state["mode"]),headers={"Date":"invalid" if state["mode"]=="no_clock" else fixture_now.strftime("%a, %d %b %Y %H:%M:%S GMT")})
             if key=="/expert-picks/intelligence/spot":
                 assert q=={} and req.headers.get("x-csrf-token")=="x"*43 and "authorization" not in req.headers
                 if state["spot"] in ("403","404","503","401"):return r.fulfill(status=int(state["spot"]),json={})
                 if state["spot"]=="busy":return r.fulfill(status=503,json={"code":"spot_research_busy","retryable":True},headers={"Retry-After":"1"})
-                return r.fulfill(json=spot_board(state["spot"]),headers={"Date":"invalid" if state["spot"]=="no_clock" else dt.datetime.now(dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT"),"Cache-Control":"private, no-store"})
+                return r.fulfill(json=spot_board(state["spot"]),headers={"Date":"invalid" if state["spot"]=="no_clock" else fixture_now.strftime("%a, %d %b %Y %H:%M:%S GMT"),"Cache-Control":"private, no-store"})
             if key=="/expert-picks/intelligence/history":
                 assert q=={"period":["7d"],"page":["0"]} and req.headers.get("x-csrf-token")=="x"*43
-                now=dt.datetime.now(dt.timezone.utc);ms=int(now.timestamp()*1000);day=86400000
+                now=fixture_now;ms=int(now.timestamp()*1000);day=86400000
                 return r.fulfill(json=dict(source="tradeastra",status="unavailable",reason="licensed_source_required",period="7d",page=0,asOf=ms,windowStart=(ms//day-6)*day,windowEnd=ms+1,nextPage=None,scopeToken=None,sourceCount=0,series=[]),headers={"Date":now.strftime("%a, %d %b %Y %H:%M:%S GMT")})
             if key in ("/expert-picks/lab","/expert-picks/discovery"):raise AssertionError("Retired synthetic source called: "+key)
             if key=="/expert-picks/market-data":
                 assert "picks.read" in state["grants"] and q.get("view")==["history"],q
-                return r.fulfill(json=dict(available=False,asOf=int(dt.datetime.now(dt.timezone.utc).timestamp()*1000),scans=[],items=[],nextCursor=None,chart=None))
+                return r.fulfill(json=dict(available=False,asOf=int(fixture_now.timestamp()*1000),scans=[],items=[],nextCursor=None,chart=None))
             if key=="/expert-picks/settings":
                 assert "picks.read" in state["grants"]
                 return r.fulfill(json=dict(featureEnabled=True,reason="no_approved_rights",scans=[]))
