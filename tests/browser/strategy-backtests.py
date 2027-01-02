@@ -99,6 +99,10 @@ with sync_playwright() as pw:
                 if state["failure"]=="invalid_json":return r.fulfill(status=200,content_type="application/json",body="{")
                 if state["failure"]:return r.fulfill(status=state["failure"],json={})
             result=fixture(key)
+            # The replay page advances a virtual clock. A host timestamp can be
+            # in its future, causing broker selection to fall back to PAPER.
+            if key=="/testnet/broker" and result["enrolled"]:
+                result["lastVerifiedAt"]=r.request.frame.evaluate("new Date().toISOString()")
             return r.fulfill(json=result) if result is not None else r.fulfill(status=503,json={})
         page.route("**/*",route)
         page.goto(origin+"/strategies?mode=testnet")
